@@ -2,6 +2,9 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 import CoreLocation
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - Edit Popup Views
 
@@ -803,14 +806,28 @@ struct EditMenuStatsView: View {
     }
 }
 
-/// Edit sheet for the Notes tab: the dive's notes in a full-height editor.
+/// Edit sheet for the Notes tab: the dive's notes in a full-height editor. When Settings →
+/// Dive Profile → Format notes as Markdown is on, a format bar above the editor adds or removes
+/// Markdown markers around the selection, and Edit / Preview shows the note as the Notes tab
+/// will draw it.
 struct EditNotesView: View {
     @Bindable var dive: Dive
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(DiveStore.self) private var store
 
+    @State private var prefs = UserPreferences.shared
     @State private var workingNotes: String
+    @State private var selection: TextSelection?
+    @State private var showsPreview = false
+    @State private var showsSyntaxHelp = false
+    @FocusState private var isEditorFocused: Bool
+    #if os(macOS)
+    // iOS commands go through the text view's own undo (see `show(_:in:)`).
+    @Environment(\.undoManager) private var undoManager
+    /// Owns the format bar's undo actions, so they are removed when the sheet closes.
+    @State private var undoTarget = NotesUndoTarget()
+    #endif
 
     init(dive: Dive) {
         self.dive = dive
@@ -827,10 +844,29 @@ struct EditNotesView: View {
                     Label("Notes", systemImage: "note.text")
                         .font(.headline)
                         .foregroundStyle(DiveTab.notes.color)
-                    TextEditor(text: $workingNotes)
-                        .font(.body)
-                        .scrollContentBackground(.hidden)
-                        .foregroundStyle(.primary)
+                    if prefs.formatNotesAsMarkdown {
+                        Picker("Notes View", selection: $showsPreview) {
+                            Text("Edit").tag(false)
+                            Text("Preview").tag(true)
+                        }
+                        .fullWidthSegmentedPicker()
+                    }
+                    if prefs.formatNotesAsMarkdown && !showsPreview {
+                        MarkdownFormatBar(perform: apply) { showsSyntaxHelp = true }
+                    }
+                    // The editor stays in place, hidden, under the preview: rebuilding it would
+                    // drop its undo history (on iOS that holds the format bar's commands too).
+                    ZStack(alignment: .topLeading) {
+                        editor
+                            .opacity(isPreviewShown ? 0 : 1)
+                            .allowsHitTesting(!isPreviewShown)
+                            .accessibilityHidden(isPreviewShown)
+                            // Nor focus (Tab), so it is never edited out of sight.
+                            .disabled(isPreviewShown)
+                        if isPreviewShown {
+                            preview
+                        }
+                    }
                 }
                 .padding()
                 .detailCardBackground()
@@ -849,7 +885,259 @@ struct EditNotesView: View {
                         .bold()
                 }
             }
+            .sheet(isPresented: $showsSyntaxHelp) {
+                MarkdownSyntaxHelpView()
+                    .standardSheetPresentation()
+            }
+            #if os(macOS)
+            // The format bar's undo actions refer to this sheet's draft: none outlives it.
+            .onDisappear { undoManager?.removeAllActions(withTarget: undoTarget) }
+            #endif
         }
+    }
+
+    private var isPreviewShown: Bool {
+        prefs.formatNotesAsMarkdown && showsPreview
+    }
+
+    /// The note's editor. With Markdown on it reports its selection (for the format bar and list
+    /// continuation); with it off it is the plain editor, which tracks nothing.
+    @ViewBuilder
+    private var editor: some View {
+        if prefs.formatNotesAsMarkdown {
+            styled(TextEditor(text: $workingNotes, selection: $selection))
+                .focused($isEditorFocused)
+                .onChange(of: workingNotes) { old, new in
+                    continueList(from: old, to: new)
+                }
+                // Hidden under the preview, it must not keep the keyboard.
+                .onChange(of: showsPreview) { _, shown in
+                    if shown { isEditorFocused = false }
+                }
+        } else {
+            styled(TextEditor(text: $workingNotes))
+        }
+    }
+
+    private func styled(_ editor: TextEditor) -> some View {
+        editor
+            .font(.body)
+            .scrollContentBackground(.hidden)
+            .foregroundStyle(.primary)
+    }
+
+    /// The note as the Notes tab will draw it ("—" when empty): trimmed, as Save stores it.
+    private var preview: some View {
+        let notes = workingNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ScrollView {
+            if notes.isEmpty {
+                Text(verbatim: "—")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                MarkdownText(notes)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: Markdown commands
+
+    /// Runs a format bar command on the selection, then shows its result selection in the
+    /// editor. Before the editor has a cursor (nothing clicked or typed yet), it only puts the
+    /// cursor at the end of the note, rather than styling a part the user never chose.
+    private func apply(_ command: MarkdownFormatBar.Command) {
+        let text = workingNotes
+        guard let range = selectedOffsets(in: text) else {
+            selection = TextSelection(insertionPoint: text.endIndex)
+            isEditorFocused = true
+            return
+        }
+        #if os(iOS)
+        // iOS edits go through the focused text view (see `show`): with the keyboard closed,
+        // the first tap only gives the editor focus again.
+        guard let textView = focusedNoteTextView() else {
+            isEditorFocused = true
+            return
+        }
+        #endif
+        let result: MarkdownEditing.Result
+        switch command {
+        case .inline(let style):
+            result = MarkdownEditing.toggle(style, in: text, selection: range)
+        case .line(let prefix):
+            result = MarkdownEditing.toggle(prefix, in: text, selection: range)
+        case .link:
+            result = MarkdownEditing.insertLink(in: text, selection: range)
+        case .codeBlock:
+            result = MarkdownEditing.insertCodeBlock(in: text, selection: range)
+        case .table:
+            result = MarkdownEditing.insertTable(in: text, selection: range,
+                                                 headers: MarkdownEditing.localizedTableHeaders())
+        case .rule:
+            result = MarkdownEditing.insertRule(in: text, selection: range)
+        }
+        #if os(iOS)
+        show(result, in: textView)
+        #else
+        show(result)
+        #endif
+        isEditorFocused = true
+    }
+
+    /// Continues a list or quote after Return (`MarkdownEditing.continueList`). Only an edit
+    /// that adds one UTF-8 byte can be a typed line break, so other keystrokes cost one count
+    /// comparison (constant time for native strings). The break is located from the cursor the
+    /// editor reports after it, read on the next turn of the main loop once the editor has
+    /// updated it: the old and new texts alone cannot tell Return at the end of a line from
+    /// Return at the start of the next one. Only an edit that is exactly that line break counts
+    /// (so a letter typed while the reported cursor lags never adds a marker); any other edit (a
+    /// paste, a format bar command, this function's own edit, a Return that also autocorrects
+    /// a word) is left alone, and so is a line break put back by Undo or Redo.
+    private func continueList(from old: String, to new: String) {
+        guard new.utf8.count == old.utf8.count + 1 else { return }
+        Task { @MainActor in
+            guard workingNotes == new, let selection,
+                  case .selection(let range) = selection.indices, range.isEmpty,
+                  range.lowerBound > new.startIndex, range.lowerBound <= new.endIndex else { return }
+            let breakIndex = new.index(before: range.lowerBound)
+            guard new[breakIndex].isNewline,
+                  new[..<breakIndex] + new[range.lowerBound...] == old else { return }
+            // A typed edit clears the editor's Redo; one that leaves something to redo came
+            // from Undo or Redo (e.g. redoing a line break), which must not add a marker. The
+            // editor's typing is in the text view's own undo manager on iOS, in the window's
+            // (the one SwiftUI provides) on macOS.
+            #if os(iOS)
+            guard let textView = focusedNoteTextView(), textView.undoManager?.canRedo != true else { return }
+            #else
+            guard undoManager?.canRedo != true else { return }
+            #endif
+            let offset = new.distance(from: new.startIndex, to: breakIndex)
+            if let result = MarkdownEditing.continueList(afterLineBreakAt: offset, in: new) {
+                #if os(iOS)
+                show(result, in: textView)
+                #else
+                show(result)
+                #endif
+            }
+        }
+    }
+
+    #if os(iOS)
+    /// Puts a command's text in the editor through its text view and selects its result range
+    /// (only the selection moves when the text is unchanged). The text view keeps its own undo
+    /// history, which neither the SwiftUI undo manager nor a whole-text replacement reaches;
+    /// editing through it puts the command in that history, as a paste would.
+    private func show(_ result: MarkdownEditing.Result, in textView: UITextView) {
+        guard result.text != workingNotes else {
+            selection = textSelection(result.selection, in: workingNotes)
+            return
+        }
+        replace(in: textView, with: result)
+    }
+    #else
+    /// Puts a command's text in the editor and selects its result range, as one step of Undo
+    /// (none when the text is unchanged: only the selection moves).
+    private func show(_ result: MarkdownEditing.Result) {
+        guard result.text != workingNotes else {
+            selection = textSelection(result.selection, in: workingNotes)
+            return
+        }
+        registerRestore(text: workingNotes, selection: selection)
+        workingNotes = result.text
+        selection = textSelection(result.selection, in: result.text)
+    }
+    #endif
+
+    /// A `Character` offset range as a selection in `text`, clamped to it.
+    private func textSelection(_ range: Range<Int>, in text: String) -> TextSelection {
+        let lower = text.index(text.startIndex, offsetBy: range.lowerBound, limitedBy: text.endIndex) ?? text.endIndex
+        let upper = text.index(lower, offsetBy: range.count, limitedBy: text.endIndex) ?? text.endIndex
+        return TextSelection(range: lower..<upper)
+    }
+
+    #if os(iOS)
+    /// The focused text view when it is this editor: a `UITextView` holding the current note
+    /// (a text field elsewhere, even one with the same text, is never edited).
+    private func focusedNoteTextView() -> UITextView? {
+        guard let textView = UIResponder.focusedResponder() as? UITextView,
+              textView.text == workingNotes else { return nil }
+        return textView
+    }
+
+    /// Replaces only the changed part of the note in the text view (`UITextInput`), then
+    /// selects the result range; the text view then updates `workingNotes` and `selection` as it
+    /// does for typing.
+    private func replace(in textView: UITextView, with result: MarkdownEditing.Result) {
+        let old = Array(workingNotes)
+        let new = Array(result.text)
+        // The changed part: everything between the common start and the common end.
+        let prefix = zip(old, new).prefix { $0 == $1 }.count
+        let maxSuffix = min(old.count, new.count) - prefix
+        let suffix = zip(old.reversed(), new.reversed()).prefix(maxSuffix).prefix { $0 == $1 }.count
+        // Text positions count UTF-16 units.
+        let utf16 = { (chars: ArraySlice<Character>) in String(chars).utf16.count }
+        guard let start = textView.position(from: textView.beginningOfDocument, offset: utf16(old[..<prefix])),
+              let end = textView.position(from: start, offset: utf16(old[prefix..<(old.count - suffix)])),
+              let changed = textView.textRange(from: start, to: end) else { return }
+        textView.replace(changed, withText: String(new[prefix..<(new.count - suffix)]))
+
+        // Clamped: offsets are never past the note's end.
+        let lowerBound = min(result.selection.lowerBound, new.count)
+        let upperBound = min(max(result.selection.upperBound, lowerBound), new.count)
+        if let lower = textView.position(from: textView.beginningOfDocument, offset: utf16(new[..<lowerBound])),
+           let upper = textView.position(from: lower, offset: utf16(new[lowerBound..<upperBound])) {
+            textView.selectedTextRange = textView.textRange(from: lower, to: upper)
+        }
+    }
+    #endif
+
+    #if os(macOS)
+    /// Registers putting back `text` and `selection` with the sheet's undo manager; running it
+    /// registers the state it replaced, so Undo and Redo alternate. The editor's own undo does
+    /// not know about text the app sets, so without this ⌘Z skips the command and undoes earlier
+    /// typing. Restoring the exact earlier text keeps the editor's own typing undo valid.
+    private func registerRestore(text: String, selection: TextSelection?) {
+        guard let undoManager else { return }
+        Self.registerRestore(on: undoManager, target: undoTarget, notes: $workingNotes,
+                             selection: $selection, text: text, textSelection: selection)
+    }
+
+    private static func registerRestore(on undoManager: UndoManager, target: NotesUndoTarget,
+                                        notes: Binding<String>, selection: Binding<TextSelection?>,
+                                        text: String, textSelection: TextSelection?) {
+        // Weak: the manager keeps this action, so a strong capture would keep the manager.
+        undoManager.registerUndo(withTarget: target) { [weak undoManager] target in
+            guard let undoManager else { return }
+            let replacedText = notes.wrappedValue
+            let replacedSelection = selection.wrappedValue
+            notes.wrappedValue = text
+            selection.wrappedValue = textSelection
+            registerRestore(on: undoManager, target: target, notes: notes, selection: selection,
+                            text: replacedText, textSelection: replacedSelection)
+        }
+    }
+    #endif
+
+    /// The selection as `Character` offsets into `text`, nil before the editor has one. Several
+    /// selections (macOS) count as one from the first to the last.
+    private func selectedOffsets(in text: String) -> Range<Int>? {
+        guard let selection else { return nil }
+        let bounds: Range<String.Index>
+        switch selection.indices {
+        case .selection(let range):
+            bounds = range
+        case .multiSelection(let ranges):
+            guard let first = ranges.ranges.first, let last = ranges.ranges.last else { return nil }
+            bounds = first.lowerBound..<last.upperBound
+        @unknown default:
+            return nil
+        }
+        // The selection may refer to the text before its last edit: clamp it to this one.
+        let lower = text.distance(from: text.startIndex, to: min(bounds.lowerBound, text.endIndex))
+        let upper = text.distance(from: text.startIndex, to: min(bounds.upperBound, text.endIndex))
+        return lower..<max(lower, upper)
     }
 
     private func save() {
@@ -867,6 +1155,124 @@ struct EditNotesView: View {
         // Notes are not shown in list rows and do not affect order or badges.
         store.commit(dive, affects: .nothing)
         dismiss()
+    }
+}
+
+#if os(iOS)
+private extension UIResponder {
+    /// The responder found by the last `focusedResponder()` call.
+    @MainActor private static weak var found: UIResponder?
+
+    /// The current first responder (the focused text view): an action sent to no target goes
+    /// to it.
+    @MainActor static func focusedResponder() -> UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.recordAsFocused(_:)), to: nil, from: nil, for: nil)
+        return found
+    }
+
+    @objc func recordAsFocused(_ sender: Any?) {
+        UIResponder.found = self
+    }
+}
+#endif
+
+#if os(macOS)
+/// The target of the Edit Notes sheet's format bar undo actions on macOS (one per sheet, so
+/// closing the sheet removes only them).
+private final class NotesUndoTarget {}
+#endif
+
+/// The Edit Notes sheet's Markdown format bar: inline styles, headings, lists, quote, then
+/// blocks. One row that scrolls sideways when the card is narrower than it, with the syntax
+/// help button kept visible at its end.
+private struct MarkdownFormatBar: View {
+    enum Command {
+        case inline(MarkdownEditing.InlineStyle)
+        case line(MarkdownEditing.LinePrefix)
+        case link, codeBlock, table, rule
+    }
+
+    let perform: (Command) -> Void
+    let showHelp: () -> Void
+
+    @ScaledMetric(relativeTo: .body) private var buttonWidth: CGFloat = 36
+    @ScaledMetric(relativeTo: .body) private var buttonHeight: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var dividerHeight: CGFloat = 20
+
+    var body: some View {
+        HStack(spacing: 0) {
+            commands
+            groupDivider
+            Button(action: showHelp) {
+                icon("Markdown Syntax", systemImage: "questionmark")
+            }
+            .borderlessButton()
+            .help("Markdown Syntax")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Markdown Formatting"))
+    }
+
+    private var commands: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 2) {
+                button("Bold", systemImage: "bold", .inline(.bold))
+                button("Italic", systemImage: "italic", .inline(.italic))
+                button("Strikethrough", systemImage: "strikethrough", .inline(.strikethrough))
+                button("Inline Code", systemImage: "chevron.left.forwardslash.chevron.right", .inline(.code))
+                button("Web Link", systemImage: "link", .link)
+                groupDivider
+                headingMenu
+                button("Bulleted List", systemImage: "list.bullet", .line(.bullet))
+                button("Numbered List", systemImage: "list.number", .line(.numbered))
+                button("Quote", systemImage: "text.quote", .line(.quote))
+                groupDivider
+                button("Code Block", systemImage: "curlybraces", .codeBlock)
+                button("Table", systemImage: "tablecells", .table)
+                button("Horizontal Rule", systemImage: "minus", .rule)
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func button(_ title: LocalizedStringKey, systemImage: String, _ command: Command) -> some View {
+        Button {
+            perform(command)
+        } label: {
+            icon(title, systemImage: systemImage)
+        }
+        .borderlessButton()
+        .help(title)
+    }
+
+    private var headingMenu: some View {
+        Menu {
+            Button("Heading 1") { perform(.line(.heading(1))) }
+            Button("Heading 2") { perform(.line(.heading(2))) }
+            Button("Heading 3") { perform(.line(.heading(3))) }
+        } label: {
+            icon("Heading", systemImage: "textformat.size")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Heading")
+    }
+
+    private func icon(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .labelStyle(.iconOnly)
+            .foregroundStyle(DiveTab.notes.color)
+            .frame(width: buttonWidth, height: buttonHeight)
+            .contentShape(Rectangle())
+    }
+
+    private var groupDivider: some View {
+        Divider()
+            .frame(height: dividerHeight)
+            .padding(.horizontal, 4)
+            .accessibilityHidden(true)
     }
 }
 
