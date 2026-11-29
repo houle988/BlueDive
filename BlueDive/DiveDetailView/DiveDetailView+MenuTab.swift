@@ -1823,7 +1823,21 @@ extension DiveDetailView {
         )
     }
 
-    /// A banner in the tab's colour telling that a card moved from the Overview to `tab`.
+    /// Where the Decompression & Algorithm and Oxygen Exposure cards used to be on the Gas tab:
+    /// tells that they now have their own tab, until dismissed.
+    var decoOxygenMovedBanner: some View {
+        movedToTabBanner(
+            tab: .decoOxygen,
+            title: "Deco & O₂ Have Moved",
+            message: "Decompression, CNS and OTU now have their own tab.",
+            hint: Text("Opens the Deco & O₂ tab.", comment: "VoiceOver hint of the Gas tab banner saying decompression and oxygen exposure moved to their own tab"),
+            dismissLabel: Text("Dismiss Deco & O₂ Notice", comment: "Accessibility label of the X button that permanently hides the Gas tab banner saying decompression and oxygen exposure moved to their own tab"),
+            isDismissed: $isDecoOxygenMovedBannerDismissed
+        )
+    }
+
+    /// A banner in the tab's colour telling that a card moved from this tab to `tab` (the Overview's
+    /// Equipment and Notes, the Gas tab's deco and oxygen cards).
     /// Tapping it opens that tab at its top; its X hides it for good (`isDismissed` is stored).
     private func movedToTabBanner(tab: DiveTab, title: LocalizedStringKey, message: LocalizedStringKey,
                                   hint: Text, dismissLabel: Text, isDismissed: Binding<Bool>) -> some View {

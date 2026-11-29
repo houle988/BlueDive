@@ -48,9 +48,19 @@ struct TabLayoutTests {
     @Test func diveTabRawValuesAreStable() {
         // Saved layouts store these strings: changing one would lose the user's layout.
         #expect(DiveTab.allCases.map(\.rawValue) == [
-            "Overview", "Site Details", "Conditions", "Gas", "Equipment", "Photos",
+            "Overview", "Site Details", "Conditions", "Gas", "Deco & Oxygen", "Equipment", "Photos",
             "Marine Life", "Notes", "Samples", "XML Export", "UDDF Export",
         ])
+    }
+
+    @Test func decoAndOxygenTabFollowsGasInASavedLayout() {
+        // A layout saved before the tab existed (Gas moved last): the new tab goes right after Gas.
+        let stored = ["Overview", "Site Details", "Conditions", "Equipment", "Photos",
+                      "Marine Life", "Notes", "Samples", "Gas"]
+        let order = TabLayout.resolvedOrder(stored: stored,
+                                            defaults: DiveTab.visibleCases.map(\.rawValue),
+                                            locked: DiveTab.menu.rawValue)
+        #expect(order.suffix(2) == ["Gas", "Deco & Oxygen"])
     }
 
     @Test func diveTabDefaultOrderStartsWithOverviewAndHasNoExportTab() {

@@ -273,7 +273,11 @@ struct PDFDiveLogbook {
         let tanksFieldCount = dive.tanks.count > 1 ? dive.tanks.count : 6
         let tanksColumns    = dive.tanks.count > 1 ? 1 : 2
         let decoStopCount = (dive.isDecompressionDive && !dive.decoStops.isEmpty) ? dive.decoStops.count : 0
-        let decoFieldCount = 4 + decoStopCount   // 4 base + deco stops
+        // Oxygen exposure, calculated once for the Deco section and its height
+        let exposure = oxygenExposure(for: dive)
+        let multiDay = multiDayOxygenExposure(for: dive, current: exposure, allDives: allDives)
+        // 7 base fields, 8 with OTU Today on several days in a row, + deco stops
+        let decoFieldCount = 7 + (multiDay.isSingleDay ? 0 : 1) + decoStopCount
 
         let statsH = fieldGridHeight(fieldCount: statsFieldCount, columns: 3)
         let tanksH = fieldGridHeight(fieldCount: tanksFieldCount, columns: tanksColumns)
@@ -284,7 +288,8 @@ struct PDFDiveLogbook {
                                         depthSymbol: depthSymbol, minHeight: sectionMinH)
         let tanksY = drawTanksSection(ctx: ctx, dive: dive, x: tanksX, y: y, width: tanksWidth,
                                       pressSymbol: pressSymbol, minHeight: sectionMinH)
-        let decoY = drawDecoSection(ctx: ctx, dive: dive, x: decoX, y: y, width: decoWidth, minHeight: sectionMinH)
+        let decoY = drawDecoSection(ctx: ctx, dive: dive, exposure: exposure, multiDay: multiDay,
+                                    x: decoX, y: y, width: decoWidth, minHeight: sectionMinH)
         y = min(statsY, min(tanksY, decoY))
 
         // Equipment (skip if none)
@@ -1214,7 +1219,9 @@ struct PDFDiveLogbook {
 
     // MARK: - Deco Information
 
-    private static func drawDecoSection(ctx: CGContext, dive: Dive, x: CGFloat, y: CGFloat, width: CGFloat, minHeight: CGFloat = 0) -> CGFloat {
+    private static func drawDecoSection(ctx: CGContext, dive: Dive, exposure: OxygenExposure,
+                                        multiDay: MultiDayOxygenExposure, x: CGFloat, y: CGFloat,
+                                        width: CGFloat, minHeight: CGFloat = 0) -> CGFloat {
         // Algorithm (strip GF values since they are shown separately in GF Low/High)
         let algoStr: String = {
             guard let raw = dive.decompressionAlgorithm, !raw.isEmpty else { return "—" }
@@ -1239,10 +1246,61 @@ struct PDFDiveLogbook {
             return "\(low)/\(high)"
         }()
 
-        // CNS
+        // Oxygen exposure (`exposure`, `multiDay`): calculated from the profiles with NOAA's
+        // limits (OxygenExposure.swift) by `generatePDF`, which also sizes this section with it
+
+        // CNS at the end of the dive (left at its start plus its own), as the Deco & O₂ tab shows it;
+        // the dive computer's value when that cannot be calculated
+        let cnsLabel: String = multiDay.cnsAtEnd != nil
+            ? NSLocalizedString("CNS O₂ (calc.)", bundle: loc, value: "CNS O₂ (calc.)", comment: "PDF label of a CNS value the app calculated")
+            : NSLocalizedString("CNS O₂", bundle: loc, value: "CNS O₂", comment: "")
         let cnsStr: String = {
-            guard let cns = dive.cnsPercentage else { return "—" }
+            guard let cns = multiDay.cnsAtEnd ?? dive.cnsPercentage else { return "—" }
             return cns.localizedString(decimals: 1) + "%"
+        }()
+        let cns24Str: String = {
+            guard let cns = multiDay.cns24Hours else { return "—" }
+            return cns.localizedString(decimals: 1) + "%"
+        }()
+
+        // OTU of the dive, and the OTU against the one NOAA limit that applies: today's against
+        // the single-day limit for one day of diving, else the days in a row against REPEX's total
+        let otuStr: String = {
+            guard let otu = exposure.otu else { return "—" }
+            return otu.localizedString(decimals: 0)
+        }()
+        let otuLimitLabel: String = multiDay.isSingleDay
+            ? NSLocalizedString("OTU Today", bundle: loc, value: "OTU Today", comment: "PDF label: OTU of the dive's day")
+            : NSLocalizedString("OTU Series", bundle: loc, value: "OTU Series", comment: "PDF label: OTU of the days in a row")
+        let otuLimitStr: String = {
+            guard let otu = multiDay.otuAgainstLimit else { return "—" }
+            let value = otu.localizedString(decimals: 0), limit = multiDay.otuLimit.localizedString(decimals: 0)
+            if multiDay.isSingleDay {
+                return String(format: NSLocalizedString("%@ / %@", bundle: loc, value: "%@ / %@", comment: "PDF: a value and its limit, e.g. 120 / 850"),
+                              value, limit)
+            }
+            let days = Double(multiDay.seriesDays).localizedString(decimals: 0) + (multiDay.seriesIsCapped ? "+" : "")
+            return String(format: NSLocalizedString("%@ / %@ (%@ d)", bundle: loc, value: "%@ / %@ (%@ d)", comment: "PDF: OTU of the days in a row, its limit and the number of days, e.g. 1,200 / 2,100 (4 d)"),
+                          value, limit, days)
+        }()
+
+        // Today's OTU against REPEX's daily average, on several days in a row (on one day of diving
+        // the field above is already today's, against the single-day limit); the dot in the
+        // Deco & O₂ tab's day colours
+        let otuTodayField: Field? = {
+            guard !multiDay.isSingleDay else { return nil }
+            let value: String = multiDay.otuDay.map {
+                String(format: NSLocalizedString("%@ / %@ avg", bundle: loc, value: "%@ / %@ avg", comment: "PDF: today's OTU and REPEX's daily average, e.g. 67 / 525 avg"),
+                       $0.localizedString(decimals: 0), multiDay.dailyAverage.localizedString(decimals: 0))
+            } ?? "—"
+            let color: CGColor
+            switch multiDay.otuDayStatus {
+            case .withinAverage: color = accentGreen
+            case .aboveAverage: color = accentYellow
+            case .overSingleDayLimit: color = accentRed
+            case nil: color = accentYellow
+            }
+            return (NSLocalizedString("OTU Today", bundle: loc, value: "OTU Today", comment: "PDF label: OTU of the dive's day"), value, color)
         }()
 
         // Deco type
@@ -1254,9 +1312,15 @@ struct PDFDiveLogbook {
         var fields: [Field] = [
             (NSLocalizedString("Algorithm", bundle: loc, comment: ""),  algoStr,      accentCyan),
             (NSLocalizedString("GF Low/High", bundle: loc, comment: ""), gfStr,       accentPurple),
-            (NSLocalizedString("CNS O₂", bundle: loc, comment: ""),     cnsStr,       accentYellow),
+            (cnsLabel,                                                  cnsStr,       cnsBandColor(multiDay.cnsAtEnd ?? dive.cnsPercentage)),
+            (NSLocalizedString("CNS 24 h", bundle: loc, value: "CNS 24 h", comment: "PDF label: CNS over 24 hours"), cns24Str, cnsBandColor(multiDay.cns24Hours)),
+            (NSLocalizedString("OTU", bundle: loc, value: "OTU", comment: "PDF label: oxygen tolerance units of the dive"), otuStr, accentYellow),
+            (otuLimitLabel,                                             otuLimitStr,  accentYellow),
             (NSLocalizedString("Dive Type", bundle: loc, comment: ""),  decoTypeStr,  decoTypeColor),
         ]
+        if let otuTodayField {
+            fields.insert(otuTodayField, at: fields.count - 1)
+        }
 
         // Add deco stops if present
         if dive.isDecompressionDive && !dive.decoStops.isEmpty {
@@ -1286,6 +1350,32 @@ struct PDFDiveLogbook {
 
         return drawFieldGrid(ctx: ctx, title: NSLocalizedString("DECO INFO", bundle: loc, comment: ""), titleColor: accentPurple,
                              fields: fields, columns: 2, x: x, y: y, width: width, minHeight: minHeight)
+    }
+
+    /// A CNS value's colour, in the Deco & O₂ tab's bands (below 50 % green, to 75 % yellow, to 100 %
+    /// orange, from 100 % red); the section's yellow when there is no value.
+    private static func cnsBandColor(_ cns: Double?) -> CGColor {
+        guard let cns else { return accentYellow }
+        switch CNSBands.shown(cns) {
+        case ..<CNSBands.moderate: return accentGreen
+        case ..<CNSBands.high: return accentYellow
+        case ..<CNSBands.critical: return accentOrange
+        default: return accentRed
+        }
+    }
+
+    /// The multi-day oxygen exposure of `dive` from the same diver's dives in `allDives` (the live
+    /// dives), calculated here: an export is a one-shot action, so the series' profiles are decoded
+    /// on the main actor, as the PDF's other values are.
+    private static func multiDayOxygenExposure(for dive: Dive, current: OxygenExposure, allDives: [Dive]) -> MultiDayOxygenExposure {
+        let diver = dive.diverName.trimmingCharacters(in: .whitespaces)
+        let sameDiver = allDives.filter { $0.diverName.trimmingCharacters(in: .whitespaces) == diver }
+        let ids = MultiDayOxygenExposure.candidateIDs(diveID: dive.id, start: dive.timestamp,
+                                                      others: sameDiver.map { (id: $0.id, timestamp: $0.timestamp) },
+                                                      calendar: .current)
+        let byID = Dictionary(sameDiver.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let earlier = ids.compactMap { byID[$0] }.map { oxygenExposure(for: $0) }
+        return MultiDayOxygenExposure(current: current, earlier: earlier, calendar: .current)
     }
 
     // MARK: - Equipment

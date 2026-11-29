@@ -35,7 +35,7 @@ nonisolated struct PPO2Setup {
 /// median of physical O₂ cells → computed from gas mix + depth (Dalton's Law), the last only
 /// for open-circuit samples: a sample with a CCR setpoint is on the loop, where the breathed
 /// PPO₂ is not the diluent's, so it gets no PPO₂ unless the computer reported one.
-func buildPPO2Map(for dive: Dive) -> [UUID: Double] {
+nonisolated func buildPPO2Map(for dive: Dive) -> [UUID: Double] {
     let tanks = dive.tanks
     let setup = tanks.isEmpty ? nil : PPO2Setup(dive: dive)
     var lastKnownGasIdx: Int? = tanks.count > 1 ? 0 : nil

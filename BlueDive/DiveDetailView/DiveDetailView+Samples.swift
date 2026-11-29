@@ -366,8 +366,9 @@ extension DiveDetailView {
                                     }
                                 }
                                 if let cns = sample.cns {
+                                    // Coloured by the value as shown (whole percent), so a value and its colour agree.
                                     Text(verbatim: cns.localizedString(decimals: 0) + "%")
-                                        .font(.caption).foregroundStyle(cnsColor(for: cns))
+                                        .font(.caption).foregroundStyle(cnsColor(for: cns.rounded(.toNearestOrEven)))
                                         .frame(width: sampleColumnWidth(.cns), alignment: .trailing)
                                 } else {
                                     Text("—").font(.caption).foregroundStyle(.secondary).frame(width: sampleColumnWidth(.cns), alignment: .trailing)

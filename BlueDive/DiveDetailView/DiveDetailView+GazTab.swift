@@ -33,13 +33,26 @@ extension DiveDetailView {
                 gazInfoCard
                 pressureCard
             }
-            decompressionCard
+            // Where the deco and oxygen cards used to be. A banner pointing to a tab hidden in
+            // Settings → Dive Profile → Dive Detail Tabs is not shown.
+            if !isDecoOxygenMovedBannerDismissed && prefs.isDiveTabShown(.decoOxygen) {
+                decoOxygenMovedBanner
+                    .transition(.opacity)
+            }
         }
         .onChange(of: dive.tanks.count) {
             // Reset selection if tanks changed and index is out of bounds
             if selectedTankIndex >= dive.tanks.count {
                 selectedTankIndex = max(0, dive.tanks.count - 1)
             }
+        }
+    }
+
+    /// The Deco & O₂ tab: the decompression and algorithm card, then oxygen exposure (CNS, OTU).
+    var decoOxygenTabContent: some View {
+        VStack(spacing: 20) {
+            decompressionCard
+            oxygenExposureCard
         }
     }
 
@@ -330,7 +343,7 @@ extension DiveDetailView {
 
             if usesTwoColumnCards {
                 // A wide window (`usesTwoColumnCards`) is wide enough to put the deco stops in
-                // their own column beside the algorithm, CNS and dive type; without stops the card
+                // their own column beside the algorithm and dive type; without stops the card
                 // keeps a single full-width column.
                 if showsDecoStops {
                     HStack(alignment: .top, spacing: 48) {
@@ -371,7 +384,7 @@ extension DiveDetailView {
         dive.isDecompressionDive && !dive.decoStops.isEmpty
     }
 
-    /// Algorithm (with GF values), CNS O₂ toxicity and dive type, separated by dividers.
+    /// Algorithm (with GF values) and dive type, separated by a divider.
     @ViewBuilder
     private var decoSummaryRows: some View {
         // Decompression Algorithm with GF values - always display
@@ -413,67 +426,6 @@ extension DiveDetailView {
                         .fill(Color.primary.opacity(0.05))
                 )
             }
-        }
-
-        Divider()
-            .background(.primary.opacity(0.2))
-
-        // CNS % - always display
-        if let cns = dive.cnsPercentage {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(cnsColor(for: cns).opacity(0.15))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(cnsColor(for: cns))
-                        .font(.system(size: 18))
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("CNS O₂ Toxicity")
-                        .font(.caption)
-                        .foregroundStyle(.gray)
-                    HStack(spacing: 8) {
-                        Text(verbatim: cns.localizedString(decimals: 1) + "%")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundStyle(cnsColor(for: cns))
-
-                        // Status indicator
-                        Text(cnsStatus(for: cns))
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .fill(cnsColor(for: cns).opacity(0.3))
-                            )
-                    }
-
-                    // Progress bar — clamped to 0–100 %
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(Color.primary.opacity(0.1))
-                                .frame(height: 6)
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(cnsColor(for: cns))
-                                .frame(
-                                    width: geo.size.width * min(cns / 100.0, 1.0),
-                                    height: 6
-                                )
-                        }
-                    }
-                    .frame(height: 6)
-                }
-
-                Spacer()
-            }
-        } else {
-            ConditionRow(icon: "exclamationmark.triangle", color: .yellow, label: "CNS O₂ Toxicity", value: "—")
         }
 
         Divider()
@@ -715,29 +667,138 @@ extension DiveDetailView {
         return nil
     }
 
-    func cnsColor(for cns: Double) -> Color {
-        switch cns {
-        case 0..<50:
-            return .green
-        case 50..<75:
-            return .yellow
-        case 75..<100:
-            return .orange
-        default:
-            return .red
+    /// An O₂ toxicity value with its status capsule and a bar clamped to 0–100 % (CNS, OTU). With
+    /// `segments`, the bar is drawn as the parts the value adds up from, each in its own colour
+    /// (`legend` names them in the same colours); otherwise as one bar in `color`.
+    /// `valueSuffix` (e.g. "/ 2 100 OTU") follows the value in a smaller grey style, so the value
+    /// used stands out and the line stays narrow; the status capsule moves under the value when
+    /// they do not fit on one line (narrow screens, large text sizes).
+    func toxicityGauge(icon: String, title: Text, value: String, valueSuffix: String? = nil,
+                       fraction: Double, color: Color,
+                       status: LocalizedStringKey, segments: [GaugeSegment] = [], legend: Text? = nil,
+                       footnote: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.15))
+                    .frame(width: 40, height: 40)
+                Image(systemName: icon)
+                    .foregroundStyle(color)
+                    .font(.system(size: 18))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                title
+                    .font(.caption)
+                    .foregroundStyle(.gray)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        gaugeValue(value, suffix: valueSuffix, color: color)
+                        gaugeStatus(status, color: color)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        gaugeValue(value, suffix: valueSuffix, color: color)
+                        gaugeStatus(status, color: color)
+                    }
+                }
+
+                // Progress bar — clamped to 0–100 %
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.primary.opacity(0.1))
+                            .frame(height: 6)
+                        if segments.isEmpty {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(color)
+                                .frame(
+                                    width: geo.size.width * min(max(fraction, 0), 1.0),
+                                    height: 6
+                                )
+                        } else {
+                            HStack(spacing: 0) {
+                                ForEach(Array(GaugeSegment.clamped(segments).enumerated()), id: \.offset) { _, segment in
+                                    Rectangle()
+                                        .fill(segment.color)
+                                        .frame(width: geo.size.width * segment.fraction, height: 6)
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
+                }
+                .frame(height: 6)
+
+                if let legend {
+                    legend
+                        .font(.caption2)
+                }
+
+                if let footnote {
+                    Text(verbatim: footnote)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            // To the trailing edge, so the bar ends where the smaller rows' bars end.
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
+    /// A gauge's value, with an optional smaller grey suffix (its limit) on the same baseline.
+    private func gaugeValue(_ value: String, suffix: String?, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: value)
+                .font(.title2)
+                .fontWeight(.bold)
+                .foregroundStyle(color)
+            if let suffix {
+                Text(verbatim: suffix)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// A gauge's status capsule.
+    private func gaugeStatus(_ status: LocalizedStringKey, color: Color) -> some View {
+        Text(status)
+            .font(.caption)
+            .fontWeight(.semibold)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule()
+                    .fill(color.opacity(0.3))
+            )
+    }
+
+    /// Colours of the parts an oxygen exposure bar adds up from (`toxicityGauge`'s segments),
+    /// distinct from the status colours: what came before (earlier days, or the CNS left at the
+    /// start), earlier dives of the same day, and this dive.
+    static let exposureBeforeColor = Color.purple
+    static let exposureEarlierTodayColor = Color.blue
+    static let exposureThisDiveColor = Color.cyan
+
+    /// CNS colour, in BlueDive's bands (`CNSBands`), for the value as shown (one decimal), so
+    /// "100.0%" is never orange.
+    func cnsColor(for cns: Double) -> Color {
+        switch CNSBands.shown(cns) {
+        case ..<CNSBands.moderate: return .green
+        case ..<CNSBands.high: return .yellow
+        case ..<CNSBands.critical: return .orange
+        default: return .red
+        }
+    }
+
+    /// CNS status word, in BlueDive's bands (`CNSBands`), for the value as shown (one decimal).
     func cnsStatus(for cns: Double) -> LocalizedStringKey {
-        switch cns {
-        case 0..<50:
-            return "Safe"
-        case 50..<75:
-            return "Moderate"
-        case 75..<100:
-            return "High"
-        default:
-            return "Critical"
+        switch CNSBands.shown(cns) {
+        case ..<CNSBands.moderate: return "Low"
+        case ..<CNSBands.high: return "Moderate"
+        case ..<CNSBands.critical: return "High"
+        default: return "Critical"
         }
     }
 
@@ -980,5 +1041,23 @@ extension Dive {
             profileSamples = TankSlotMove.removingTank(samples, at: index)
         }
         return true
+    }
+}
+
+// MARK: - Gauge segments
+
+/// One part of an oxygen exposure bar: its share of the bar's full scale and its colour.
+struct GaugeSegment {
+    let fraction: Double
+    let color: Color
+
+    /// `segments` without negative parts, cut where their sum reaches the full scale.
+    static func clamped(_ segments: [GaugeSegment]) -> [GaugeSegment] {
+        var remaining = 1.0
+        return segments.map { segment in
+            let fraction = min(max(segment.fraction, 0), remaining)
+            remaining -= fraction
+            return GaugeSegment(fraction: fraction, color: segment.color)
+        }
     }
 }
