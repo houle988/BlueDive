@@ -2869,6 +2869,60 @@ struct EditConditionsView: View {
     }
 }
 
+/// The rules of the O₂ and He fields in `EditGazView`, kept out of the view so they can be
+/// tested: whole percentages only, the steppers' limits (O₂ 1–100, He 0–99, O₂ + He ≤ 100),
+/// and the stored fraction kept when the user leaves a percentage unchanged.
+enum GasBlendInput {
+    static let oxygenRange = 1...100
+    static let heliumRange = 0...99
+
+    /// The first limit a typed mix breaks, shown under the Gas Blend section; Save is
+    /// disabled while there is one.
+    enum Issue {
+        case oxygenRange, heliumRange, total
+    }
+
+    /// Pre-fill text of a percentage field (no grouping separator, never traps).
+    static func percentText(_ percent: Int, locale: Locale = .current) -> String {
+        Double(percent).editableString(decimals: 0, locale: locale)
+    }
+
+    /// A typed percentage: trimmed, whole numbers only. "18.5" is rejected rather than
+    /// rounded, so the saved mix is always the number the user typed.
+    static func parsedPercent(_ text: String) -> Int? {
+        guard let value = parseFlexibleDouble(text), value == value.rounded() else { return nil }
+        return Int(exactly: value)
+    }
+
+    static func issue(o2Text: String, heText: String) -> Issue? {
+        guard let o2 = parsedPercent(o2Text), oxygenRange.contains(o2) else { return .oxygenRange }
+        guard let he = parsedPercent(heText), heliumRange.contains(he) else { return .heliumRange }
+        guard o2 + he <= 100 else { return .total }
+        return nil
+    }
+
+    /// The value a stepper counts from: the typed percentage when it is within its own
+    /// range (so "−" on a typed 80 gives 79, even while the total is over 100), else the last
+    /// valid one.
+    static func stepperValue(text: String, working: Int, range: ClosedRange<Int>) -> Int {
+        if let typed = parsedPercent(text), range.contains(typed) { return typed }
+        return working
+    }
+
+    /// A stepper's range: from the gas's minimum up to what the other gas leaves (O₂ + He ≤ 100),
+    /// widened to the current value when the mix is over 100, so "−" still steps down from it
+    /// and "+" stays disabled. Never empty: `value` and `minimum` are both within it.
+    static func stepperRange(value: Int, otherValue: Int, minimum: Int) -> ClosedRange<Int> {
+        minimum...max(minimum, 100 - otherValue, value)
+    }
+
+    /// The fraction to save for one gas: the stored one while the shown whole percentage is
+    /// unchanged (an imported 0.325 shown as 33 stays 0.325), else the new percentage.
+    static func savedFraction(working: Int, original: Int, stored: Double) -> Double {
+        working == original ? stored : Double(working) / 100.0
+    }
+}
+
 /// Popup de modification pour l'onglet Gaz
 struct EditGazView: View {
     @Bindable var dive: Dive
@@ -2883,8 +2937,14 @@ struct EditGazView: View {
     private let originalO2: Int
     private let originalHe: Int
 
+    /// Last valid mix (O₂ + He ≤ 100): the gas type label and save() read these, and a stepper
+    /// counts from them while its field is out of range. A typed field updates them only once
+    /// the whole mix is valid.
     @State private var workingO2: Int
     @State private var workingHe: Int
+    /// Whole-number text of the O₂ and He fields, beside the steppers.
+    @State private var o2Text: String
+    @State private var heText: String
     @State private var workingCylinderSize: Double?
     @State private var cylinderSizeText: String
     @State private var workingCylinderMaterial: String
@@ -3007,6 +3067,8 @@ struct EditGazView: View {
         originalHe = rawHe
         _workingO2               = State(initialValue: rawO2)
         _workingHe               = State(initialValue: rawHe)
+        _o2Text                  = State(initialValue: GasBlendInput.percentText(rawO2))
+        _heText                  = State(initialValue: GasBlendInput.percentText(rawHe))
         _workingCylinderSize     = State(initialValue: tank?.volume)
         _cylinderSizeText        = State(initialValue: Self.formatDouble(tank?.volume))
         _workingCylinderMaterial = State(initialValue: tank?.tankMaterial ?? "")
@@ -3091,11 +3153,77 @@ struct EditGazView: View {
     }
 
     /// Minimum O₂ % — 1% supports hypoxic diluents used in CCR diving
-    private let o2Min: Int = 1
-    /// O₂ max sans dépasser 100 % en tenant compte de He
-    private var o2Max: Int { 100 - workingHe }
-    /// He max sans dépasser 100 % en tenant compte de O₂
-    private var heMax: Int { 100 - workingO2 }
+    private let o2Min: Int = GasBlendInput.oxygenRange.lowerBound
+
+    private var typedO2: Int? { GasBlendInput.parsedPercent(o2Text) }
+    private var typedHe: Int? { GasBlendInput.parsedPercent(heText) }
+    private var o2TextIsValid: Bool { typedO2.map(GasBlendInput.oxygenRange.contains) ?? false }
+    private var heTextIsValid: Bool { typedHe.map(GasBlendInput.heliumRange.contains) ?? false }
+    private var gasBlendIssue: GasBlendInput.Issue? { GasBlendInput.issue(o2Text: o2Text, heText: heText) }
+
+    /// Takes the typed mix as the working mix once it is valid as a whole.
+    private func applyTypedMix() {
+        guard gasBlendIssue == nil, let o2 = typedO2, let he = typedHe else { return }
+        workingO2 = o2
+        workingHe = he
+    }
+
+    /// The values the steppers count from, and their ranges (see GasBlendInput.stepperRange).
+    private var o2StepperBase: Int {
+        GasBlendInput.stepperValue(text: o2Text, working: workingO2, range: GasBlendInput.oxygenRange)
+    }
+    private var heStepperBase: Int {
+        GasBlendInput.stepperValue(text: heText, working: workingHe, range: GasBlendInput.heliumRange)
+    }
+    private var o2StepperRange: ClosedRange<Int> {
+        GasBlendInput.stepperRange(value: o2StepperBase, otherValue: heStepperBase, minimum: o2Min)
+    }
+    private var heStepperRange: ClosedRange<Int> {
+        GasBlendInput.stepperRange(value: heStepperBase, otherValue: o2StepperBase, minimum: GasBlendInput.heliumRange.lowerBound)
+    }
+
+    /// Stepper bindings: a step rewrites its field, whose onChange takes the mix once valid.
+    private var o2StepperValue: Binding<Int> {
+        Binding(get: { o2StepperBase }, set: { o2Text = GasBlendInput.percentText($0) })
+    }
+
+    private var heStepperValue: Binding<Int> {
+        Binding(get: { heStepperBase }, set: { heText = GasBlendInput.percentText($0) })
+    }
+
+    /// The whole-number field of one gas, with its "%" sign and clear button.
+    /// The digits keep the gas colour: a focused text field does not redraw a colour change
+    /// while the user types, so an invalid mix turns the "%" orange instead (with the footer).
+    private func percentField(_ title: LocalizedStringKey, accessibilityLabel: Text, text: Binding<String>, isValid: Bool, color: Color) -> some View {
+        HStack(spacing: 4) {
+            formTextField(title, text: text)
+                .platformKeyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(color)
+                .frame(width: 44)
+                .accessibilityLabel(accessibilityLabel)
+                .onChange(of: text.wrappedValue) { applyTypedMix() }
+            Text(verbatim: "%")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(isValid ? color : Color.orange)
+                .accessibilityHidden(true)
+            // Kept in the layout while the field is empty (hidden and inactive), so the
+            // "%" and the stepper do not shift when the field is cleared or typed in.
+            let isEmpty = text.wrappedValue.isEmpty
+            Button {
+                text.wrappedValue = ""
+            } label: {
+                ClearButtonGlyph()
+            }
+            .buttonStyle(.plain)
+            .opacity(isEmpty ? 0 : 1)
+            .disabled(isEmpty)
+            .accessibilityHidden(isEmpty)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -3141,7 +3269,7 @@ struct EditGazView: View {
                         }
                     }
 
-                    Section("Gas blend") {
+                    Section {
                         // Auto-calculated type
                         HStack {
                             Label {
@@ -3168,12 +3296,8 @@ struct EditGazView: View {
                                     .foregroundStyle(.green)
                             }
                             Spacer()
-                            Text((Double(workingO2) / 100).formatted(.percent.precision(.fractionLength(0))))
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.green)
-                                .frame(width: 48, alignment: .trailing)
-                            Stepper("", value: $workingO2, in: o2Min...o2Max)
+                            percentField("O₂", accessibilityLabel: Text("Oxygen percentage"), text: $o2Text, isValid: o2TextIsValid && gasBlendIssue != .total, color: .green)
+                            Stepper("", value: o2StepperValue, in: o2StepperRange)
                                 .labelsHidden()
                         }
 
@@ -3187,13 +3311,28 @@ struct EditGazView: View {
                                     .foregroundStyle(.cyan)
                             }
                             Spacer()
-                            Text((Double(workingHe) / 100).formatted(.percent.precision(.fractionLength(0))))
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.cyan)
-                                .frame(width: 48, alignment: .trailing)
-                            Stepper("", value: $workingHe, in: 0...heMax)
+                            percentField("He", accessibilityLabel: Text("Helium percentage"), text: $heText, isValid: heTextIsValid && gasBlendIssue != .total, color: .cyan)
+                            Stepper("", value: heStepperValue, in: heStepperRange)
                                 .labelsHidden()
+                        }
+                    } header: {
+                        Text("Gas blend")
+                    } footer: {
+                        switch gasBlendIssue {
+                        case .oxygenRange:
+                            Text("Enter a whole O₂ percentage from 1 to 100%.")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        case .heliumRange:
+                            Text("Enter a whole He percentage from 0 to 99%.")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        case .total:
+                            Text("O₂ and He together cannot exceed 100%.")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        case nil:
+                            EmptyView()
                         }
                     }
                     Section {
@@ -3405,6 +3544,7 @@ struct EditGazView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .bold()
+                        .disabled(gasBlendIssue != nil)
                 }
             }
         }
@@ -3429,8 +3569,8 @@ struct EditGazView: View {
             let existingTank = tanks[tankIndex]
             // Preserve the original stored fraction if the user did not change the percentage,
             // to avoid silently mutating imported fractions that round to the same integer.
-            let savedO2 = workingO2 == originalO2 ? existingTank.o2 : o2Fraction
-            let savedHe = min(workingHe == originalHe ? existingTank.he : heFraction, 1.0 - savedO2)
+            let savedO2 = GasBlendInput.savedFraction(working: workingO2, original: originalO2, stored: existingTank.o2)
+            let savedHe = min(GasBlendInput.savedFraction(working: workingHe, original: originalHe, stored: existingTank.he), 1.0 - savedO2)
             tanks[tankIndex] = TankData(
                 id: existingTank.id,
                 o2: savedO2,
