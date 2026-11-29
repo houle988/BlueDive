@@ -22,6 +22,8 @@ struct DiveMarineLifeSheet: View {
     /// Search results and whether the search matches a catalogue name, once per keystroke.
     @State private var candidates: [Species] = []
     @State private var searchMatchesCatalogue = false
+    /// Whether the search field has keyboard focus (`scrollsSpeciesSearchToTop`).
+    @State private var searchFocused = false
     /// Species of the most recent dives, offered while the search is empty.
     @State private var recentlySeen: [Species] = []
     @State private var fishToDelete: MarineSight?
@@ -33,6 +35,13 @@ struct DiveMarineLifeSheet: View {
     private static let recentSpeciesLimit = 8
 
     private var trimmedSearch: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Rows listed below the search field: results, the add-to-catalogue row, or Recently Seen
+    /// while the search is empty.
+    private var searchHasRowsBelow: Bool {
+        !candidates.isEmpty || (!trimmedSearch.isEmpty && !searchMatchesCatalogue)
+            || (trimmedSearch.isEmpty && !shownRecentlySeen.isEmpty)
+    }
 
     private var sightings: [MarineSight] { dive.seenFish ?? [] }
 
@@ -85,51 +94,56 @@ struct DiveMarineLifeSheet: View {
 
     var body: some View {
         NavigationStack {
-            groupedList {
-                Section {
-                    if sightings.isEmpty {
-                        Text("No marine life saved.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(sightings) { fish in
-                            sightingRow(fish)
-                        }
-                    }
-                } header: {
-                    Text("On This Dive")
-                }
-
-                Section {
-                    SpeciesSearchField(text: $search)
-                    if !trimmedSearch.isEmpty, !searchMatchesCatalogue {
-                        Button {
-                            createAndAdd(named: trimmedSearch)
-                        } label: {
-                            Label {
-                                Text(verbatim: String(format: NSLocalizedString("Add “%@” to the catalogue", bundle: .forAppLanguage(), value: "Add “%@” to the catalogue", comment: "Creates a new catalogue species with the searched name and tags it on the photo"), trimmedSearch))
-                            } icon: {
-                                Image(systemName: "plus.circle")
-                            }
-                            .accentLabelOnMac()
-                        }
-                        .listRowButton()
-                    }
-                    ForEach(candidates) { species in
-                        addRow(species)
-                    }
-                } header: {
-                    Text("Add a Species")
-                }
-
-                if trimmedSearch.isEmpty, !shownRecentlySeen.isEmpty {
+            ScrollViewReader { proxy in
+                groupedList {
                     Section {
-                        ForEach(shownRecentlySeen) { species in
+                        if sightings.isEmpty {
+                            Text("No marine life saved.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(sightings) { fish in
+                                sightingRow(fish)
+                            }
+                        }
+                    } header: {
+                        Text("On This Dive")
+                    }
+
+                    Section {
+                        SpeciesSearchField(text: $search, isFocused: $searchFocused)
+                            .id(SpeciesSearchField.scrollID)
+                        if !trimmedSearch.isEmpty, !searchMatchesCatalogue {
+                            Button {
+                                createAndAdd(named: trimmedSearch)
+                            } label: {
+                                Label {
+                                    Text(verbatim: String(format: NSLocalizedString("Add “%@” to the catalogue", bundle: .forAppLanguage(), value: "Add “%@” to the catalogue", comment: "Creates a new catalogue species with the searched name and tags it on the photo"), trimmedSearch))
+                                } icon: {
+                                    Image(systemName: "plus.circle")
+                                }
+                                .accentLabelOnMac()
+                            }
+                            .listRowButton()
+                        }
+                        ForEach(candidates) { species in
                             addRow(species)
                         }
                     } header: {
-                        Text("Recently Seen")
+                        Text("Add a Species")
+                    }
+
+                    if trimmedSearch.isEmpty, !shownRecentlySeen.isEmpty {
+                        Section {
+                            ForEach(shownRecentlySeen) { species in
+                                addRow(species)
+                            }
+                        } header: {
+                            Text("Recently Seen")
+                        }
                     }
                 }
+                .scrollsSpeciesSearchToTop(proxy, searchText: trimmedSearch, isFocused: searchFocused,
+                                            hasRowsBelow: searchHasRowsBelow)
             }
             .task(id: catalogue.count) {
                 nameIndex = SpeciesNameIndex(catalogue: catalogue)
@@ -272,6 +286,8 @@ struct LinkSightingSheet: View {
     @State private var nameIndex = SpeciesNameIndex()
     @State private var candidates: [Species] = []
     @State private var searchMatchesCatalogue = false
+    /// Whether the search field has keyboard focus (`scrollsSpeciesSearchToTop`).
+    @State private var searchFocused = false
 
     /// What a pick links the sighting to: a catalogue species, or one created under a name.
     private enum Target {
@@ -287,6 +303,11 @@ struct LinkSightingSheet: View {
     }
 
     private var trimmedSearch: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Rows listed below the search field: results or the add-to-catalogue row.
+    private var searchHasRowsBelow: Bool {
+        !candidates.isEmpty || (!trimmedSearch.isEmpty && !searchMatchesCatalogue)
+    }
 
     /// The species the sighting is linked to (changing species), unless it was deleted on
     /// another device and not merged yet; nil for a sighting not in the catalogue.
@@ -308,66 +329,71 @@ struct LinkSightingSheet: View {
 
     var body: some View {
         NavigationStack {
-            groupedList {
-                Section {
-                    if let currentSpecies {
-                        SpeciesRowLabel(species: currentSpecies)
-                    } else {
-                        SpeciesRowLabel(recordedName: fish.name)
-                    }
-                    HStack {
-                        Text("Quantity")
-                        Spacer()
-                        SightingQuantityMenu(quantity: SightingQuantity.from(count: fish.count)) { quantity in
-                            guard fish.setQuantity(quantity) else { return }
-                            save()
+            ScrollViewReader { proxy in
+                groupedList {
+                    Section {
+                        if let currentSpecies {
+                            SpeciesRowLabel(species: currentSpecies)
+                        } else {
+                            SpeciesRowLabel(recordedName: fish.name)
                         }
-                        .accessibilityLabel(Text("Quantity"))
+                        HStack {
+                            Text("Quantity")
+                            Spacer()
+                            SightingQuantityMenu(quantity: SightingQuantity.from(count: fish.count)) { quantity in
+                                guard fish.setQuantity(quantity) else { return }
+                                save()
+                            }
+                            .accessibilityLabel(Text("Quantity"))
+                        }
+                    } header: {
+                        if currentSpecies != nil {
+                            Text("Current Species")
+                        } else {
+                            Text("Recorded As")
+                        }
+                    } footer: {
+                        Text("Linking keeps the name the sighting was recorded under.")
                     }
-                } header: {
-                    if currentSpecies != nil {
-                        Text("Current Species")
-                    } else {
-                        Text("Recorded As")
-                    }
-                } footer: {
-                    Text("Linking keeps the name the sighting was recorded under.")
-                }
 
-                Section {
-                    SpeciesSearchField(text: $search)
-                    if !trimmedSearch.isEmpty, !searchMatchesCatalogue {
-                        Button {
-                            choose(.new(name: trimmedSearch))
-                        } label: {
-                            Label {
-                                Text(verbatim: String(format: NSLocalizedString("Add “%@” to the catalogue", bundle: .forAppLanguage(), value: "Add “%@” to the catalogue", comment: "Creates a new catalogue species with the searched name and tags it on the photo"), trimmedSearch))
-                            } icon: {
-                                Image(systemName: "plus.circle")
+                    Section {
+                        SpeciesSearchField(text: $search, isFocused: $searchFocused)
+                            .id(SpeciesSearchField.scrollID)
+                        if !trimmedSearch.isEmpty, !searchMatchesCatalogue {
+                            Button {
+                                choose(.new(name: trimmedSearch))
+                            } label: {
+                                Label {
+                                    Text(verbatim: String(format: NSLocalizedString("Add “%@” to the catalogue", bundle: .forAppLanguage(), value: "Add “%@” to the catalogue", comment: "Creates a new catalogue species with the searched name and tags it on the photo"), trimmedSearch))
+                                } icon: {
+                                    Image(systemName: "plus.circle")
+                                }
+                                .accentLabelOnMac()
                             }
-                            .accentLabelOnMac()
+                            .listRowButton()
                         }
-                        .listRowButton()
-                    }
-                    ForEach(candidates) { species in
-                        Button {
-                            choose(.existing(species))
-                        } label: {
-                            HStack(spacing: 12) {
-                                SpeciesRowLabel(species: species)
-                                Spacer()
-                                Image(systemName: "link")
-                                    .foregroundStyle(.tint)
-                                    .accessibilityHidden(true)
+                        ForEach(candidates) { species in
+                            Button {
+                                choose(.existing(species))
+                            } label: {
+                                HStack(spacing: 12) {
+                                    SpeciesRowLabel(species: species)
+                                    Spacer()
+                                    Image(systemName: "link")
+                                        .foregroundStyle(.tint)
+                                        .accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .foregroundStyle(.primary)
+                            .listRowButton()
                         }
-                        .foregroundStyle(.primary)
-                        .listRowButton()
+                    } header: {
+                        Text("Link to Species")
                     }
-                } header: {
-                    Text("Link to Species")
                 }
+                .scrollsSpeciesSearchToTop(proxy, searchText: trimmedSearch, isFocused: searchFocused,
+                                            hasRowsBelow: searchHasRowsBelow)
             }
             .task(id: catalogue.count) {
                 nameIndex = SpeciesNameIndex(catalogue: catalogue)
