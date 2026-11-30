@@ -647,8 +647,8 @@ extension ContentView {
                     }
                     INaturalistUpdater.updateInBackground(speciesResolver.created.map(\.species), in: modelContext)
                 }
-                if UserDefaults.standard.bool(forKey: "notificationsEnabled"),
-                   UserDefaults.standard.object(forKey: "milestoneNotifications") as? Bool ?? false {
+                if UserDefaults.standard.object(forKey: "notificationsEnabled") as? Bool ?? UserPreferences.Defaults.notificationsEnabled,
+                   UserDefaults.standard.object(forKey: "milestoneNotifications") as? Bool ?? UserPreferences.Defaults.milestoneNotifications {
                     let totalDives = (try? modelContext.fetchCount(FetchDescriptor<Dive>())) ?? 0
                     NotificationManager.shared.notifyMilestoneAchieved(totalDives: totalDives)
                 }
@@ -1397,12 +1397,15 @@ extension ContentView {
             earlier.setDuration(minutes: earlier.duration + surfaceMinutes + later.duration)
         }
 
-        // --- CNS: sum both segments, capped at 100% ---
-        // Addition is conservative (ignores surface off-gassing) but correct when
-        // the dive computer reset its CNS counter between the two dives.
-        if let laterCNS = later.cnsPercentage {
-            earlier.cnsPercentage = min(100, (earlier.cnsPercentage ?? 0) + laterCNS)
-        }
+        // --- CNS: from both dives' reported values (see `Dive.mergedCNSPercentage`) ---
+        earlier.cnsPercentage = Dive.mergedCNSPercentage(
+            earlier: earlier.cnsPercentage, later: later.cnsPercentage,
+            laterStartsWithCarriedLoad: laterSamples.first(where: { $0.cns != nil }).map {
+                // A carried load shows from the start; a first reading later in the dive (a
+                // computer that logs CNS sparsely) may be the dive's own, and so may a small one
+                // (one minute at 1.4 bar adds 0.7 %).
+                $0.time <= 1 && ($0.cns ?? 0) >= 1
+            } ?? false)
 
         // --- tempAir: keep from earlier dive (pre-dive measurement) ---
         // Already preserved since we keep the earlier dive's data.
@@ -1472,7 +1475,7 @@ extension ContentView {
         // --- Decompression data: preserve both dives' deco stops and flags ---
         // Deco data lives in dedicated stored fields, not only in the per-sample
         // `events`, so it must be merged explicitly or the combined dive loses the
-        // deco section (Gas tab gates on `isDecompressionDive && !decoStops.isEmpty`).
+        // deco section (the Deco & O₂ tab gates on `isDecompressionDive && !decoStops.isEmpty`).
         // `DecoStop.time` is a stop duration (not an absolute timestamp), so the two
         // stop lists concatenate directly with no time offset.
         earlier.decoStops = earlier.decoStops + later.decoStops
@@ -1695,4 +1698,20 @@ extension ContentView {
         #endif
     }
 
+}
+
+extension Dive {
+    /// The CNS of two merged dives, from the values their computer reported (nothing is estimated).
+    /// A computer that carries the residual CNS into the next dive (Shearwater, OSTC, Suunto,
+    /// Garmin…) starts the later dive's profile with a CNS of at least 1 % (its first reading,
+    /// within the first minute): its value already includes what is left of the earlier dive's
+    /// load, so the merged dive keeps the higher of the two (adding them would count the earlier
+    /// dive twice). A computer that resets its counter starts the later dive near 0 %: the two
+    /// loads are added, a conservative total that ignores the decay during the surface interval.
+    /// Not capped at 100 %: computers report higher values, and the gauge clamps its bar.
+    static func mergedCNSPercentage(earlier: Double?, later: Double?, laterStartsWithCarriedLoad: Bool) -> Double? {
+        guard let later else { return earlier }
+        guard let earlier else { return later }
+        return laterStartsWithCarriedLoad ? max(earlier, later) : earlier + later
+    }
 }

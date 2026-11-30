@@ -134,6 +134,15 @@ extension DiveDetailView {
         .padding(.horizontal)
     }
 
+    /// True when the dive has a drysuit or CCR diluent/O₂ tank and no other tank with the
+    /// volume and pressures RMV/SAC need, so the RMV and SAC cards show "—" for that reason.
+    private var rmvExcludesEveryTank: Bool {
+        let tanks = dive.tanks
+        return tanks.contains { $0.isExcludedFromRMV } && !tanks.contains {
+            !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil
+        }
+    }
+
     // Vérifie si on a des données supplémentaires à afficher
     var hasAdditionalData: Bool {
         dive.profileSamples.contains { $0.temperature != nil || $0.tankPressure != nil || $0.ndl != nil }
@@ -1209,15 +1218,22 @@ extension DiveDetailView {
 
     /// Gas mix summary for all tanks, e.g. "Air / Nitrox 32%"
     var allTanksGasMixSummary: String {
-        let tanks = dive.tanks
-        guard !tanks.isEmpty else { return NSLocalizedString("Air", bundle: .forAppLanguage(), comment: "Air gas type label") }
+        guard !dive.tanks.isEmpty else { return NSLocalizedString("Air", bundle: .forAppLanguage(), comment: "Air gas type label") }
+        let tanks = overviewTanks
+        guard !tanks.isEmpty else { return "—" }
         let labels = tanks.map { $0.gasDisplayName() }
         return labels.joined(separator: " / ")
     }
 
+    /// The tanks the Overview's gas and pressure tiles list, in the same order so the three
+    /// tiles line up: every tank but a drysuit inflation bottle, whose gas is not breathed.
+    private var overviewTanks: [TankData] {
+        dive.tanks.filter { !$0.isDrysuit }
+    }
+
     /// Start pressure summary for all tanks, e.g. "200 bar / 180 bar"
     func allTanksStartPressureSummary(symbol: String) -> String {
-        let tanks = dive.tanks
+        let tanks = overviewTanks
         guard !tanks.isEmpty else { return "—" }
         let values = tanks.map { tank -> String in
             guard let sp = tank.startPressure else { return "—" }
@@ -1228,7 +1244,7 @@ extension DiveDetailView {
 
     /// End pressure summary for all tanks, e.g. "50 bar / 80 bar"
     func allTanksEndPressureSummary(symbol: String) -> String {
-        let tanks = dive.tanks
+        let tanks = overviewTanks
         guard !tanks.isEmpty else { return "—" }
         let values = tanks.map { tank -> String in
             guard let ep = tank.endPressure else { return "—" }
@@ -1302,11 +1318,14 @@ extension DiveDetailView {
                 color: dive.isRepetitiveDive ? .orange : .gray
             )
 
+            // Captions count only the tanks RMV/SAC uses (not drysuit or CCR diluent/O₂).
             DetailCard(
                 title: "RMV",
                 value: dive.formattedCombinedRMV,
                 subtitle: {
-                    if dive.profileSamples.count < 2 && dive.tanks.count > 1 {
+                    if rmvExcludesEveryTank {
+                        return NSLocalizedString("Drysuit and CCR tanks are not included in RMV/SAC", bundle: Bundle.forAppLanguage(), value: "Drysuit and CCR tanks are not included in RMV/SAC", comment: "")
+                    } else if dive.profileSamples.count < 2 && dive.tanks.filter({ !$0.isExcludedFromRMV }).count > 1 {
                         return NSLocalizedString("Multi-tank RMV/SAC requires dive computer data", bundle: Bundle.forAppLanguage(), comment: "")
                     } else if dive.combinedRMVNeedsUsageTime {
                         return NSLocalizedString("Usage time required for multi-tank RMV", bundle: Bundle.forAppLanguage(), comment: "Shown when multiple non-sidemount tanks are present but usage time is missing, making combined RMV impossible to compute")
@@ -1321,7 +1340,9 @@ extension DiveDetailView {
                 title: "SAC",
                 value: dive.formattedCombinedSAC,
                 subtitle: {
-                    if dive.profileSamples.count < 2 && dive.tanks.count > 1 {
+                    if rmvExcludesEveryTank {
+                        return NSLocalizedString("Drysuit and CCR tanks are not included in RMV/SAC", bundle: Bundle.forAppLanguage(), value: "Drysuit and CCR tanks are not included in RMV/SAC", comment: "")
+                    } else if dive.profileSamples.count < 2 && dive.tanks.filter({ !$0.isExcludedFromRMV }).count > 1 {
                         return NSLocalizedString("Multi-tank RMV/SAC requires dive computer data", bundle: Bundle.forAppLanguage(), comment: "")
                     } else if dive.combinedSACNeedsUsageTime {
                         return NSLocalizedString("Usage time required for multi-tank SAC", bundle: Bundle.forAppLanguage(), comment: "Shown when multiple tanks are present but usage time is missing, making combined SAC impossible to compute")
@@ -1802,7 +1823,21 @@ extension DiveDetailView {
         )
     }
 
-    /// A banner in the tab's colour telling that a card moved from the Overview to `tab`.
+    /// Where the Decompression & Algorithm and Oxygen Exposure cards used to be on the Gas tab:
+    /// tells that they now have their own tab, until dismissed.
+    var decoOxygenMovedBanner: some View {
+        movedToTabBanner(
+            tab: .decoOxygen,
+            title: "Deco & O₂ Have Moved",
+            message: "Decompression, CNS and OTU now have their own tab.",
+            hint: Text("Opens the Deco & O₂ tab.", comment: "VoiceOver hint of the Gas tab banner saying decompression and oxygen exposure moved to their own tab"),
+            dismissLabel: Text("Dismiss Deco & O₂ Notice", comment: "Accessibility label of the X button that permanently hides the Gas tab banner saying decompression and oxygen exposure moved to their own tab"),
+            isDismissed: $isDecoOxygenMovedBannerDismissed
+        )
+    }
+
+    /// A banner in the tab's colour telling that a card moved from this tab to `tab` (the Overview's
+    /// Equipment and Notes, the Gas tab's deco and oxygen cards).
     /// Tapping it opens that tab at its top; its X hides it for good (`isDismissed` is stored).
     private func movedToTabBanner(tab: DiveTab, title: LocalizedStringKey, message: LocalizedStringKey,
                                   hint: Text, dismissLabel: Text, isDismissed: Binding<Bool>) -> some View {

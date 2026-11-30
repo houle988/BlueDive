@@ -169,11 +169,37 @@ struct TankData: Identifiable, Sendable {
     var o2Percentage: Int { Int((o2 * 100).rounded()) }
     var hePercentage: Int { Int((he * 100).rounded()) }
 
+    /// The number of cylinders the tank stands for: 2 for a twinset (two manifolded cylinders,
+    /// "Twinset" or an older "double" value), else 1. `volume` is one cylinder's, so the gas
+    /// used, RMV and SAC multiply it by this count. Sidemount cylinders are separate tanks.
+    var cylinderCount: Double {
+        let type = tankType?.lowercased() ?? ""
+        return type.contains("twin") || type.contains("double") ? 2 : 1
+    }
+
+    /// A drysuit inflation bottle: its gas (e.g. argon) is not breathed, so it is not listed as
+    /// one of the dive's gases (list row, gas filters, Overview tiles).
+    var isDrysuit: Bool {
+        tankType?.caseInsensitiveCompare("Drysuit") == .orderedSame
+    }
+
+    /// True for a tank whose pressure drop does not measure the diver's breathing, so it is
+    /// left out of every RMV/SAC calculation: a drysuit inflation bottle ("Drysuit"), whose gas
+    /// feeds the suit, and a closed-circuit rebreather's diluent ("Diluent") and oxygen ("O2")
+    /// cylinders, whose gas is breathed again on the loop. A bailout tank keeps its own format.
+    /// "CCR" is what the Garmin FIT import stored for a diluent before "Diluent" existed.
+    var isExcludedFromRMV: Bool {
+        guard let type = tankType else { return false }
+        return ["Drysuit", "Diluent", "O2", "CCR"].contains { type.caseInsensitiveCompare($0) == .orderedSame }
+    }
+
     var gasName: String {
         if hePercentage > 0 {
             if 100 - o2Percentage - hePercentage <= 0 { return "Heliox" }
             return "Trimix"
         }
+        // 98–99 % is how divers often enter an oxygen fill (allowing for a little air in it).
+        if o2Percentage >= 98 { return "Oxygen" }
         if o2Percentage > 21 { return "Nitrox" }
         if o2Percentage < 21 { return "Hypoxic" }
         return "Air"
@@ -185,6 +211,12 @@ struct TankData: Identifiable, Sendable {
                 return String(format: NSLocalizedString("Heliox %d/%d", bundle: .forAppLanguage(), comment: "Heliox gas mix label showing oxygen/helium percentages e.g. Heliox 21/79"), o2Percentage, hePercentage)
             }
             return String(format: NSLocalizedString("Trimix %d/%d", bundle: .forAppLanguage(), comment: "Trimix gas mix label showing oxygen/helium percentages e.g. Trimix 21/35"), o2Percentage, hePercentage)
+        } else if o2Percentage >= 100 {
+            return NSLocalizedString("Oxygen", bundle: .forAppLanguage(), value: "Oxygen", comment: "Gas type: oxygen (98% O2 or more), e.g. a CCR oxygen supply or an O2 deco gas")
+        } else if o2Percentage >= 98 {
+            // Oxygen as entered below 100 %: the percentage stays visible.
+            let pct = (Double(o2Percentage) / 100.0).formatted(.percent.locale(.current))
+            return String(format: NSLocalizedString("Oxygen (%@)", bundle: .forAppLanguage(), value: "Oxygen (%@)", comment: "Oxygen gas label for a 98% or 99% oxygen fill, %@ is the pre-formatted oxygen percentage e.g. Oxygen (98%)"), pct)
         } else if o2Percentage > 21 {
             let pct = (Double(o2Percentage) / 100.0).formatted(.percent.locale(.current))
             return String(format: NSLocalizedString("Nitrox %@", bundle: .forAppLanguage(), comment: "Nitrox gas mix label, %@ is the pre-formatted oxygen percentage e.g. Nitrox 32%"), pct)
@@ -937,6 +969,15 @@ final class Dive {
     }
 
 
+    /// A tank's volume in the user's display unit. A twinset's volume is stored per cylinder (as
+    /// RMV/SAC use it), so its pair's total follows in parentheses, e.g. "12.9 L (25.8 L)".
+    func formattedTankVolume(_ tank: TankData) -> String? {
+        guard let volume = tank.volume else { return nil }
+        let single = formattedVolume(volume, workingPressureRaw: tank.workingPressure)
+        guard tank.cylinderCount > 1 else { return single }
+        return "\(single) (\(formattedVolume(volume * tank.cylinderCount, workingPressureRaw: tank.workingPressure)))"
+    }
+
     /// The cylinder size as a formatted string in the user's display unit.
     var formattedCylinderSize: String? {
         guard let size = tanks.first?.volume else { return nil }
@@ -1035,12 +1076,14 @@ final class Dive {
         guard duration > 0 || consistentDurationSeconds != nil,
               index >= 0, index < tanks.count else { return 0.0 }
         let tank = tanks[index]
+        // A drysuit or CCR diluent/O₂ tank has no RMV/SAC.
+        guard !tank.isExcludedFromRMV else { return 0.0 }
 
         let samples = profileSamples
         let hasSamples = (samples.last?.time ?? 0) > 0
 
-        // Manual dive (no samples): only supported for single tank
-        if !hasSamples && tanks.count > 1 { return 0.0 }
+        // Manual dive (no samples): only supported for a single breathing tank
+        if !hasSamples && tanks.filter({ !$0.isExcludedFromRMV }).count > 1 { return 0.0 }
 
         // The dive's end in minutes: the last sample, else the computer/file time, else the
         // stored duration (manual dive).
@@ -1072,9 +1115,6 @@ final class Dive {
             ? effectiveAvgDepth / 3.28084
             : effectiveAvgDepth
         let avgAtmosphere = (effectiveAvgDepthMeters / 10.0) + 1.0
-        let tankTypeLC = tank.tankType?.lowercased() ?? ""
-        let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-
         guard let volume = tank.volume,
               let pStart = tank.startPressure,
               let pEnd = tank.endPressure,
@@ -1084,7 +1124,7 @@ final class Dive {
         let pEndBar   = PressureUnit.bar.convert(pEnd,   from: storedPressureUnit)
         let consumedBar = pStartBar - pEndBar
         let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-        let totalLiters = consumedBar * volumeLiters * tankMultiplier
+        let totalLiters = consumedBar * volumeLiters * tank.cylinderCount
         let rmv = totalLiters / divisor / avgAtmosphere
         return rmv > 0 && rmv < 100 ? rmv : 0.0
     }
@@ -1095,7 +1135,9 @@ final class Dive {
         guard rmv > 0, index >= 0, index < tanks.count else { return 0.0 }
         let tank = tanks[index]
         guard let volume = tank.volume, volume > 0 else { return 0.0 }
-        let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
+        // The RMV counts both cylinders of a twinset, so its SAC (the pair's pressure drop per
+        // minute at the surface) divides by the pair's volume.
+        let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure) * tank.cylinderCount
         let sac = rmv / volumeLiters
         return sac > 0 && sac < 20 ? sac : 0.0
     }
@@ -1133,7 +1175,8 @@ final class Dive {
 
         // Decode profileSamples and tanks exactly once for the entire calculation.
         let samples = profileSamples
-        let tankList = tanks
+        // Drysuit and CCR diluent/O₂ tanks never count in the combined RMV.
+        let tankList = tanks.filter { !$0.isExcludedFromRMV }
         let hasSamples = (samples.last?.time ?? 0) > 0
 
         // Manual dive (no samples): only supported for single tank
@@ -1186,9 +1229,7 @@ final class Dive {
                 let pEndBar   = PressureUnit.bar.convert(pEnd,   from: storedPressureUnit)
                 let consumedBar = pStartBar - pEndBar
                 let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-                let tankTypeLC = tank.tankType?.lowercased() ?? ""
-                let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-                let tankSurfaceGas = consumedBar * volumeLiters * tankMultiplier / avgAtmosphere
+                let tankSurfaceGas = consumedBar * volumeLiters * tank.cylinderCount / avgAtmosphere
 
                 surfaceGasSum += tankSurfaceGas
                 anyContribution = true
@@ -1218,9 +1259,7 @@ final class Dive {
                 let pEndBar   = PressureUnit.bar.convert(pEnd,   from: storedPressureUnit)
                 let consumedBar = pStartBar - pEndBar
                 let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-                let tankTypeLC = tank.tankType?.lowercased() ?? ""
-                let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-                totalLiters += consumedBar * volumeLiters * tankMultiplier
+                totalLiters += consumedBar * volumeLiters * tank.cylinderCount
             }
 
             guard totalLiters > 0 else { return 0.0 }
@@ -1245,7 +1284,7 @@ final class Dive {
 
     /// Check using pre-decoded tanks (avoids redundant JSON decoding).
     private func combinedRMVNeedsUsageTime(for tankList: [TankData]) -> Bool {
-        let validTanks = tankList.filter { ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
+        let validTanks = tankList.filter { !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
         guard validTanks.count > 1 else { return false }
         if validTanks.allSatisfy({ $0.tankType?.lowercased().contains("sidemount") == true }) { return false }
         return validTanks.contains { $0.usageStartTime == nil || $0.usageEndTime == nil }
@@ -1255,19 +1294,20 @@ final class Dive {
     /// making an accurate combined SAC impossible to compute.
     /// Sidemount-only tanks are exempt — they are breathed simultaneously for the full dive.
     var combinedSACNeedsUsageTime: Bool {
-        let validTanks = tanks.filter { ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
+        let validTanks = tanks.filter { !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
         guard validTanks.count > 1 else { return false }
         if validTanks.allSatisfy({ $0.tankType?.lowercased().contains("sidemount") == true }) { return false }
         return validTanks.contains { $0.usageStartTime == nil || $0.usageEndTime == nil }
     }
 
-    /// Combined SAC: combinedRMV divided by the usage-time-weighted average tank volume.
+    /// Combined SAC: combinedRMV divided by the usage-time-weighted average tank volume, a
+    /// twinset counting as its pair's volume (`cylinderCount`), as in the RMV.
     /// For a single tank, usage time is not required.
     /// For multiple tanks, all tanks must have usage time recorded — returns 0 otherwise.
     var combinedSAC: Double {
         let rmv = combinedRMV
         guard rmv > 0 else { return 0.0 }
-        let validTanks = tanks.filter { ($0.volume ?? 0) > 0 }
+        let validTanks = tanks.filter { !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 }
         guard !validTanks.isEmpty else { return 0.0 }
 
         let tanksWithTime = validTanks.filter { $0.usageStartTime != nil && $0.usageEndTime != nil }
@@ -1286,17 +1326,17 @@ final class Dive {
             let totalWeight = tanksWithTime.reduce(0.0) { $0 + effectiveDuration($1) }
             if totalWeight > 0 {
                 avgVolumeLiters = tanksWithTime.reduce(0.0) { sum, tank in
-                    let vol = waterVolumeLiters(rawVolume: tank.volume!, workingPressureRaw: tank.workingPressure)
+                    let vol = waterVolumeLiters(rawVolume: tank.volume!, workingPressureRaw: tank.workingPressure) * tank.cylinderCount
                     return sum + vol * (effectiveDuration(tank) / totalWeight)
                 }
             } else {
                 // All usage durations are zero — use simple average as last resort.
-                let total = validTanks.reduce(0.0) { $0 + waterVolumeLiters(rawVolume: $1.volume!, workingPressureRaw: $1.workingPressure) }
+                let total = validTanks.reduce(0.0) { $0 + waterVolumeLiters(rawVolume: $1.volume!, workingPressureRaw: $1.workingPressure) * $1.cylinderCount }
                 avgVolumeLiters = total / Double(validTanks.count)
             }
         } else if validTanks.count == 1 {
             // Single tank: usage time not needed.
-            avgVolumeLiters = waterVolumeLiters(rawVolume: validTanks[0].volume!, workingPressureRaw: validTanks[0].workingPressure)
+            avgVolumeLiters = waterVolumeLiters(rawVolume: validTanks[0].volume!, workingPressureRaw: validTanks[0].workingPressure) * validTanks[0].cylinderCount
         } else if validTanks.allSatisfy({ $0.tankType?.lowercased().contains("sidemount") == true }) {
             // All-sidemount without usage times: assume full dive usage → simple average volume.
             let total = validTanks.reduce(0.0) { $0 + waterVolumeLiters(rawVolume: $1.volume!, workingPressureRaw: $1.workingPressure) }
@@ -1781,9 +1821,7 @@ extension Dive {
             let endBar       = PressureUnit.bar.convert(ep, from: storedPressureUnit)
             let consumedBar  = startBar - endBar
             let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-            let tankTypeLC   = tank.tankType?.lowercased() ?? ""
-            let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-            totalLiters += consumedBar * volumeLiters * tankMultiplier
+            totalLiters += consumedBar * volumeLiters * tank.cylinderCount
         }
         return totalLiters
     }

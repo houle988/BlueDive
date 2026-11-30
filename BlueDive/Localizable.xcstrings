@@ -285,6 +285,41 @@
         }
       }
     },
+    "/ %@ OTU" : {
+      "comment" : "The NOAA limit after an OTU value, e.g. / 2,100 OTU",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "/ %@ OTU"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "/ %@ OTU"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ %@ OTU"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "/ %@ OTU"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "/ %@ OTU"
+          }
+        }
+      }
+    },
     "%@ (%@)" : {
       "comment" : "One site in the Dived nearby footer: site name, then its distance from this dive, e.g. Reef (35 m)",
       "localizations" : {
@@ -338,6 +373,129 @@
         }
       },
       "shouldTranslate" : false
+    },
+    "%@ / %@" : {
+      "comment" : "PDF: a value and its limit, e.g. 120 / 850",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ / %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@"
+          }
+        }
+      }
+    },
+    "%@ / %@ (%@ d)" : {
+      "comment" : "PDF: OTU of the days in a row, its limit and the number of days, e.g. 1,200 / 2,100 (4 d)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ (%@ T.)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@ (%3$@ d)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ (%@ d)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ / %@ (%@ j)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ (%@ d)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ (%@ d)"
+          }
+        }
+      }
+    },
+    "%@ / %@ avg" : {
+      "comment" : "PDF: today's OTU and REPEX's daily average, e.g. 67 / 525 avg",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ Ø"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@ avg"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ med."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ / %@ moy."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ snitt"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ / %@ gem."
+          }
+        }
+      }
     },
     "%@ already uses this name." : {
       "comment" : "Warning when adding another name to a species: a different species already has it; %@ is that species",
@@ -863,6 +1021,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "%@ GB"
+          }
+        }
+      }
+    },
+    "%@ is a backup dive computer: its dives are never downloaded. Turn on Sync device clock to set its clock." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ ist ein Backup-Tauchcomputer: Seine Tauchgänge werden nie heruntergeladen. Aktiviere „Geräteuhr synchronisieren“, um seine Uhr zu stellen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ es una computadora de buceo de respaldo: sus inmersiones nunca se descargan. Activa «Sincronizar reloj del dispositivo» para ajustar su reloj."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est un ordinateur de plongée de secours : ses plongées ne sont jamais téléchargées. Activez « Synchroniser l'horloge de l'ordinateur » pour régler son horloge."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ er en reservedykkecomputer: dykkene fra den lastes aldri ned. Slå på «Synkroniser enhetsklokken» for å stille klokken."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ is een reserveduikcomputer: de duiken ervan worden nooit gedownload. Schakel ‘Synchroniseer klok van het apparaat’ in om de klok in te stellen."
           }
         }
       }
@@ -4835,6 +5027,113 @@
         }
       }
     },
+    "24 h, NOAA daily limit" : {
+      "comment" : "A label for the 24-hour CNS against NOAA's 24-hour limits.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 h, NOAA-Tageslimit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 h, límite diario de la NOAA"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 h, limite quotidienne NOAA"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 t, NOAAs daglige grense"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 u, NOAA-daglimiet"
+          }
+        }
+      }
+    },
+    "24 h: NOAA's 24-hour limits, for the dives that ended in the 24 hours before this dive ended." : {
+      "comment" : "How the 24-hour CNS is calculated (Deco & O₂ tab)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 h: NOAA-24-Stunden-Limits für die Tauchgänge, die in den 24 Stunden vor dem Ende dieses Tauchgangs endeten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 h: límites de 24 horas de la NOAA, para las inmersiones que terminaron en las 24 horas antes del final de esta inmersión."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 h : limites NOAA sur 24 heures, pour les plongées terminées dans les 24 heures précédant la fin de cette plongée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 t: NOAAs 24-timersgrenser, for dykkene som ble avsluttet i løpet av 24 timer før dette dykket ble avsluttet."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "24 u: NOAA-limieten voor 24 uur, voor de duiken die eindigden in de 24 uur vóór het einde van deze duik."
+          }
+        }
+      }
+    },
+    "A backup dive computer (Edit Dive Computer) only has its clock set: its dives are never downloaded." : {
+      "comment" : "A note that a backup dive computer's clock is set but its dives are never downloaded.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bei einem Backup-Tauchcomputer („Tauchcomputer bearbeiten“) wird nur die Uhr gestellt: Seine Tauchgänge werden nie heruntergeladen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "En una computadora de buceo de respaldo («Editar computadora de buceo») solo se ajusta el reloj: sus inmersiones nunca se descargan."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un ordinateur de plongée de secours (« Modifier l'ordinateur de plongée ») ne fait que régler son horloge : ses plongées ne sont jamais téléchargées."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "For en reservedykkecomputer («Rediger dykkecomputer») stilles bare klokken: dykkene fra den lastes aldri ned."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bij een reserveduikcomputer (‘Wijzig duikcomputer’) wordt alleen de klok ingesteld: de duiken ervan worden nooit gedownload."
+          }
+        }
+      }
+    },
     "A backup made with an earlier version of BlueDive: its date and version are not recorded." : {
       "comment" : "A description of a backup made with an earlier version of BlueDive.",
       "isCommentAutoGenerated" : true,
@@ -4903,6 +5202,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Een apparaat dat zijn oude logboek behoudt, kan het terugsturen naar iCloud en mengen met het herstelde logboek."
+          }
+        }
+      }
+    },
+    "A dive in this period has no ppO₂ data." : {
+      "comment" : "Why a multi-day oxygen exposure value cannot be shown",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ein Tauchgang in diesem Zeitraum hat keine ppO₂-Daten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Una inmersión de este período no tiene datos de ppO₂."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une plongée de cette période n'a pas de données de ppO₂."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Et dykk i denne perioden har ingen ppO₂-data."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Een duik in deze periode heeft geen ppO₂-gegevens."
           }
         }
       }
@@ -5199,8 +5533,8 @@
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Über mich"
+            "state" : "needs_review",
+            "value" : "Über"
           }
         },
         "en" : {
@@ -5277,6 +5611,47 @@
         }
       }
     },
+    "Above %@ bar (beyond NOAA's table): NOAA's limits are extended up to %@ bar, then 1%% every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice)." : {
+      "comment" : "Note when a dive went above the NOAA oxygen table, e.g. Above 1.6 bar … up to 1.65 bar",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Über %@ bar (außerhalb der NOAA-Tabelle): Die NOAA-Limits werden bis %@ bar verlängert, danach 1 %% alle 4 s (Methode von Shearwater; für den 24-Stunden-Wert die Wahl von BlueDive)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Above %1$@ bar (beyond NOAA's table): NOAA's limits are extended up to %2$@ bar, then 1%% every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Por encima de %@ bar (fuera de la tabla de la NOAA): los límites de la NOAA se prolongan hasta %@ bar y luego 1 %% cada 4 s (método de Shearwater; para el valor de 24 horas, elección de BlueDive)."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au-delà de %@ bar (hors du tableau NOAA) : les limites NOAA sont prolongées jusqu'à %@ bar, puis 1 %% toutes les 4 s (méthode de Shearwater ; pour la valeur sur 24 h, choix de BlueDive)."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Over %@ bar (utenfor NOAA-tabellen): NOAAs grenser forlenges opp til %@ bar, deretter 1 %% hvert 4. sekund (Shearwaters metode; for 24-timersverdien BlueDives valg)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Boven %@ bar (buiten de NOAA-tabel): de NOAA-limieten worden verlengd tot %@ bar, daarna 1%% per 4 s (methode van Shearwater; voor de 24-uurswaarde de keuze van BlueDive)."
+          }
+        }
+      }
+    },
     "Above %1$@ O₂ requires advanced Nitrox training and oxygen-clean equipment." : {
       "comment" : "A label that indicates that the best mix is too high. The argument is the percentage.",
       "isCommentAutoGenerated" : true,
@@ -5315,6 +5690,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Boven %1$@ O₂ is geavanceerde Nitrox-training en zuurstofschone apparatuur vereist."
+          }
+        }
+      }
+    },
+    "Above daily average" : {
+      "comment" : "Text for the OTU gauge when the user is above the daily average.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Über dem Tagesdurchschnitt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Por encima de la media diaria"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au-dessus de la moyenne quotidienne"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Over dagsnittet"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Boven daggemiddelde"
           }
         }
       }
@@ -8742,6 +9153,42 @@
         }
       }
     },
+    "An option for the dives you download from your dive computer over Bluetooth." : {
+      "comment" : "A description of a Bluetooth option for the dives you download from your dive computer.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eine Option für die Tauchgänge, die du per Bluetooth von deinem Tauchcomputer lädst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Una opción para las inmersiones que descargas de tu computadora de buceo por Bluetooth."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une option pour les plongées que vous téléchargez de votre ordinateur de plongée par Bluetooth."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Et valg for dykkene du laster ned fra dykkecomputeren over Bluetooth."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Een optie voor de duiken die je via Bluetooth van je duikcomputer downloadt."
+          }
+        }
+      }
+    },
     "An unknown error occurred." : {
       "comment" : "Default error message shown in the export error alert when no specific error is available.\nDefault error message shown in the import error alert when no specific error is available.",
       "localizations" : {
@@ -9600,6 +10047,82 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In één oogopslag"
+          }
+        }
+      }
+    },
+    "At start %@" : {
+      "comment" : "CNS left from earlier dives, under the CNS gauge",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zu Beginn %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Al inicio %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au début %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ved start %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bij aanvang %@"
+          }
+        }
+      }
+    },
+    "At start: what is left of the dives of the previous %@ hours, halved every %@ minutes at the surface, as dive computers count it (not a NOAA limit)." : {
+      "comment" : "How the CNS left from earlier dives is calculated (Deco & O₂ tab)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zu Beginn: was von den Tauchgängen der vorherigen %@ Stunden übrig ist, an der Oberfläche alle %@ Minuten halbiert, wie Tauchcomputer es zählen (kein NOAA-Limit)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "At start: what is left of the dives of the previous %1$@ hours, halved every %2$@ minutes at the surface, as dive computers count it (not a NOAA limit)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Al inicio: lo que queda de las inmersiones de las %@ horas anteriores, reducido a la mitad cada %@ minutos en superficie, como lo cuentan las computadoras de buceo (no es un límite de la NOAA)."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au début : ce qui reste des plongées des %@ heures précédentes, réduit de moitié toutes les %@ minutes en surface, comme le comptent les ordinateurs de plongée (pas une limite NOAA)."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ved start: det som er igjen fra dykkene de foregående %@ timene, halvert hvert %@. minutt på overflaten, slik dykkecomputere teller det (ikke en NOAA-grense)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bij aanvang: wat over is van de duiken van de vorige %@ uur, aan de oppervlakte elke %@ minuten gehalveerd, zoals duikcomputers het tellen (geen NOAA-limiet)."
           }
         }
       }
@@ -10715,6 +11238,41 @@
         }
       }
     },
+    "Back to Dive Computers" : {
+      "comment" : "Button on the Bluetooth sync result for a backup dive computer: returns to the list of known dive computers.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zurück zu den Tauchcomputern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Volver a las computadoras de buceo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retour aux ordinateurs de plongée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tilbake til dykkecomputere"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Terug naar duikcomputers"
+          }
+        }
+      }
+    },
     "Backup" : {
       "comment" : "A section of the restore mode view that displays the backup information.",
       "isCommentAutoGenerated" : true,
@@ -10747,6 +11305,84 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Backup"
+          }
+        }
+      }
+    },
+    "Backup (dive computer badge)" : {
+      "comment" : "Badge on a known dive computer marked as a backup dive computer (a second computer recording the same dives): its dives are never downloaded.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Backup"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Backup"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Respaldo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reserve"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reserve"
+          }
+        }
+      }
+    },
+    "Backup & Restore" : {
+      "comment" : "A title for a one-off tool in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sichern & Wiederherstellen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copia de seguridad y restauración"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sauvegarde et restauration"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sikkerhetskopi og gjenoppretting"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Back-up en herstel"
           }
         }
       }
@@ -10789,6 +11425,77 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back-up van database"
+          }
+        }
+      }
+    },
+    "Backup Dive Computer" : {
+      "comment" : "Title of the Bluetooth sync result for a dive computer marked as a backup: nothing was downloaded, only its clock may have been set.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Backup-Tauchcomputer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Computadora de buceo de respaldo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordinateur de plongée de secours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reservedykkecomputer"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reserveduikcomputer"
+          }
+        }
+      }
+    },
+    "Backup dive computers record the same dives as your main one, so their dives are never downloaded. To download this one, turn off Backup Dive Computer in Edit Dive Computer." : {
+      "comment" : "A description of why backup dive computers don't download dives.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Backup-Tauchcomputer zeichnen dieselben Tauchgänge auf wie dein Hauptcomputer, deshalb werden ihre Tauchgänge nie heruntergeladen. Um diesen herunterzuladen, deaktiviere „Backup-Tauchcomputer“ unter „Tauchcomputer bearbeiten“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Las computadoras de buceo de respaldo registran las mismas inmersiones que tu computadora principal, por lo que sus inmersiones nunca se descargan. Para descargar esta, desactiva «Computadora de buceo de respaldo» en «Editar computadora de buceo»."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un ordinateur de plongée de secours enregistre les mêmes plongées que votre ordinateur principal : ses plongées ne sont donc jamais téléchargées. Pour télécharger celui-ci, désactivez « Ordinateur de plongée de secours » dans « Modifier l'ordinateur de plongée »."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reservedykkecomputere registrerer de samme dykkene som hovedcomputeren din, så dykkene fra dem lastes aldri ned. For å laste ned denne slår du av «Reservedykkecomputer» i «Rediger dykkecomputer»."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reserveduikcomputers registreren dezelfde duiken als je hoofdcomputer, dus hun duiken worden nooit gedownload. Om deze te downloaden, schakel je ‘Reserveduikcomputer’ uit in ‘Wijzig duikcomputer’."
           }
         }
       }
@@ -11093,6 +11800,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Backup mislukt: onvoldoende vrije ruimte. Er is ongeveer %@ nodig."
+          }
+        }
+      }
+    },
+    "Bailout" : {
+      "comment" : "Tank format: open-circuit bailout cylinder carried on a rebreather dive",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bailout"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bailout"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bailout"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bailout"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bailout"
           }
         }
       }
@@ -11569,6 +12311,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BlueDive kan de classificatie van een soort (van rijk tot soort), gewone namen, een Wikipedia-samenvatting en een Creative Commons-foto van iNaturalist aanvullen. Alleen de soortnaam wordt verstuurd, wanneer een soort wordt gemaakt, bewerkt of opgezocht."
+          }
+        }
+      }
+    },
+    "BlueDive can fill in the weather of a dive and information about the species you saw. Both are off until you turn them on." : {
+      "comment" : "A description of the online services that can be enabled in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive kann das Wetter eines Tauchgangs und Informationen zu den gesehenen Arten ergänzen. Beides ist aus, bis du es einschaltest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive puede completar el clima de una inmersión y la información de las especies que viste. Ambas opciones están desactivadas hasta que las actives."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BlueDive peut remplir la météo d'une plongée et des renseignements sur les espèces observées. Les deux sont désactivés jusqu'à ce que vous les activiez."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive kan fylle inn været for et dykk og informasjon om artene du så. Begge er av til du slår dem på."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive kan het weer van een duik en informatie over de soorten die je zag invullen. Beide staan uit tot je ze inschakelt."
           }
         }
       }
@@ -12323,6 +13101,42 @@
         }
       }
     },
+    "Bold" : {
+      "comment" : "A button that applies bold text formatting.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fett"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Negrita"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gras"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fet"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vet"
+          }
+        }
+      }
+    },
     "Bottom" : {
       "comment" : "Y-axis label for the bottom of the depth chart.",
       "isCommentAutoGenerated" : true,
@@ -12633,6 +13447,42 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Opsommingsteken"
+          }
+        }
+      }
+    },
+    "Bulleted List" : {
+      "comment" : "A button that adds a bulleted list to the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aufzählung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lista con viñetas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste à puces"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Punktliste"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lijst met opsommingstekens"
           }
         }
       }
@@ -13986,6 +14836,42 @@
         }
       }
     },
+    "Changes Not Saved" : {
+      "comment" : "A title for an alert that appears when the user tries to save changes",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Änderungen nicht gespeichert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cambios no guardados"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifications non enregistrées"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Endringene ble ikke lagret"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wijzigingen niet opgeslagen"
+          }
+        }
+      }
+    },
     "Checked" : {
       "comment" : "The accessibility label for the button that allows the user to agree to the disclaimer.",
       "isCommentAutoGenerated" : true,
@@ -14238,6 +15124,42 @@
         }
       }
     },
+    "Choose how dive numbers and surface intervals are kept up to date, and how dives are grouped into trips." : {
+      "comment" : "A description of the dive profile settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle, wie Tauchnummern und Oberflächenintervalle aktuell gehalten und wie Tauchgänge zu Reisen gruppiert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige cómo se mantienen al día los números de inmersión y los intervalos en superficie, y cómo se agrupan las inmersiones en viajes."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez comment les numéros de plongée et les intervalles de surface sont tenus à jour, et comment les plongées sont regroupées en voyages."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg hvordan dykkenumre og overflateintervaller holdes oppdatert, og hvordan dykk grupperes i turer."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies hoe duiknummers en oppervlakte-intervallen worden bijgewerkt en hoe duiken in trips worden gegroepeerd."
+          }
+        }
+      }
+    },
     "Choose Image" : {
       "localizations" : {
         "de" : {
@@ -14308,6 +15230,40 @@
         }
       }
     },
+    "Choose System to follow your device's appearance (Settings → Display & Brightness), or override with Light or Dark." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle System, um das Erscheinungsbild deines Geräts zu übernehmen (Einstellungen → Anzeige & Helligkeit), oder überschreibe es mit Hell oder Dunkel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige Sistema para seguir la apariencia de tu dispositivo (Configuración → Pantalla y brillo) o fuerza Claro u Oscuro."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Système pour suivre l'apparence de votre appareil (Réglages → Luminosité et affichage), ou sélectionnez Clair ou Sombre."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg System for å følge enhetens utseende (Innstillinger → Skjerm og lysstyrke), eller overstyr med Lyst eller Mørkt."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies Systeem om de weergave van je apparaat te volgen (Instellingen → Beeldscherm en helderheid), of gebruik Licht of Donker."
+          }
+        }
+      }
+    },
     "Choose System to follow your device's appearance (Settings → Display & Brightness), or override with Light or Dark. Switching from or to System will close Settings to apply the change." : {
       "comment" : "Appearance picker caption for iOS — includes note that switching from/to System closes Settings.",
       "localizations" : {
@@ -14345,6 +15301,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kies Systeem om de weergave van je apparaat te volgen (Instellingen → Beeldscherm en helderheid), of gebruik Licht of Donker. Bij het wisselen van of naar Systeem wordt dit popup-venster gesloten om de wijziging toe te passen."
+          }
+        }
+      }
+    },
+    "Choose System to follow your device's appearance (System Settings → Appearance), or override with Light or Dark." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle System, um das Erscheinungsbild deines Geräts zu übernehmen (Systemeinstellungen → Erscheinungsbild), oder überschreibe es mit Hell oder Dunkel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige Sistema para seguir la apariencia de tu dispositivo (Configuración del Sistema → Apariencia) o fuerza Claro u Oscuro."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Système pour suivre l'apparence de votre appareil (Réglages du système → Apparence), ou sélectionnez Clair ou Sombre."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg System for å følge enhetens utseende (Systeminnstillinger → Utseende), eller overstyr med Lyst eller Mørkt."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies Systeem om de weergave van je apparaat te volgen (Systeeminstellingen → Weergave), of gebruik Licht of Donker."
           }
         }
       }
@@ -14390,6 +15380,40 @@
         }
       }
     },
+    "Choose System to use your device's language (Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle System, um die Gerätesprache zu verwenden (Einstellungen → Allgemein → Sprache & Region), oder überschreibe sie mit English, Français, Deutsch, Nederlands, Norsk bokmål oder Español."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige Sistema para usar el idioma de tu dispositivo (Configuración → General → Idioma y región) o sustitúyelo por English, Français, Deutsch, Nederlands, Norsk bokmål o Español."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Système pour utiliser la langue de votre appareil (Réglages → Général → Langue et région), ou remplacez par English, Français, Deutsch, Nederlands, Norsk bokmål ou Español."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg System for å bruke språket på enheten (Innstillinger → Generelt → Språk og region), eller overstyr med English, Français, Deutsch, Nederlands, Norsk bokmål eller Español."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies Systeem om de taal van je apparaat te gebruiken (Instellingen → Algemeen → Taal en regio), of gebruik English, Français, Deutsch, Nederlands, Norsk bokmål of Español."
+          }
+        }
+      }
+    },
     "Choose System to use your device's language (Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español. Switching from or to System will close Settings to apply the change." : {
       "comment" : "A description of how to change the user's language preference.",
       "isCommentAutoGenerated" : true,
@@ -14426,6 +15450,40 @@
         }
       }
     },
+    "Choose System to use your device's language (System Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle System, um die Gerätesprache zu verwenden (Systemeinstellungen → Allgemein → Sprache & Region), oder überschreibe sie mit English, Français, Deutsch, Nederlands, Norsk bokmål oder Español."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige Sistema para usar el idioma de tu dispositivo (Configuración del Sistema → General → Idioma y región) o sustitúyelo por English, Français, Deutsch, Nederlands, Norsk bokmål o Español."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez Système pour utiliser la langue de votre appareil (Réglages du système → Général → Langue et région), ou remplacez par English, Français, Deutsch, Nederlands, Norsk bokmål ou Español."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg System for å bruke språket på enheten (Systeminnstillinger → Generelt → Språk og region), eller overstyr med English, Français, Deutsch, Nederlands, Norsk bokmål eller Español."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies Systeem om de taal van je apparaat te gebruiken (Systeeminstellingen → Algemeen → Taal en regio), of gebruik English, Français, Deutsch, Nederlands, Norsk bokmål of Español."
+          }
+        }
+      }
+    },
     "Choose System to use your device's language (System Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español. Switching from or to System will close Settings to apply the change." : {
       "comment" : "A description of how to change the user's language preference.",
       "isCommentAutoGenerated" : true,
@@ -14458,6 +15516,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kies Systeem om de taal van je apparaat te gebruiken (Systeeminstellingen → Algemeen → Taal en regio), of gebruik English, Français, Deutsch, Nederlands, Norsk bokmål of Español. Bij het wisselen van of naar Systeem wordt dit popup-venster gesloten om de wijziging toe te passen."
+          }
+        }
+      }
+    },
+    "Choose the language and the theme of BlueDive." : {
+      "comment" : "A description of the step to choose the language and theme of BlueDive.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle die Sprache und das Design von BlueDive."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige el idioma y el tema de BlueDive."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez la langue et le thème de BlueDive."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg språket og temaet for BlueDive."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies de taal en het thema van BlueDive."
           }
         }
       }
@@ -14688,6 +15782,42 @@
         }
       }
     },
+    "Choose the units BlueDive shows. Your dives keep the values and units they were recorded in; only the display changes." : {
+      "comment" : "A description of the units setting.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle die Einheiten, die BlueDive anzeigt. Deine Tauchgänge behalten die Werte und Einheiten, in denen sie aufgezeichnet wurden; nur die Anzeige ändert sich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige las unidades que muestra BlueDive. Tus inmersiones conservan los valores y las unidades en que se registraron; solo cambia cómo se muestran."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez les unités qu'affiche BlueDive. Vos plongées conservent les valeurs et les unités dans lesquelles elles ont été enregistrées; seul l'affichage change."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg enhetene BlueDive viser. Dykkene beholder verdiene og enhetene de ble registrert i; bare visningen endres."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies de eenheden die BlueDive toont. Je duiken behouden de waarden en eenheden waarin ze zijn vastgelegd; alleen de weergave verandert."
+          }
+        }
+      }
+    },
     "Choose the weight unit used in your MacDive export" : {
       "comment" : "Subtitle on the import units picker when importing a MacDive gear CSV file.",
       "localizations" : {
@@ -14725,6 +15855,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kies de gewichtseenheid die wordt gebruikt in je MacDive-export"
+          }
+        }
+      }
+    },
+    "Choose what the dive profile shows, how notes are searched and shown, and what copying a site includes." : {
+      "comment" : "A description of the dive profile.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wähle, was das Tauchprofil zeigt, wie Notizen durchsucht und angezeigt werden und was beim Kopieren eines Tauchplatzes übernommen wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Elige qué muestra el perfil de inmersión, cómo se buscan y se muestran las notas, y qué incluye copiar un punto de inmersión."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez ce qu'affiche le profil de plongée, comment les notes sont recherchées et affichées, et ce que comprend la copie d'un site."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Velg hva dykkeprofilen viser, hvordan notater søkes i og vises, og hva kopiering av et dykkested tar med."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kies wat het duikprofiel toont, hoe notities worden doorzocht en weergegeven, en wat het kopiëren van een duiklocatie meeneemt."
           }
         }
       }
@@ -15197,6 +16363,77 @@
         }
       }
     },
+    "Clear Fingerprint?" : {
+      "comment" : "A confirmation dialog for clearing a device's fingerprint.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fingerabdruck löschen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "¿Borrar la huella?"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer l'empreinte ?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vil du fjerne fingeravtrykket?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vingerafdruk wissen?"
+          }
+        }
+      }
+    },
+    "Clock set on %@" : {
+      "comment" : "Subtitle of the Bluetooth sync result for a backup dive computer whose clock was set. %@ is the dive computer's name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Uhr von %@ gestellt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Reloj de %@ ajustado"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horloge de %@ réglée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Klokken på %@ er stilt"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Klok van %@ ingesteld"
+          }
+        }
+      }
+    },
     "Clock sync is only performed on dive computers that support it. If your computer does not support clock setting, this option has no effect and the sync proceeds normally." : {
       "localizations" : {
         "de" : {
@@ -15459,6 +16696,123 @@
         }
       }
     },
+    "CNS 24 h" : {
+      "comment" : "PDF label: CNS over 24 hours",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ZNS 24 h"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SNC 24 h"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SNC 24 h"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS 24 t"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS 24 u"
+          }
+        }
+      }
+    },
+    "CNS colours: green below %@, yellow to %@, orange to %@, red from %@ (BlueDive's bands; NOAA's limit is %@)." : {
+      "comment" : "The CNS colour bands, in the Deco & O₂ tab's notes, e.g. green below 50 %",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ZNS-Farben: grün unter %@, gelb bis %@, orange bis %@, rot ab %@ (Schwellen von BlueDive; das NOAA-Limit ist %@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "CNS colours: green below %1$@, yellow to %2$@, orange to %3$@, red from %4$@ (BlueDive's bands; NOAA's limit is %5$@)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Colores del SNC: verde por debajo de %@, amarillo hasta %@, naranja hasta %@, rojo desde %@ (umbrales de BlueDive; el límite de la NOAA es %@)."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couleurs SNC : vert sous %@, jaune jusqu'à %@, orange jusqu'à %@, rouge à partir de %@ (seuils de BlueDive ; la limite NOAA est de %@)."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS-farger: grønn under %@, gul opp til %@, oransje opp til %@, rød fra %@ (BlueDives terskler; NOAAs grense er %@)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS-kleuren: groen onder %@, geel tot %@, oranje tot %@, rood vanaf %@ (drempels van BlueDive; de NOAA-limiet is %@)."
+          }
+        }
+      }
+    },
+    "CNS limits: NOAA 1991. A 2025 consensus (Diving and Hyperbaric Medicine 55:262) allows %@ h of working dive and %@ h of resting decompression at a ppO₂ of %@ atm; it is not applied here." : {
+      "comment" : "Note at the bottom of the Oxygen Exposure card",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ZNS-Limits: NOAA 1991. Ein Konsens von 2025 (Diving and Hyperbaric Medicine 55:262) erlaubt %@ h Tauchen unter Belastung und %@ h Dekompression in Ruhe bei einem ppO₂ von %@ atm; er wird hier nicht angewendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "CNS limits: NOAA 1991. A 2025 consensus (Diving and Hyperbaric Medicine 55:262) allows %1$@ h of working dive and %2$@ h of resting decompression at a ppO₂ of %3$@ atm; it is not applied here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Límites del SNC: NOAA 1991. Un consenso de 2025 (Diving and Hyperbaric Medicine 55:262) permite %@ h de inmersión con esfuerzo y %@ h de descompresión en reposo con una ppO₂ de %@ atm; no se aplica aquí."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limites SNC : NOAA 1991. Un consensus de 2025 (Diving and Hyperbaric Medicine 55:262) permet %@ h de plongée active et %@ h de décompression au repos à une ppO₂ de %@ atm ; il n'est pas appliqué ici."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS-grenser: NOAA 1991. En konsensus fra 2025 (Diving and Hyperbaric Medicine 55:262) tillater %@ t dykking med arbeid og %@ t dekompresjon i hvile ved en ppO₂ på %@ atm; den brukes ikke her."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS-limieten: NOAA 1991. Een consensus uit 2025 (Diving and Hyperbaric Medicine 55:262) staat %@ u duiken met inspanning en %@ u decompressie in rust toe bij een ppO₂ van %@ atm; deze wordt hier niet toegepast."
+          }
+        }
+      }
+    },
     "CNS O₂" : {
       "localizations" : {
         "de" : {
@@ -15495,6 +16849,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CNS O₂"
+          }
+        }
+      }
+    },
+    "CNS O₂ (calc.)" : {
+      "comment" : "PDF label of a CNS value the app calculated",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ZNS O₂ (ber.)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SNC O₂ (calc.)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SNC O₂ (calc.)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS O₂ (ber.)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS O₂ (ber.)"
           }
         }
       }
@@ -15537,6 +16926,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CNS O₂-toxiciteit"
+          }
+        }
+      }
+    },
+    "CNS: NOAA 1991 single-exposure limits (extended to %@ bar, Baker), from the profile's ppO₂." : {
+      "comment" : "How the CNS is calculated (Deco & O₂ tab), e.g. extended to 0.5 bar",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "ZNS: NOAA-Limits von 1991 für eine Einzelexposition (bis %@ bar verlängert, Baker), aus dem ppO₂ des Profils."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "SNC: límites de la NOAA de 1991 para una exposición única (prolongados hasta %@ bar, Baker), a partir de la ppO₂ del perfil."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SNC : limites NOAA 1991 pour une exposition unique (prolongées jusqu'à %@ bar, Baker), à partir de la ppO₂ du profil."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS: NOAAs grenser fra 1991 for én eksponering (forlenget til %@ bar, Baker), ut fra profilens ppO₂."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "CNS: NOAA-limieten van 1991 voor een enkele blootstelling (verlengd tot %@ bar, Baker), uit de ppO₂ van het profiel."
           }
         }
       }
@@ -15621,6 +17045,42 @@
         }
       }
     },
+    "Code Block" : {
+      "comment" : "A button that inserts a code block in the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Codeblock"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bloque de código"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloc de code"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kodeblokk"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Codeblok"
+          }
+        }
+      }
+    },
     "Coldest" : {
       "comment" : "A caption displayed underneath the coldest temperature in the user's dives.",
       "isCommentAutoGenerated" : true,
@@ -15695,6 +17155,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Samengevouwen"
+          }
+        }
+      }
+    },
+    "Column 1" : {
+      "comment" : "Placeholder header of a table inserted in the dive notes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spalte 1"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Columna 1"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colonne 1"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kolonne 1"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kolom 1"
+          }
+        }
+      }
+    },
+    "Column 2" : {
+      "comment" : "Placeholder header of a table inserted in the dive notes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Spalte 2"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Columna 2"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colonne 2"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kolonne 2"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kolom 2"
           }
         }
       }
@@ -18956,6 +20486,114 @@
         }
       }
     },
+    "Deco & O₂" : {
+      "comment" : "The name of the DiveTab for deco and oxygen.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deko & O₂"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deco y O₂"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déco et O₂"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deko og O₂"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deco & O₂"
+          }
+        }
+      }
+    },
+    "Deco & O₂ Have Moved" : {
+      "comment" : "A title for the Deco & O₂ tab banner.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deko & O₂ wurden verschoben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deco y O₂ se han movido"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déco et O₂ ont été déplacés"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deko og O₂ er flyttet"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deco & O₂ zijn verplaatst"
+          }
+        }
+      }
+    },
+    "Deco and oxygen values come from your dive computer or are calculated from the profile." : {
+      "comment" : "A description of the Deco and oxygen values that can't be edited.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deko- und Sauerstoffwerte stammen von deinem Tauchcomputer oder werden aus dem Profil berechnet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Los valores de descompresión y oxígeno provienen de tu computadora de buceo o se calculan a partir del perfil."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les valeurs de décompression et d'oxygène proviennent de votre ordinateur de plongée ou sont calculées à partir du profil."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deko- og oksygenverdier kommer fra dykkecomputeren din eller beregnes ut fra profilen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deco- en zuurstofwaarden komen van je duikcomputer of worden berekend uit het profiel."
+          }
+        }
+      }
+    },
     "Deco ceiling" : {
       "comment" : "A label for a line on a dive chart that represents the maximum depth at which a diver can descend safely.",
       "isCommentAutoGenerated" : true,
@@ -19360,6 +20998,42 @@
         }
       }
     },
+    "Decompression, CNS and OTU now have their own tab." : {
+      "comment" : "A description of the benefits of having decompression, CNS and OTU in their own tab.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dekompression, ZNS und OTU haben jetzt einen eigenen Tab."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "La descompresión, el SNC y las OTU ahora tienen su propia pestaña."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La décompression, la toxicité SNC et les OTU ont maintenant leur propre onglet."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dekompresjon, CNS og OTU har nå sin egen fane."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Decompressie, CNS en OTU hebben nu een eigen tabblad."
+          }
+        }
+      }
+    },
     "Deep Stop" : {
       "comment" : "Deco stop type: deep stop",
       "localizations" : {
@@ -19439,6 +21113,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diepste duik"
+          }
+        }
+      }
+    },
+    "Default: %@" : {
+      "comment" : "A caption below a setting in a settings card that shows the default value for that setting. The argument is the setting's value.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Standard: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Predeterminado: %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par défaut : %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Standard: %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Standaard: %@"
           }
         }
       }
@@ -20874,6 +22584,42 @@
         }
       }
     },
+    "Device Family" : {
+      "comment" : "A label for the device family, below the model.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gerätefamilie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Familia de dispositivo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Famille d'appareil"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enhetsfamilie"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Apparaatfamilie"
+          }
+        }
+      }
+    },
     "Device not available" : {
       "comment" : "Error message shown when the dive computer device pointer is unavailable at the start of a download.",
       "extractionState" : "stale",
@@ -21000,6 +22746,41 @@
         }
       }
     },
+    "Diluent (CCR)" : {
+      "comment" : "Tank format: closed-circuit rebreather diluent cylinder",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diluent (CCR)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diluyente (CCR)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diluant (CCR)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diluent (CCR)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diluent (CCR)"
+          }
+        }
+      }
+    },
     "Disclaimer" : {
       "comment" : "A label displayed in the settings view.",
       "isCommentAutoGenerated" : true,
@@ -21079,6 +22860,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sluiten"
+          }
+        }
+      }
+    },
+    "Dismiss Deco & O₂ Notice" : {
+      "comment" : "Accessibility label of the X button that permanently hides the Gas tab banner saying decompression and oxygen exposure moved to their own tab",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hinweis zu Deko & O₂ ausblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Descartar aviso de Deco y O₂"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer l'avis sur Déco et O₂"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Skjul varselet om Deko og O₂"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Melding Deco & O₂ sluiten"
           }
         }
       }
@@ -21548,6 +23364,42 @@
         }
       }
     },
+    "Dive Computers" : {
+      "comment" : "A caption displayed in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tauchcomputer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Computadoras de buceo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordinateurs de plongée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dykkecomputere"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Duikcomputers"
+          }
+        }
+      }
+    },
     "Dive deleted before the import" : {
       "localizations" : {
         "de" : {
@@ -21895,6 +23747,78 @@
         }
       }
     },
+    "Dive Numbers" : {
+      "comment" : "A heading for the dive numbers in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tauchnummern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Números de inmersión"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numéros de plongée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dykkenumre"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Duiknummers"
+          }
+        }
+      }
+    },
+    "Dive Numbers & Trips" : {
+      "comment" : "A heading for the Dive Numbers & Trips section of the Getting Started guide.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tauchnummern & Reisen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Números de inmersión y viajes"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numéros de plongée et voyages"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dykkenumre og turer"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Duiknummers en trips"
+          }
+        }
+      }
+    },
     "Dive Parameters" : {
       "localizations" : {
         "de" : {
@@ -22007,6 +23931,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "DUIKPROFIEL"
+          }
+        }
+      }
+    },
+    "Dive Profile & Notes" : {
+      "comment" : "The title of the Dive Profile & Notes step in Getting Started.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tauchprofil & Notizen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Perfil de inmersión y notas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil de plongée et notes"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dykkeprofil og notater"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Duikprofiel en notities"
           }
         }
       }
@@ -24025,6 +25985,77 @@
         }
       }
     },
+    "Drysuit" : {
+      "comment" : "Tank format: drysuit inflation bottle",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Trockenanzug"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Traje seco"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combinaison étanche"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tørrdrakt"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Droogpak"
+          }
+        }
+      }
+    },
+    "Drysuit and CCR tanks are not included in RMV/SAC" : {
+      "comment" : "A footnote displayed under the RMV and SAC values for Drysuit and CCR tanks.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Flaschen für Trockenanzug und CCR sind im RMV/SAC nicht enthalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Las botellas del traje seco y del CCR no se incluyen en el RMV/SAC"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les cylindres de combinaison étanche et de CCR ne sont pas inclus dans le RMV/SAC"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tørrdrakt- og CCR-flasker er ikke inkludert i RMV/SAC"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Droogpak- en CCR-tanks worden niet meegeteld in de AMV/SAC"
+          }
+        }
+      }
+    },
     "Duplicate handling" : {
       "localizations" : {
         "de" : {
@@ -24865,6 +26896,41 @@
         }
       }
     },
+    "Earlier days %@" : {
+      "comment" : "OTU of the earlier days of the series, under the OTU gauge",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vortage %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Días anteriores %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jours précédents %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tidligere dager %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eerdere dagen %@"
+          }
+        }
+      }
+    },
     "Earlier dives included: %@" : {
       "comment" : "Dive chart legend note: number of the same diver's earlier dives (less than 48 hours apart) whose nitrogen loading GF99 and Surface GF include; %@ is the number",
       "localizations" : {
@@ -24896,6 +26962,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Eerdere duiken meegenomen: %@"
+          }
+        }
+      }
+    },
+    "Earlier today %@" : {
+      "comment" : "OTU of the earlier dives of the day, under the OTU gauge",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Heute zuvor %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hoy, antes %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tôt aujourd'hui %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tidligere i dag %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eerder vandaag %@"
           }
         }
       }
@@ -25177,6 +27278,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wijzig duik"
+          }
+        }
+      }
+    },
+    "Edit Dive Computer" : {
+      "comment" : "The title of the screen that lets you edit a known dive computer.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tauchcomputer bearbeiten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Editar computadora de buceo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier l'ordinateur de plongée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rediger dykkecomputer"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wijzig duikcomputer"
           }
         }
       }
@@ -26262,44 +28399,70 @@
         }
       }
     },
-    "Enter hex bytes…" : {
-      "comment" : "A label for a text field that lets the user enter a hexadecimal string of bytes.",
-      "isCommentAutoGenerated" : true,
+    "Enter a whole He percentage from 0 to 99%." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hex-Bytes eingeben…"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter hex bytes…"
+            "state" : "needs_review",
+            "value" : "Gib einen ganzzahligen He-Anteil von 0 bis 99 % ein."
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduce bytes hex…"
+            "state" : "needs_review",
+            "value" : "Escribe un porcentaje entero de He de 0 a 99 %."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saisir les octets hex…"
+            "value" : "Entrez un pourcentage d'He entier de 0 à 99 %."
           }
         },
         "nb" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skriv inn heksadesimale byte …"
+            "state" : "needs_review",
+            "value" : "Skriv inn He-prosenten som et heltall fra 0 til 99 %."
           }
         },
         "nl" : {
           "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voer een geheel He-percentage in van 0 tot 99%."
+          }
+        }
+      }
+    },
+    "Enter a whole O₂ percentage from 1 to 100%." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib einen ganzzahligen O₂-Anteil von 1 bis 100 % ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escribe un porcentaje entero de O₂ de 1 a 100 %."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
             "state" : "translated",
-            "value" : "Voer hexadecimale bytes in…"
+            "value" : "Entrez un pourcentage d'O₂ entier de 1 à 100 %."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Skriv inn O₂-prosenten som et heltall fra 1 til 100 %."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voer een geheel O₂-percentage in van 1 tot 100%."
           }
         }
       }
@@ -26335,6 +28498,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Voer de 6-cijferige pincode in die op %@ wordt weergegeven."
+          }
+        }
+      }
+    },
+    "Enter the fingerprint as hexadecimal bytes (0–9, a–f), two digits per byte." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gib den Fingerabdruck als hexadezimale Bytes ein (0–9, a–f), zwei Ziffern pro Byte."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Escribe la huella en bytes hexadecimales (0–9, a–f), dos dígitos por byte."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez l'empreinte en octets hexadécimaux (0–9, a–f), deux chiffres par octet."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Skriv inn fingeravtrykket som heksadesimale byte (0–9, a–f), to sifre per byte."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voer de vingerafdruk in als hexadecimale bytes (0–9, a–f), twee cijfers per byte."
           }
         }
       }
@@ -30371,7 +32568,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Filtrer les bouteilles inutilisées"
+            "value" : "Filtrer les cylindres inutilisés"
           }
         },
         "nb" : {
@@ -30585,6 +32782,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vingerafdruk"
+          }
+        }
+      }
+    },
+    "Fingerprint (hex)" : {
+      "comment" : "Label for the fingerprint field in the Edit Dive Computer → Advanced section.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fingerabdruck (hex)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Huella (hex)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empreinte (hex)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fingeravtrykk (heksadesimal)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vingerafdruk (hex)"
           }
         }
       }
@@ -30814,6 +33047,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mist"
+          }
+        }
+      }
+    },
+    "For a second dive computer that records the same dives as your main one. Its dives are never downloaded: a sync only sets its clock, when Sync device clock is on." : {
+      "comment" : "A description of the backup option for a dive computer.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Für einen zweiten Tauchcomputer, der dieselben Tauchgänge aufzeichnet wie dein Hauptcomputer. Seine Tauchgänge werden nie heruntergeladen: Eine Synchronisierung stellt nur seine Uhr, wenn „Geräteuhr synchronisieren“ aktiviert ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Para una segunda computadora de buceo que registra las mismas inmersiones que tu computadora principal. Sus inmersiones nunca se descargan: una sincronización solo ajusta su reloj, cuando «Sincronizar reloj del dispositivo» está activado."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour un deuxième ordinateur de plongée qui enregistre les mêmes plongées que votre ordinateur principal. Ses plongées ne sont jamais téléchargées : une synchronisation règle seulement son horloge, lorsque « Synchroniser l'horloge de l'ordinateur » est activé."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "For en ekstra dykkecomputer som registrerer de samme dykkene som hovedcomputeren din. Dykkene fra den lastes aldri ned: en synkronisering stiller bare klokken, når «Synkroniser enhetsklokken» er på."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voor een tweede duikcomputer die dezelfde duiken registreert als je hoofdcomputer. De duiken ervan worden nooit gedownload: een synchronisatie stelt alleen de klok in, als ‘Synchroniseer klok van het apparaat’ is ingeschakeld."
           }
         }
       }
@@ -33219,6 +35488,42 @@
         }
       }
     },
+    "Get reminders for equipment service and for certification and insurance expiry, and a notification for dive milestones." : {
+      "comment" : "A description of the notifications that can be configured in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erhalte Erinnerungen an die Wartung der Ausrüstung und den Ablauf von Zertifizierungen und Versicherungen sowie eine Mitteilung bei Tauchgang-Meilensteinen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Recibe recordatorios del mantenimiento del equipo y de la caducidad de certificaciones y seguros, y una notificación al alcanzar hitos de buceo."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recevez des rappels pour l'entretien de l'équipement et l'échéance des certifications et des assurances, et une notification pour les jalons atteints."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Få påminnelser om vedlikehold av utstyr og utløp av sertifiseringer og forsikringer, og et varsel ved dykkemilepæler."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ontvang herinneringen voor onderhoud van je uitrusting en het verlopen van certificaten en verzekeringen, en een melding bij duikmijlpalen."
+          }
+        }
+      }
+    },
     "Get Started" : {
       "comment" : "A button label that says \"Get Started\".",
       "isCommentAutoGenerated" : true,
@@ -33257,6 +35562,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beginnen"
+          }
+        }
+      }
+    },
+    "Getting Started" : {
+      "comment" : "A heading for a guide that shows the user how to use the app.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Erste Schritte"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Primeros pasos"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premiers pas"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kom i gang"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Aan de slag"
           }
         }
       }
@@ -34277,6 +36618,184 @@
         }
       }
     },
+    "He" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "He"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "He"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "He"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "He"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "He"
+          }
+        }
+      }
+    },
+    "Heading" : {
+      "comment" : "A button that displays a menu for choosing a heading size.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Überschrift"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Título"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Overskrift"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kop"
+          }
+        }
+      }
+    },
+    "Heading 1" : {
+      "comment" : "A button that sets the text of the Markdown to a heading level 1.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Überschrift 1"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Título 1"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre 1"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Overskrift 1"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kop 1"
+          }
+        }
+      }
+    },
+    "Heading 2" : {
+      "comment" : "A button that sets the text format to a heading level 2.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Überschrift 2"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Título 2"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre 2"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Overskrift 2"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kop 2"
+          }
+        }
+      }
+    },
+    "Heading 3" : {
+      "comment" : "A button that sets the text of a heading to level 3.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Überschrift 3"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Título 3"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre 3"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Overskrift 3"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kop 3"
+          }
+        }
+      }
+    },
     "Heavy swell" : {
       "localizations" : {
         "de" : {
@@ -34473,6 +36992,40 @@
         }
       }
     },
+    "Helium percentage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Heliumanteil"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Porcentaje de helio"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pourcentage d'hélium"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Heliumprosent"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Heliumpercentage"
+          }
+        }
+      }
+    },
     "Hide early-cleared decompression stops" : {
       "comment" : "A toggle that hides mandatory decompression stops that the dive computer cleared before the user reached them.",
       "isCommentAutoGenerated" : true,
@@ -34656,6 +37209,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoge gasdichtheid — verhoogd risico op ademhalingsmoeilijkheden."
+          }
+        }
+      }
+    },
+    "Horizontal Rule" : {
+      "comment" : "A button that adds a horizontal rule to the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Horizontale Linie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Línea horizontal"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligne horizontale"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Horisontal linje"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Horizontale lijn"
           }
         }
       }
@@ -34851,6 +37440,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hoe minimumgas werkt"
+          }
+        }
+      }
+    },
+    "How These Are Calculated" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Berechnungsmethode"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cómo se calculan"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Méthode de calcul"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Slik beregnes det"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zo wordt het berekend"
           }
         }
       }
@@ -35598,6 +38221,82 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Als het gedetecteerde model niet klopt, selecteer dan hieronder het juiste model."
+          }
+        }
+      }
+    },
+    "If you dive tomorrow: %@ OTU on average · up to %@ OTU" : {
+      "comment" : "Under the OTU gauge: REPEX's average for one more day in a row, and the most the series total allows tomorrow, e.g. 460 OTU on average · up to 850 OTU",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn du morgen tauchst: %@ OTU im Durchschnitt · bis zu %@ OTU"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "If you dive tomorrow: %1$@ OTU on average · up to %2$@ OTU"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Si buceas mañana: %@ OTU de media · hasta %@ OTU"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si vous plongez demain : %@ OTU en moyenne · jusqu'à %@ OTU"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hvis du dykker i morgen: %@ OTU i snitt · opptil %@ OTU"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Als je morgen duikt: %@ OTU gemiddeld · tot %@ OTU"
+          }
+        }
+      }
+    },
+    "If you dive tomorrow: up to %@ OTU" : {
+      "comment" : "Under the OTU gauge: the most OTU a dive tomorrow could add under NOAA's REPEX limits",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn du morgen tauchst: bis zu %@ OTU"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Si buceas mañana: hasta %@ OTU"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si vous plongez demain : jusqu'à %@ OTU"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hvis du dykker i morgen: opptil %@ OTU"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Als je morgen duikt: tot %@ OTU"
           }
         }
       }
@@ -37240,6 +39939,42 @@
         }
       }
     },
+    "Inline Code" : {
+      "comment" : "A button that adds inline code formatting to the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inline-Code"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Código en línea"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code en ligne"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innebygd kode"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Inline code"
+          }
+        }
+      }
+    },
     "Install BlueDive again on the other devices only once the restored logbook has finished uploading to iCloud: they then download it." : {
       "comment" : "A description of the next step after deleting the logbook on the other devices.",
       "isCommentAutoGenerated" : true,
@@ -37767,47 +40502,6 @@
         }
       }
     },
-    "Invalid hex" : {
-      "comment" : "Error message shown when the user enters an invalid hexadecimal string in the fingerprint override field.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ungültiger Hex-Wert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invalid hex"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hexadecimal no válido"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hex invalide"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ugyldig heksadesimal verdi"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ongeldige hex"
-          }
-        }
-      }
-    },
     "iPhone and iPad" : {
       "comment" : "A heading for the section on iPhone and iPad.",
       "isCommentAutoGenerated" : true,
@@ -37918,6 +40612,42 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Dit is het logboek dat dit apparaat had vóór het laatste herstel. Verwijderen maakt de ruimte vrij en kan niet ongedaan worden gemaakt. Je huidige logboek blijft ongewijzigd."
+          }
+        }
+      }
+    },
+    "Italic" : {
+      "comment" : "A button that applies italic text formatting.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kursiv"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cursiva"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Italique"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kursiv"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cursief"
           }
         }
       }
@@ -38178,6 +40908,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Houd alle gegevens van jou, als duiker, bij de hand, zoals contactpersonen voor noodgevallen en verzekeringsgegevens."
+          }
+        }
+      }
+    },
+    "Keep your logbook in sync on your Apple devices signed in to the same Apple Account." : {
+      "comment" : "A description of the iCloud option.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Halte dein Logbuch auf deinen Apple-Geräten synchron, die mit demselben Apple Account angemeldet sind."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mantén tu bitácora sincronizada en tus dispositivos Apple con la misma cuenta de Apple."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisez votre carnet de plongée sur vos appareils Apple connectés au même compte Apple."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hold loggboken synkronisert på Apple-enhetene dine som er logget på samme Apple-konto."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Houd je logboek gesynchroniseerd op je Apple-apparaten die met hetzelfde Apple Account zijn ingelogd."
           }
         }
       }
@@ -38655,6 +41421,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laatste waarneming"
+          }
+        }
+      }
+    },
+    "Last Synced" : {
+      "comment" : "A label for the last time a Dive Computer was synced.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zuletzt synchronisiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Última sincronización"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière synchronisation"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sist synkronisert"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Laatste synchronisatie"
           }
         }
       }
@@ -40047,6 +42849,42 @@
         }
       }
     },
+    "Low" : {
+      "comment" : "Status of the CNS level when it's below 50.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Niedrig"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bajo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faible"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lav"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Laag"
+          }
+        }
+      }
+    },
     "Low confidence match" : {
       "comment" : "Accessibility label describing the confidence level of a detected duplicate dive",
       "localizations" : {
@@ -40682,6 +43520,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Het onderhoud had op %@ (1 dag geleden) moeten plaatsvinden."
+          }
+        }
+      }
+    },
+    "Make sure the dive computer is still in Bluetooth mode, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stelle sicher, dass der Tauchcomputer noch im Bluetooth-Modus ist, und versuche es dann erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Asegúrate de que la computadora de buceo siga en modo Bluetooth e inténtalo de nuevo."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assurez-vous que l'ordinateur de plongée est toujours en mode Bluetooth, puis réessayez."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Kontroller at dykkecomputeren fortsatt er i Bluetooth-modus, og prøv igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zorg dat de duikcomputer nog in Bluetooth-modus staat en probeer het dan opnieuw."
           }
         }
       }
@@ -41344,6 +44216,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Markeer het eerste onderhoud om het bijhouden te starten"
+          }
+        }
+      }
+    },
+    "Markdown Formatting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markdown-Formatierung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Formato Markdown"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise en forme Markdown"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markdown-formatering"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markdown-opmaak"
+          }
+        }
+      }
+    },
+    "Markdown Syntax" : {
+      "comment" : "A button that displays a help sheet for Markdown syntax.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markdown-Syntax"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sintaxis Markdown"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syntaxe Markdown"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markdown-syntaks"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Markdown-syntaxis"
           }
         }
       }
@@ -43097,47 +46039,6 @@
         }
       }
     },
-    "Model ID" : {
-      "comment" : "Label for the libdivecomputer model identifier shown in the fingerprint debug row.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modell-ID"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Model ID"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ID del modelo"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ID modèle"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modell-ID"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Model ID"
-          }
-        }
-      }
-    },
     "Moderate" : {
       "comment" : "A status indicating that a diver is in a \"moderate\" state.",
       "isCommentAutoGenerated" : true,
@@ -43372,6 +46273,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meer"
+          }
+        }
+      }
+    },
+    "More in Settings" : {
+      "comment" : "The title of the last step in the Getting Started flow.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mehr in den Einstellungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Más en Configuración"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus dans les Réglages"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mer i Innstillinger"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Meer in Instellingen"
           }
         }
       }
@@ -45982,6 +48919,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nog geen duikfoto van deze soort."
+          }
+        }
+      }
+    },
+    "No dive was downloaded." : {
+      "comment" : "Bluetooth sync result for a backup dive computer: its dives are never downloaded.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Es wurde kein Tauchgang heruntergeladen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No se descargó ninguna inmersión."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune plongée n'a été téléchargée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ingen dykk ble lastet ned."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Er is geen duik gedownload."
           }
         }
       }
@@ -49471,6 +52443,42 @@
         }
       }
     },
+    "Notes are saved as plain text with these marks. Your line breaks are kept." : {
+      "comment" : "A description of how the Markdown syntax is rendered in the Notes tab.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notizen werden als reiner Text mit diesen Zeichen gespeichert. Deine Zeilenumbrüche bleiben erhalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Las notas se guardan como texto sin formato con estas marcas. Tus saltos de línea se conservan."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notes sont enregistrées en texte brut avec ces marques. Vos sauts de ligne sont conservés."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notater lagres som ren tekst med disse tegnene. Linjeskiftene dine beholdes."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notities worden als platte tekst met deze tekens bewaard. Je regeleinden blijven behouden."
+          }
+        }
+      }
+    },
     "Notes Have Moved" : {
       "comment" : "A banner that tells that notes have moved to their own tab.",
       "isCommentAutoGenerated" : true,
@@ -49539,6 +52547,42 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Notities hebben nu een eigen tabblad."
+          }
+        }
+      }
+    },
+    "Notes View" : {
+      "comment" : "The title of a picker that lets the user choose whether to view notes as",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notizansicht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vista de notas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichage des notes"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notatvisning"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Notitieweergave"
           }
         }
       }
@@ -49850,6 +52894,145 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nummer"
+          }
+        }
+      }
+    },
+    "Numbered List" : {
+      "comment" : "A button that adds a numbered list to the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nummerierte Liste"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lista numerada"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste numérotée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Nummerert liste"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Genummerde lijst"
+          }
+        }
+      }
+    },
+    "O₂" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O₂"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂"
+          }
+        }
+      }
+    },
+    "O₂ (CCR)" : {
+      "comment" : "Tank format: closed-circuit rebreather oxygen cylinder",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂ (CCR)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂ (CCR)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O₂ (CCR)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂ (CCR)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂ (CCR)"
+          }
+        }
+      }
+    },
+    "O₂ and He together cannot exceed 100%." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂ und He zusammen dürfen 100 % nicht überschreiten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "El O₂ y el He juntos no pueden superar el 100 %."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'O₂ et l'He ensemble ne peuvent dépasser 100 %."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂ og He kan til sammen ikke overstige 100 %."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "O₂ en He samen mogen niet meer dan 100% zijn."
           }
         }
       }
@@ -50809,6 +53992,41 @@
         }
       }
     },
+    "Opens the Deco & O₂ tab." : {
+      "comment" : "VoiceOver hint of the Gas tab banner saying decompression and oxygen exposure moved to their own tab",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Öffnet den Tab „Deko & O₂“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Abre la pestaña Deco y O₂."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre l'onglet Déco et O₂."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Åpner fanen Deko og O₂."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Opent het tabblad Deco & O₂."
+          }
+        }
+      }
+    },
     "Opens the dive." : {
       "comment" : "A hint for a user who is using VoiceOver on an iPad.",
       "isCommentAutoGenerated" : true,
@@ -51455,6 +54673,216 @@
         }
       }
     },
+    "OTU" : {
+      "comment" : "PDF label: oxygen tolerance units of the dive",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTU"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU"
+          }
+        }
+      }
+    },
+    "OTU Series" : {
+      "comment" : "PDF label: OTU of the days in a row",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU-Serie"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU de la serie"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTU série"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU-serie"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU-reeks"
+          }
+        }
+      }
+    },
+    "OTU Today" : {
+      "comment" : "PDF label: OTU of the dive's day",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU heute"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU hoy"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTU aujourd'hui"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU i dag"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU vandaag"
+          }
+        }
+      }
+    },
+    "OTU, Day %@ in a Row" : {
+      "comment" : "Title of the OTU gauge for several days of diving in a row, e.g. Day 3 in a Row",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, Tag %@ in Folge"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, día %@ consecutivo"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTU, jour %@ d'affilée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, dag %@ på rad"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, dag %@ achter elkaar"
+          }
+        }
+      }
+    },
+    "OTU, Today" : {
+      "comment" : "Title of the OTU gauge for one day of diving",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, heute"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, hoy"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTU, aujourd'hui"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, i dag"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU, vandaag"
+          }
+        }
+      }
+    },
+    "OTU: NOAA REPEX limits, %@ OTU for one day of diving; for several days in a row, the total allowed for the series, whose daily figure is an average a day may exceed when the other days are lower. The series counts the calendar days in a row with a dive (BlueDive's rule: REPEX does not say when a series ends)." : {
+      "comment" : "How the OTU limit is chosen (Deco & O₂ tab)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU: NOAA-REPEX-Limits, %@ OTU für einen Tauchtag; für mehrere Tage in Folge die für die Serie erlaubte Summe, deren Tageswert ein Durchschnitt ist, den ein Tag überschreiten darf, wenn die anderen Tage niedriger liegen. Die Serie zählt die Kalendertage in Folge mit einem Tauchgang (Regel von BlueDive: REPEX legt nicht fest, wann eine Serie endet)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU: límites REPEX de la NOAA, %@ OTU para un día de buceo; para varios días consecutivos, el total permitido para la serie, cuyo valor diario es una media que un día puede superar si los otros días son más bajos. La serie cuenta los días calendario consecutivos con una inmersión (regla de BlueDive: REPEX no indica cuándo termina una serie)."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OTU : limites NOAA REPEX, %@ OTU pour une journée de plongée ; pour plusieurs jours consécutifs, le total permis pour la série, dont la valeur quotidienne est une moyenne qu'une journée peut dépasser si les autres jours sont plus bas. La série compte les jours civils consécutifs avec une plongée (règle de BlueDive : REPEX ne précise pas quand une série se termine)."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU: NOAAs REPEX-grenser, %@ OTU for én dykkedag; for flere dager på rad, totalen som er tillatt for serien, der dagsverdien er et snitt en dag kan overskride når de andre dagene er lavere. Serien teller kalenderdagene på rad med et dykk (BlueDives regel: REPEX sier ikke når en serie slutter)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "OTU: NOAA-REPEX-limieten, %@ OTU voor één duikdag; voor meerdere dagen achter elkaar het toegestane totaal voor de reeks, waarvan de dagwaarde een gemiddelde is dat een dag mag overschrijden als de andere dagen lager zijn. De reeks telt de kalenderdagen achter elkaar met een duik (regel van BlueDive: REPEX zegt niet wanneer een reeks eindigt)."
+          }
+        }
+      }
+    },
     "Over %@" : {
       "localizations" : {
         "de" : {
@@ -51491,6 +54919,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meer dan %@"
+          }
+        }
+      }
+    },
+    "Over limit" : {
+      "comment" : "A status label for an O₂ toxicity value that is over the limit.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Über dem Limit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Límite superado"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite dépassée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Over grensen"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Boven limiet"
           }
         }
       }
@@ -51567,48 +55031,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Achterstallig"
-          }
-        }
-      }
-    },
-    "Override (hex)" : {
-      "comment" : "A label for the text field that lets the user override the fingerprint.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Überschreiben (Hex)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Override (hex)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sustituir (hex)"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remplacer (hex)"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overstyr (heks)"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overschrijven (hex)"
           }
         }
       }
@@ -51697,6 +55119,76 @@
         }
       }
     },
+    "Oxygen" : {
+      "comment" : "Gas type: oxygen (98% O2 or more), e.g. a CCR oxygen supply or an O2 deco gas",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sauerstoff"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Oxígeno"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oxygène"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Oksygen"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zuurstof"
+          }
+        }
+      }
+    },
+    "Oxygen (%@)" : {
+      "comment" : "Oxygen gas label for a 98% or 99% oxygen fill, %@ is the pre-formatted oxygen percentage e.g. Oxygen (98%)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sauerstoff (%@)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Oxígeno (%@)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oxygène (%@)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Oksygen (%@)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zuurstof (%@)"
+          }
+        }
+      }
+    },
     "Oxygen (O₂)" : {
       "localizations" : {
         "de" : {
@@ -51733,6 +55225,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zuurstof (O₂)"
+          }
+        }
+      }
+    },
+    "Oxygen Exposure" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sauerstoffbelastung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Exposición al oxígeno"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exposition à l'oxygène"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Oksygeneksponering"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zuurstofblootstelling"
+          }
+        }
+      }
+    },
+    "Oxygen percentage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sauerstoffanteil"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Porcentaje de oxígeno"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pourcentage d'oxygène"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Oksygenprosent"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zuurstofpercentage"
           }
         }
       }
@@ -53581,6 +57141,42 @@
         }
       }
     },
+    "Preview" : {
+      "comment" : "The name of the preview tab in the edit notes sheet.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vorschau"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vista previa"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperçu"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Forhåndsvisning"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Voorbeeld"
+          }
+        }
+      }
+    },
     "Preview Height" : {
       "localizations" : {
         "de" : {
@@ -54316,6 +57912,42 @@
         }
       }
     },
+    "Quote" : {
+      "comment" : "A button that adds a block quote to the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zitat"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cita"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Citation"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sitat"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Citaat"
+          }
+        }
+      }
+    },
     "Rain" : {
       "localizations" : {
         "de" : {
@@ -54775,6 +58407,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rebreather"
+          }
+        }
+      }
+    },
+    "Rebreather (other)" : {
+      "comment" : "Tank format: rebreather cylinder other than a CCR diluent or oxygen one (e.g. semi-closed); stored value stays \"Rebreather\"",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebreather (andere)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebreather (otro)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recycleur (autre)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebreather (annen)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rebreather (overig)"
           }
         }
       }
@@ -56516,6 +60183,41 @@
         }
       }
     },
+    "Reported by the dive computer." : {
+      "comment" : "Under the CNS value when it comes from the dive computer",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vom Tauchcomputer gemeldet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indicado por la computadora de buceo."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indiqué par l'ordinateur de plongée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Rapportert av dykkecomputeren."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gemeld door de duikcomputer."
+          }
+        }
+      }
+    },
     "Reptile" : {
       "comment" : "Species category (sea turtles, sea snakes)",
       "localizations" : {
@@ -58048,48 +61750,6 @@
         }
       }
     },
-    "Safe" : {
-      "comment" : "A status label indicating that a diver is considered safe based on their Central Nervous System (CNS) reading.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sicher"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Safe"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seguro"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sécuritaire"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trygt"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Veilig"
-          }
-        }
-      }
-    },
     "Safety" : {
       "localizations" : {
         "de" : {
@@ -59089,48 +62749,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sla de specificaties van je tanks op, zodat je ze snel weer kunt gebruiken bij het registreren van duiken"
-          }
-        }
-      }
-    },
-    "Saved" : {
-      "comment" : "A label that appears when a fingerprint is successfully saved.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gespeichert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guardado"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistré"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lagret"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opgeslagen"
           }
         }
       }
@@ -61926,6 +65544,78 @@
         }
       }
     },
+    "Set Up BlueDive" : {
+      "comment" : "The title of the last page of the setup wizard.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive einrichten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configurar BlueDive"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurer BlueDive"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sett opp BlueDive"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive instellen"
+          }
+        }
+      }
+    },
+    "Set up BlueDive in a few steps. Each step shows the options of a Settings page, what they do and their default value. You can change them anytime in Settings." : {
+      "comment" : "A description of the first step of the Getting Started guide.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Richte BlueDive in wenigen Schritten ein. Jeder Schritt zeigt die Optionen einer Seite der Einstellungen, was sie bewirken und ihren Standardwert. Du kannst sie jederzeit in den Einstellungen ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configura BlueDive en unos pocos pasos. Cada paso muestra las opciones de una página de Configuración, lo que hacen y su valor predeterminado. Puedes cambiarlas cuando quieras en Configuración."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurez BlueDive en quelques étapes. Chaque étape présente les options d'une page des Réglages, ce qu'elles font et leur valeur par défaut. Vous pouvez les modifier en tout temps dans les Réglages."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sett opp BlueDive i noen få trinn. Hvert trinn viser valgene på en side i Innstillinger, hva de gjør og standardverdien deres. Du kan endre dem når som helst i Innstillinger."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stel BlueDive in een paar stappen in. Elke stap toont de opties van een pagina in Instellingen, wat ze doen en hun standaardwaarde. Je kunt ze altijd wijzigen in Instellingen."
+          }
+        }
+      }
+    },
     "Setpoint" : {
       "comment" : "Chart legend: range of the CCR setpoint line",
       "localizations" : {
@@ -62209,6 +65899,222 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Instellingen"
+          }
+        }
+      }
+    },
+    "Settings → About → Getting Started opens this guide again." : {
+      "comment" : "A description of the Getting Started guide.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen → Über → Erste Schritte öffnet diese Anleitung erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuración → Acerca de → Primeros pasos vuelve a abrir esta guía."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages → À propos → Premiers pas rouvre ce guide."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innstillinger → Om → Kom i gang åpner denne veiledningen igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Instellingen → Over → Aan de slag opent deze gids opnieuw."
+          }
+        }
+      }
+    },
+    "Settings → Appearance & Language → Main Tabs, and Settings → Dive Profile → Dive Detail Tabs: reorder or hide tabs." : {
+      "comment" : "A description of the Dive Profile settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen → Erscheinungsbild & Sprache → Haupt-Tabs und Einstellungen → Tauchprofil → Tabs der Tauchgangsdetails: Tabs neu anordnen oder ausblenden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuración → Apariencia e idioma → Pestañas principales, y Configuración → Perfil de inmersión → Pestañas de detalles de la inmersión: reordena u oculta pestañas."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages → Apparence et langue → Onglets principaux, et Réglages → Profil de plongée → Onglets des détails de plongée : réorganisez ou masquez des onglets."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innstillinger → Utseende og språk → Hovedfaner, og Innstillinger → Dykkeprofil → Faner i dykkedetaljer: endre rekkefølgen på eller skjul faner."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Instellingen → Weergave en taal → Hoofdtabbladen, en Instellingen → Duikprofiel → Tabbladen van duikgegevens: tabbladen herschikken of verbergen."
+          }
+        }
+      }
+    },
+    "Settings → Bluetooth Import: sync fingerprints, and a diagnostic log to send when a download fails." : {
+      "comment" : "A description of the Bluetooth Import settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen → Bluetooth-Import: Synchronisierungs-Fingerabdrücke und ein Diagnoseprotokoll, das du sendest, wenn ein Download fehlschlägt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuración → Importación Bluetooth: huellas de sincronización, y un registro de diagnóstico para enviar cuando falla una descarga."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages → Importation Bluetooth : empreintes de synchronisation, et un journal de diagnostic à envoyer quand un téléchargement échoue."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innstillinger → Bluetooth-import: synkroniseringsfingeravtrykk, og en diagnoselogg du kan sende når en nedlasting mislykkes."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Instellingen → Bluetooth-import: synchronisatie-vingerafdrukken, en een diagnostisch logboek om te versturen als een download mislukt."
+          }
+        }
+      }
+    },
+    "Settings → Data Management: back up your logbook, or restore a backup." : {
+      "comment" : "A description of the backup and restore options in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen → Datenverwaltung: Sichere dein Logbuch oder stelle eine Sicherung wieder her."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuración → Gestión de datos: haz una copia de seguridad de tu bitácora o restaura una copia."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages → Gestion des données : sauvegardez votre carnet de plongée ou restaurez une sauvegarde."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innstillinger → Databehandling: ta sikkerhetskopi av loggboken, eller gjenopprett en sikkerhetskopi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Instellingen → Gegevensbeheer: maak een back-up van je logboek of herstel een back-up."
+          }
+        }
+      }
+    },
+    "Settings → Dive Sequence: recalculate surface intervals or renumber your dives." : {
+      "comment" : "A description of the Dive Sequence settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen → Tauchsequenz: Oberflächenintervalle neu berechnen oder Tauchgänge neu nummerieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuración → Secuencia de inmersiones: recalcula los intervalos en superficie o renumera tus inmersiones."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages → Séquence de plongée : recalculez les intervalles de surface ou renumérotez vos plongées."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innstillinger → Dykkerekkefølge: beregn overflateintervaller på nytt, eller nummerer dykkene på nytt."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Instellingen → Duikvolgorde: oppervlakte-intervallen herberekenen of je duiken hernummeren."
+          }
+        }
+      }
+    },
+    "Settings → Online Services: fetch the weather for all your dives, or update all species from iNaturalist." : {
+      "comment" : "A description of the weather and species settings in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Einstellungen → Online-Dienste: Wetter für alle Tauchgänge abrufen oder alle Arten von iNaturalist aktualisieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Configuración → Servicios en línea: obtén el clima de todas tus inmersiones o actualiza todas las especies desde iNaturalist."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages → Services en ligne : obtenez la météo de toutes vos plongées, ou mettez à jour toutes les espèces depuis iNaturalist."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innstillinger → Nettjenester: hent været for alle dykkene dine, eller oppdater alle arter fra iNaturalist."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Instellingen → Onlinediensten: haal het weer op voor al je duiken, of werk alle soorten bij vanuit iNaturalist."
           }
         }
       }
@@ -64054,7 +67960,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Certains ordinateurs de plongée (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) signalent tous les emplacements de gaz configurés même lorsqu'un seul a été utilisé. Lorsqu'il est activé, les bouteilles fantômes sont filtrées. Désactivez si vous portez des bouteilles configurées mais non utilisées (p. ex. bouteille de secours, bail-out)."
+            "value" : "Certains ordinateurs de plongée (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) signalent tous les emplacements de gaz configurés même lorsqu'un seul a été utilisé. Lorsqu'il est activé, les cylindres fantômes sont filtrés. Désactivez si vous portez des cylindres configurés mais non utilisés (p. ex. cylindre de secours, bail-out)."
           }
         },
         "nb" : {
@@ -65034,6 +68940,41 @@
         }
       }
     },
+    "Stage" : {
+      "comment" : "Tank format: stage bottle (travel, bottom or deco gas) clipped to the diver",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stage"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stage"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stage"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Stage"
+          }
+        }
+      }
+    },
     "Standard" : {
       "comment" : "The label for the standard map style.",
       "isCommentAutoGenerated" : true,
@@ -65274,6 +69215,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Begindruk (%@)"
+          }
+        }
+      }
+    },
+    "Start Using BlueDive" : {
+      "comment" : "A button title that starts using BlueDive.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Empezar a usar BlueDive"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commencer à utiliser BlueDive"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Begynn å bruke BlueDive"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "BlueDive gebruiken"
           }
         }
       }
@@ -65885,6 +69862,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Een stressfactor boven 3,0 is ongewoon hoog"
+          }
+        }
+      }
+    },
+    "Strikethrough" : {
+      "comment" : "A strikethrough text style.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Durchgestrichen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tachado"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barré"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gjennomstreking"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Doorhalen"
           }
         }
       }
@@ -66913,6 +70926,41 @@
         }
       }
     },
+    "Sync device clock is off: nothing was done." : {
+      "comment" : "Subtitle of the Bluetooth sync result for a backup dive computer when the Sync device clock setting is off.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„Geräteuhr synchronisieren“ ist deaktiviert: Es wurde nichts gemacht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "«Sincronizar reloj del dispositivo» está desactivado: no se hizo nada."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Synchroniser l'horloge de l'ordinateur » est désactivé : rien n'a été fait."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "«Synkroniser enhetsklokken» er av: ingenting ble gjort."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "‘Synchroniseer klok van het apparaat’ staat uit: er is niets gedaan."
+          }
+        }
+      }
+    },
     "Sync dive data across your devices. Changes take effect after restarting the app." : {
       "comment" : "Footer under the iCloud Sync toggle describing the effect and restart requirement.",
       "localizations" : {
@@ -67470,6 +71518,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "T%lld druk"
+          }
+        }
+      }
+    },
+    "Tab Layout" : {
+      "comment" : "A caption for the dive tabs in the Dive Profile settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tab-Anordnung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disposición de las pestañas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disposition des onglets"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Faneoppsett"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Indeling van tabbladen"
+          }
+        }
+      }
+    },
+    "Table" : {
+      "comment" : "A button that inserts a table in the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tabelle"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tabla"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tableau"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tabell"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tabel"
           }
         }
       }
@@ -68780,6 +72900,77 @@
         }
       }
     },
+    "The changes to this dive computer could not be saved. Try again." : {
+      "comment" : "A message in a dialog box that appears when the user tries to save",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Änderungen an diesem Tauchcomputer konnten nicht gespeichert werden. Versuche es erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No se pudieron guardar los cambios de esta computadora de buceo. Inténtalo de nuevo."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les modifications de cet ordinateur de plongée n'ont pas pu être enregistrées. Réessayez."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Endringene i denne dykkecomputeren kunne ikke lagres. Prøv igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De wijzigingen aan deze duikcomputer konden niet worden opgeslagen. Probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "The clock could not be set." : {
+      "comment" : "Subtitle of the Bluetooth sync result for a backup dive computer when setting its clock failed.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Uhr konnte nicht gestellt werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "No se pudo ajustar el reloj."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'horloge n'a pas pu être réglée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Klokken kunne ikke stilles."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De klok kon niet worden ingesteld."
+          }
+        }
+      }
+    },
     "The connected dive computer is not %@: it reported another serial number. Nothing was downloaded. Turn off the other dive computer, then try again." : {
       "comment" : "Error shown when the app connected to another unit of the same dive computer model than the one expected (e.g. two divers with the same model). %@ is the expected dive computer's name.",
       "localizations" : {
@@ -69055,6 +73246,41 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "De duikcomputer heeft de verbinding geweigerd. Controleer de pincode en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "The dive computer reported %@ (it may include CNS from earlier dives)." : {
+      "comment" : "The CNS the dive computer reported, in the Deco & O₂ tab's notes",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Tauchcomputer meldete %@ (kann ZNS aus früheren Tauchgängen enthalten)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "La computadora de buceo indicó %@ (puede incluir SNC de inmersiones anteriores)."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'ordinateur de plongée a indiqué %@ (peut inclure la charge SNC des plongées précédentes)."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dykkecomputeren rapporterte %@ (kan inkludere CNS fra tidligere dykk)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De duikcomputer meldde %@ (kan CNS van eerdere duiken bevatten)."
           }
         }
       }
@@ -69347,6 +73573,40 @@
         }
       }
     },
+    "The fingerprint marks the newest dive already downloaded: the next sync downloads only the dives recorded after it. Leave it empty to download all dives at the next sync." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Fingerabdruck markiert den neuesten bereits heruntergeladenen Tauchgang: Die nächste Synchronisierung lädt nur die danach aufgezeichneten Tauchgänge herunter. Lass ihn leer, um bei der nächsten Synchronisierung alle Tauchgänge herunterzuladen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "La huella marca la inmersión más reciente ya descargada: la próxima sincronización descarga solo las inmersiones registradas después de ella. Déjala vacía para descargar todas las inmersiones en la próxima sincronización."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'empreinte marque la plongée la plus récente déjà téléchargée : la prochaine synchronisation ne télécharge que les plongées enregistrées après elle. Laissez-la vide pour télécharger toutes les plongées à la prochaine synchronisation."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fingeravtrykket markerer det nyeste dykket som allerede er lastet ned: neste synkronisering laster bare ned dykkene som er registrert etter det. La det stå tomt for å laste ned alle dykk ved neste synkronisering."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De vingerafdruk markeert de nieuwste al gedownloade duik: de volgende synchronisatie downloadt alleen de duiken die daarna zijn opgenomen. Laat hem leeg om bij de volgende synchronisatie alle duiken te downloaden."
+          }
+        }
+      }
+    },
     "The first time, macOS asks whether Terminal may access data from other apps: click Allow." : {
       "localizations" : {
         "de" : {
@@ -69519,6 +73779,78 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Het logboek op dit apparaat wordt bij de volgende start vervangen door de backup. BlueDive bewaart het vervangen logboek op dit apparaat."
+          }
+        }
+      }
+    },
+    "The model sets how BlueDive communicates with this dive computer. Change it only if the detected model is incorrect." : {
+      "comment" : "A footer for the model section of the edit known device sheet.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Das Modell legt fest, wie BlueDive mit diesem Tauchcomputer kommuniziert. Ändere es nur, wenn das erkannte Modell falsch ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "El modelo determina cómo se comunica BlueDive con esta computadora de buceo. Cámbialo solo si el modelo detectado es incorrecto."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle détermine comment BlueDive communique avec cet ordinateur de plongée. Changez-le seulement si le modèle détecté est incorrect."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Modellen bestemmer hvordan BlueDive kommuniserer med denne dykkecomputeren. Endre den bare hvis den gjenkjente modellen er feil."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Het model bepaalt hoe BlueDive met deze duikcomputer communiceert. Wijzig het alleen als het gedetecteerde model onjuist is."
+          }
+        }
+      }
+    },
+    "The name follows the model." : {
+      "comment" : "A description of the name of a Dive Computer.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der Name folgt dem Modell."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "El nombre sigue al modelo."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nom suit le modèle."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Navnet følger modellen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De naam volgt het model."
           }
         }
       }
@@ -69960,6 +74292,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De opgeslagen kopie is nog niet uit iCloud gedownload en kan dus niet worden vergeleken."
+          }
+        }
+      }
+    },
+    "The stored fingerprint has %1$@ bytes and this one has %2$@. If the dive computer rejects it, the next sync re-downloads all dives." : {
+      "comment" : "Edit Dive Computer → Advanced: warning when the typed sync fingerprint's length differs from the stored one. %1$@ is the stored length in bytes, %2$@ the typed length.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Der gespeicherte Fingerabdruck hat %1$@ Bytes, dieser hat %2$@. Lehnt der Tauchcomputer ihn ab, lädt die nächste Synchronisierung alle Tauchgänge erneut herunter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "La huella guardada tiene %1$@ bytes y esta tiene %2$@. Si la computadora de buceo la rechaza, la próxima sincronización vuelve a descargar todas las inmersiones."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'empreinte enregistrée compte %1$@ octets et celle-ci en compte %2$@. Si l'ordinateur de plongée la refuse, la prochaine synchronisation retélécharge toutes les plongées."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Det lagrede fingeravtrykket har %1$@ byte, og dette har %2$@. Hvis dykkecomputeren avviser det, laster neste synkronisering ned alle dykk på nytt."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "De opgeslagen vingerafdruk heeft %1$@ bytes en deze heeft er %2$@. Als de duikcomputer hem weigert, downloadt de volgende synchronisatie alle duiken opnieuw."
           }
         }
       }
@@ -70738,6 +75105,42 @@
         }
       }
     },
+    "These tools and options are in Settings whenever you need them." : {
+      "comment" : "A description of the settings that are not in the main app.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Diese Werkzeuge und Optionen findest du jederzeit in den Einstellungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Estas herramientas y opciones están en Configuración cuando las necesites."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces outils et options sont dans les Réglages dès que vous en avez besoin."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Disse verktøyene og valgene finner du i Innstillinger når du trenger dem."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deze hulpmiddelen en opties vind je altijd in Instellingen."
+          }
+        }
+      }
+    },
     "They were downloaded from your dive computer, then discarded because they were recorded before %@." : {
       "comment" : "Explanation in the Bluetooth sync results for dives discarded by the import cutoff date. %@ is the cutoff date.",
       "localizations" : {
@@ -70923,6 +75326,112 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Deze backup is gemaakt met een nieuwere versie van BlueDive. Werk BlueDive bij en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "This dive %@" : {
+      "comment" : "This dive's own CNS or OTU, under its gauge",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Tauchgang %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta inmersión %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette plongée %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dette dykket %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deze duik %@"
+          }
+        }
+      }
+    },
+    "This dive computer cannot set its clock over Bluetooth." : {
+      "comment" : "Subtitle of the Bluetooth sync result for a backup dive computer that does not support setting its clock.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Tauchcomputer kann seine Uhr nicht über Bluetooth stellen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta computadora de buceo no puede ajustar su reloj por Bluetooth."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet ordinateur de plongée ne peut pas régler son horloge par Bluetooth."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Denne dykkecomputeren kan ikke stille klokken over Bluetooth."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deze duikcomputer kan zijn klok niet via Bluetooth instellen."
+          }
+        }
+      }
+    },
+    "This dive computer reports no serial number, so it cannot be marked as a backup." : {
+      "comment" : "A description of why a dive computer cannot be marked as a backup.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dieser Tauchcomputer meldet keine Seriennummer und kann daher nicht als Backup markiert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Esta computadora de buceo no indica ningún número de serie, por lo que no se puede marcar como de respaldo."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet ordinateur de plongée n'indique aucun numéro de série : il ne peut donc pas être désigné comme ordinateur de secours."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Denne dykkecomputeren oppgir ikke noe serienummer, så den kan ikke merkes som reserve."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Deze duikcomputer meldt geen serienummer en kan daarom niet als reserve worden gemarkeerd."
           }
         }
       }
@@ -72081,6 +76590,111 @@
         }
       }
     },
+    "Today, average for %@ days in a row" : {
+      "comment" : "Label of the OTU row on several days of diving in a row, e.g. Today, average for 4 days in a row",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Heute, Durchschnitt für %@ Tage in Folge"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hoy, media para %@ días consecutivos"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aujourd'hui, moyenne pour %@ jours consécutifs"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "I dag, snitt for %@ dager på rad"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vandaag, gemiddelde voor %@ dagen achter elkaar"
+          }
+        }
+      }
+    },
+    "Today, NOAA single-day limit" : {
+      "comment" : "Label of the OTU row for one day of diving",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Heute, NOAA-Limit für einen Tag"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Hoy, límite de la NOAA para un día"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aujourd'hui, limite NOAA pour une journée"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "I dag, NOAAs grense for én dag"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vandaag, NOAA-limiet voor één dag"
+          }
+        }
+      }
+    },
+    "Tomorrow: \"on average\" is REPEX's daily average for one more day in a row, the pace to keep on a trip that continues; \"up to\" is the most the series total allows, at most the single-day limit." : {
+      "comment" : "Explains the two OTU values for tomorrow (Deco & O₂ tab notes)",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Morgen: „im Durchschnitt“ ist der REPEX-Tagesdurchschnitt für einen weiteren Tag in Folge, das Tempo für eine Reise, die weitergeht; „bis zu“ ist das Maximum, das die Summe der Serie erlaubt, höchstens das Tageslimit."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mañana: «de media» es la media diaria REPEX para un día consecutivo más, el ritmo a mantener si el viaje continúa; «hasta» es el máximo que permite el total de la serie, como mucho el límite de un día."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demain : « en moyenne » est la moyenne quotidienne REPEX pour un jour consécutif de plus, le rythme à garder si le voyage se poursuit ; « jusqu'à » est le maximum que permet le total de la série, au plus la limite d'une journée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "I morgen: «i snitt» er REPEX-dagsnittet for én dag til på rad, tempoet å holde på en tur som fortsetter; «opptil» er det meste seriens total tillater, høyst grensen for én dag."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Morgen: ‘gemiddeld’ is het REPEX-daggemiddelde voor nog een dag achter elkaar, het tempo om aan te houden als de reis doorgaat; ‘tot’ is het maximum dat het totaal van de reeks toestaat, hoogstens de limiet voor één dag."
+          }
+        }
+      }
+    },
     "Top" : {
       "comment" : "Label for the top axis in the depth chart.",
       "isCommentAutoGenerated" : true,
@@ -73022,7 +77636,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bi-bouteille"
+            "value" : "Bi-cylindre"
           }
         },
         "nb" : {
@@ -74704,47 +79318,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bijwerken: %@"
-          }
-        }
-      }
-    },
-    "Updated" : {
-      "comment" : "Label for the last-updated date shown in the fingerprint debug row.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktualisiert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updated"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualizado"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mis à jour"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Oppdatert"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bijgewerkt"
           }
         }
       }
@@ -77123,6 +81696,42 @@
         }
       }
     },
+    "Weather & Species" : {
+      "comment" : "A description of the weather and species settings in Settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wetter & Arten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Clima y especies"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Météo et espèces"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Vær og arter"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Weer en soorten"
+          }
+        }
+      }
+    },
     "Weather & Water Conditions" : {
       "comment" : "The title of the section that displays weather and water conditions for a dive.",
       "isCommentAutoGenerated" : true,
@@ -77449,6 +82058,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Het ophalen van het weer is gestopt."
+          }
+        }
+      }
+    },
+    "Web Link" : {
+      "comment" : "A button that adds a web link to the Markdown.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Link"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Enlace"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lien"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lenke"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Link"
           }
         }
       }
@@ -78010,6 +82655,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wanneer deze functie is ingeschakeld, wordt de interne klok van je duikcomputer direct na elke geslaagde synchronisatie afgestemd op de huidige tijd en tijdzone van je apparaat. Hierdoor blijven de tijdstempels van je duiken nauwkeurig, zonder dat je de computer handmatig hoeft aan te passen."
+          }
+        }
+      }
+    },
+    "When on, dive numbers and surface intervals are recalculated automatically when you add, delete, move, or change the date of a dive. Turn this off to update them only from Settings → Dive Sequence." : {
+      "comment" : "A description of the Dive Sequence settings.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn aktiviert, werden Tauchnummern und Oberflächenintervalle automatisch aktualisiert, wenn du einen Tauchgang hinzufügst, löschst, verschiebst oder das Datum änderst. Deaktiviere diese Option, um sie nur über Einstellungen → Tauchsequenz zu aktualisieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Si está activado, los números de inmersión y los intervalos en superficie se recalculan automáticamente cuando añades, eliminas o mueves una inmersión, o cambias su fecha. Desactívalo para actualizarlos solo desde Configuración → Secuencia de inmersiones."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque cette option est activée, les numéros de plongée et les intervalles de surface sont recalculés automatiquement lorsque vous ajoutez, supprimez, déplacez une plongée ou modifiez sa date. Désactivez cette option pour les mettre à jour uniquement depuis Réglages → Séquence de plongée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Når dette er på, beregnes dykkenumre og overflateintervaller på nytt automatisk når du legger til, sletter, flytter eller endrer datoen for et dykk. Slå av for å oppdatere dem bare fra Innstillinger → Dykkerekkefølge."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wanneer deze optie is ingeschakeld worden duiknummers en oppervlakte-intervallen automatisch herberekend wanneer je een duik toevoegt, verwijdert, verplaatst of de datum ervan wijzigt. Schakel dit uit om ze alleen via Instellingen → Duikvolgorde bij te werken."
           }
         }
       }
@@ -79350,6 +84031,110 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Met verplichte decompressiestops"
+          }
+        }
+      }
+    },
+    "Within average" : {
+      "comment" : "Text for the \"Within average\" status of the Oxygen Exposure card's OTU.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Im Durchschnitt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dentro de la media"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans la moyenne"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innenfor snittet"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Binnen gemiddelde"
+          }
+        }
+      }
+    },
+    "Within limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innerhalb des Limits"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dentro del límite"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sous la limite"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Innenfor grensen"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Binnen limiet"
+          }
+        }
+      }
+    },
+    "Without a fingerprint, the next sync re-downloads all dives from this computer and merges the ones already in your logbook." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ohne Fingerabdruck lädt die nächste Synchronisierung alle Tauchgänge dieses Computers erneut herunter und führt die bereits im Logbuch vorhandenen zusammen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Sin huella, la próxima sincronización vuelve a descargar todas las inmersiones de esta computadora y combina las que ya están en tu bitácora."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans empreinte, la prochaine synchronisation retélécharge toutes les plongées de cet ordinateur et fusionne celles déjà dans votre carnet."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Uten fingeravtrykk laster neste synkronisering ned alle dykk fra denne computeren på nytt og slår sammen de som allerede er i loggboken."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Zonder vingerafdruk downloadt de volgende synchronisatie alle duiken van deze computer opnieuw en voegt de duiken die al in je logboek staan samen."
           }
         }
       }

@@ -5,9 +5,9 @@ For a session with no prior context. Written 2026-11-19; the code is the truth w
 ## Current state
 
 - **Post-cutover.** DiveComputerKit replaced LibDCSwift in BlueDive on 2026-11-06 (`786a2ce` "feat: replace LibDCSwift with the in-house DiveComputerKit package", `4c04b03` docs/licence), hardened on 2026-11-07 (`48e03d9`). The app links no LibDCSwift code or package.
-- **libdivecomputer** is upstream `14f9293` (2026-11-12), version 0.10.0, copied unchanged with no local C patches (synced 2026-11-13, `eff1017`; `../Sources/CLibDiveComputer/UPSTREAM.md`).
+- **libdivecomputer** is upstream `54d077e` (2026-11-26), version 0.10.0, copied unchanged with no local C patches (synced 2026-11-28; `../Sources/CLibDiveComputer/UPSTREAM.md`).
 - **Latest transport change:** `purge` discards unread input once the device is quiet (`d09f8a3`, 2026-11-14; `DECISIONS.md` L5). Revert rule in `TESTING.md`, "Reading a BLE diagnostic log".
-- **Parity:** all eight golden sets pass (re-run 2026-11-19, `GOLDEN_FORMAT.md`); the mapper parity tests were unchanged at the `14f9293` sync (`eff1017`).
+- **Parity:** all eight golden sets pass (re-run 2026-11-28, `GOLDEN_FORMAT.md`); the mapper parity tests were unchanged at the `54d077e` sync.
 - **Not built from the plan:** trace replay, `BluetoothSyncController`, the sync script, the parser log context (`ARCHITECTURE.md`, "As built").
 
 ## Reading order

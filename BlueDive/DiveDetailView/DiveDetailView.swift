@@ -15,6 +15,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
     case siteDetails = "Site Details"
     case conditions  = "Conditions"
     case gaz         = "Gas"
+    case decoOxygen  = "Deco & Oxygen"
     case equipment   = "Equipment"
     case photos      = "Photos"
     case marineLife  = "Marine Life"
@@ -31,6 +32,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
         case .siteDetails: return "Site Details"
         case .conditions:  return "Conditions"
         case .gaz:         return "Gas"
+        case .decoOxygen:  return "Deco & O₂"
         case .equipment:   return "Equipment"
         case .marineLife:  return "Marine Life"
         case .notes:       return "Notes"
@@ -52,6 +54,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
         case .siteDetails: return "mappin.and.ellipse.circle"
         case .conditions:  return "cloud.sun"
         case .gaz:         return "bubbles.and.sparkles"
+        case .decoOxygen:  return "lungs"
         case .equipment:   return "wrench.and.screwdriver"
         case .marineLife:  return "fish"
         case .notes:       return "note.text"
@@ -68,6 +71,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
         case .siteDetails: return .blue
         case .conditions:  return .yellow
         case .gaz:         return .green
+        case .decoOxygen:  return .mint
         case .equipment:   return .purple
         case .marineLife:  return .orange
         case .notes:       return .brown
@@ -95,6 +99,11 @@ struct DiveDetailView: View {
     @AppStorage("notesMovedBannerDismissed") var isNotesMovedBannerDismissed = false
     /// Hides the Overview's "Equipment has moved" banner for good once its X is tapped.
     @AppStorage("equipmentMovedBannerDismissed") var isEquipmentMovedBannerDismissed = false
+    /// Hides the Gas tab's "Deco & O₂ have moved" banner for good once its X is tapped.
+    @AppStorage("decoOxygenMovedBannerDismissed") var isDecoOxygenMovedBannerDismissed = false
+    /// Whether the Deco & O₂ tab's "How These Are Calculated" notes are shown; closed again on each
+    /// dive change.
+    @State var showsExposureNotes = false
     /// Set with a tab change that must show the new tab from its top (the Overview's "has moved"
     /// banners sit at the bottom of a long page); the tab bar keeps the offset.
     @State var scrollsToTopOnTabChange = false
@@ -144,6 +153,8 @@ struct DiveDetailView: View {
     @State var shownSpecies: Species?
     @State var selectedPhotoForPreview: IdentifiablePhotoData?
     @State var selectedTankIndex: Int = 0
+    @State var exposureMemo = OxygenExposureMemo()
+    @State var exposureCache = OxygenExposureCache()
     @State var showTankToolsSheet = false
     @State var showRemoveTankConfirmation = false
     @State var showFullScreenSiteMap = false
@@ -334,6 +345,7 @@ struct DiveDetailView: View {
                                 case .siteDetails: siteDetailsTabContent
                                 case .conditions:  conditionsTabContent
                                 case .gaz:         gazTabContent
+                                case .decoOxygen:  decoOxygenTabContent
                                 case .equipment:   equipmentSection
                                 case .marineLife:  marineSightingsSection
                                 case .notes:       notesTabContent
@@ -349,6 +361,7 @@ struct DiveDetailView: View {
                         .scrollDisabled(scrollLocked)
                         .onChange(of: dive) { _, _ in
                             showAllSamples = false
+                            showsExposureNotes = false
                             proxy.scrollTo("diveTop", anchor: .top)
                         }
                         // Leave a tab hidden in Settings → Dive Profile → Dive Detail Tabs
@@ -906,6 +919,10 @@ struct DiveDetailView: View {
             EditConditionsView(dive: dive)
         case .gaz:
             EditGazView(dive: dive, tankIndex: selectedTankIndex)
+        case .decoOxygen:
+            // Deco data come from the dive computer; CNS and OTU are calculated from the profile.
+            noEditAvailableView(title: DiveTab.decoOxygen.localizedName,
+                                message: "Deco and oxygen values come from your dive computer or are calculated from the profile.")
         case .equipment:
             EditEquipmentView(dive: dive)
         case .marineLife:

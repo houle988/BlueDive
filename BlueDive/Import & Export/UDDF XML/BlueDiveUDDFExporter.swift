@@ -518,7 +518,8 @@ enum BlueDiveUDDFExporter {
 
         // ── samples ─────────────────────────────────────────────────────
         let samples = dive.profileSamples
-        // CNS: dive-level percentage (0–100) exported as fraction (0–1) on last waypoint
+        // CNS: dive-level percentage (0–100), exported unchanged on the last waypoint (UDDF's
+        // <cns> is a percentage of the CNS limit)
         let diveCNS = dive.cnsPercentage
         if !samples.isEmpty {
             lines.append("        <samples>")
