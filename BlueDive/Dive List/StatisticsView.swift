@@ -107,6 +107,11 @@ struct StatisticsView: View {
     /// Bumped with each stats computation. The trends chart is rebuilt anyway while the stats
     /// recompute (hidden behind the progress view); this keeps it reloading should that change.
     @State private var trendRefreshID: Int = 0
+    /// Each dive's RMV and SAC from the last `computeGasStats` run, kept for the trends chart so
+    /// it never calculates them again on the main thread (12 years is often the whole logbook).
+    @State private var cachedGasValues: [PersistentIdentifier: DiveGasReader.Value] = [:]
+    /// Bumped whenever `cachedGasValues` is replaced, so the trends chart reloads.
+    @State private var gasValuesVersion: Int = 0
     #if os(iOS)
     @State private var csvExportDocument: ExportableFileDocument? = nil
     @State private var showCSVExporter = false
@@ -469,6 +474,8 @@ struct StatisticsView: View {
 
         // Aggregated in the dives' order, so ties keep the same dive as before.
         var computedHere = 0
+        var perDive: [PersistentIdentifier: DiveGasReader.Value] = [:]
+        perDive.reserveCapacity(liveDives.count)
         for dive in liveDives {
             // Re-checked after every await: iCloud can delete a dive meanwhile.
             guard !dive.isDeleted, dive.modelContext != nil else { continue }
@@ -487,6 +494,7 @@ struct StatisticsView: View {
                     guard !dive.isDeleted, dive.modelContext != nil else { continue }
                 }
             }
+            perDive[dive.persistentModelID] = value
             let rmv = value.rmv
             guard rmv > 0 else { continue }
             rmvSum += rmv
@@ -517,6 +525,12 @@ struct StatisticsView: View {
         cachedBestSACDive = bestSAC?.dive
         cachedWorstSACDive = worstSAC?.dive
         gasStatsSelectionKey = gasSelectionKey(for: dives)
+        // Only new values reload the trends chart: a recompute of the same selection with the
+        // same values (most edits, iCloud changes) leaves it as it is.
+        if perDive != cachedGasValues {
+            cachedGasValues = perDive
+            gasValuesVersion += 1
+        }
         gasStatsReady = true
     }
 
@@ -565,8 +579,8 @@ struct StatisticsView: View {
                                 .opacity(appeared ? 1.0 : 0.0)
                                 .offset(y: appeared ? 0 : 20)
 
-                            // 12-month trends of the CSV export's metrics
-                            StatisticsTrendChart(dives: cachedFilteredDives, year: filterYear, yearNegate: filterYearNegate, refreshID: trendRefreshID)
+                            // 12-week, 12-month or 12-year trends of the CSV export's metrics
+                            StatisticsTrendChart(dives: cachedFilteredDives, year: filterYear, yearNegate: filterYearNegate, refreshID: trendRefreshID, gasValues: gasStatsReady ? cachedGasValues : nil, gasValuesVersion: gasValuesVersion)
                                 .opacity(appeared ? 1.0 : 0.0)
                                 .offset(y: appeared ? 0 : 20)
 

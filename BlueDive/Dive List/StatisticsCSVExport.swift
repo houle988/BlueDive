@@ -28,14 +28,18 @@ nonisolated struct StatisticsCSVRow: Sendable {
 
 extension StatisticsCSVRow {
     /// A dive's values in the user's display units — the single reading rule of the Statistics
-    /// CSV export and the 12-Month Trends chart, so both always show the same numbers.
+    /// CSV export and the Trends chart, so both always show the same numbers.
     /// RMV is in L/min, or cu ft/min when `pressureUnit` is psi (as `formatRMV`); SAC is
     /// converted from bar to `pressureUnit`. A value the dive does not have is nil: average
     /// depth 0, no water temperature, RMV or SAC 0 (not calculable).
+    /// - Parameter gas: the dive's RMV and SAC already calculated off the main thread
+    ///   (`DiveGasReader`, the same `calculatedRMV` / `calculatedSAC`), so the Trends chart does
+    ///   not decode every profile again; nil calculates them here.
     @MainActor
-    static func read(from dive: Dive, pressureUnit: PressureUnit) -> StatisticsCSVRow {
-        let rmv = dive.calculatedRMV
-        let sac = dive.calculatedSAC
+    static func read(from dive: Dive, pressureUnit: PressureUnit, gas: DiveGasReader.Value? = nil) -> StatisticsCSVRow {
+        let rmv = gas?.rmv ?? dive.calculatedRMV
+        let sac = gas?.sac ?? dive.calculatedSAC
+        let rmvIsNative = gas?.rmvIsNative ?? dive.isRMVInNativeUnits
         return StatisticsCSVRow(
             timestamp: dive.timestamp,
             diveNumber: dive.diveNumber,
@@ -50,7 +54,7 @@ extension StatisticsCSVRow {
             waterTemperature: dive.displayWaterTemperature,
             rmv: rmv > 0 ? (pressureUnit == .psi ? rmv / 28.3168 : rmv) : nil,
             sac: sac > 0 ? pressureUnit.convertFromBar(sac) : nil,
-            rmvIsEstimated: !dive.isRMVInNativeUnits
+            rmvIsEstimated: !rmvIsNative
         )
     }
 }
