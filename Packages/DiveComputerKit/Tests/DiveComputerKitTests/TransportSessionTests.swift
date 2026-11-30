@@ -141,6 +141,20 @@ struct CharacteristicSelectionTests {
         let fallback = BLECharacteristicSelector.select(indicateOnly)
         #expect(fallback.write == "w" && fallback.notify == "i")
     }
+
+    /// Halcyon Symbios: two characteristics with the same properties (read, write,
+    /// indicate); commands go to …0101, replies come on …0201, whatever the order or case.
+    @Test func halcyonSymbiosDirections() {
+        let rx = "00000101-8C3B-4F2C-A59E-8C08224F3253"
+        let tx = "00000201-8C3B-4F2C-A59E-8C08224F3253"
+        let both = [C(uuid: rx, canWriteWithoutResponse: false, canWrite: true, canNotify: false, canIndicate: true),
+                    C(uuid: tx, canWriteWithoutResponse: false, canWrite: true, canNotify: false, canIndicate: true)]
+        for chars in [both, both.reversed()] {
+            let selection = BLECharacteristicSelector.select(chars)
+            #expect(selection.write == rx)
+            #expect(selection.notify == tx)
+        }
+    }
 }
 
 
