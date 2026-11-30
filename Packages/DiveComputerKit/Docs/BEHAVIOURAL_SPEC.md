@@ -151,6 +151,8 @@ Swift `connect(toDevice:)`: parse UUID string, `retrievePeripherals(withIdentifi
 
 *BlueDive addition (not in the former library):* direction tables (`BLECharacteristicSelector.notReadFrom`, `notWrittenTo`) skip a listed characteristic for that slot in both passes. Halcyon Symbios exposes `00000101-8c3b-…` and `00000201-8c3b-…` with identical properties (read, write, indicate, no notify): commands go to …0101, replies come as indications on …0201 (`DECISIONS.md` L12).
 
+*BlueDive addition (not in the former library):* on a Telit Terminal I/O service (FEFB with all four UART characteristics), `open` subscribes to Credits TX before the data notifications and grants 254 credits after them; the link tops the credits back up during the download, and the two credit characteristics are never used for data (`DECISIONS.md` L13).
+
 `enableNotifications()` (background): snapshot notify char + peripheral; peripheral must be `.connected`; `setNotifyValue(true)`; poll `isNotifying` every **50 ms** up to **30 s** (raised from 5 s for Suunto EON Core / first-time pairing passkey entry); **fast-fails** if the peripheral leaves `.connected`. Returns `isNotifying`.
 
 ### 3.8 Writes

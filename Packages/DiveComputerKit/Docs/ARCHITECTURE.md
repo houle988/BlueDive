@@ -120,6 +120,7 @@ Packages/DiveComputerKit/
       BLECentral.swift               CBCentralManager owner on bleQueue; scan/retrieve/connect/cancel; state; discovered list publisher
       BLEPeripheralLink.swift        per-connection state machine: GATT selection, packet queue, writes, ioctl read, close
       BLECharacteristicSelector.swift pure two-pass selection + service preference (unit-testable)
+      TerminalIOCredits.swift        Telit Terminal I/O credit accounting (DECISIONS L13; unit-testable)
       BLEPacketQueue.swift           packets/partial buffer + condition waits (pure, unit-testable)
       BLETiming.swift                every timeout/interval constant from the spec
       BLEError.swift                 transport-level errors
