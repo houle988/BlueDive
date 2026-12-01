@@ -1594,6 +1594,9 @@ extension ContentView {
     func exportAllDivesToXML() {
         guard !isExporting else { return }
         let formatter = DateFormatter()
+        // A fixed format: Gregorian digits whatever the region's calendar, as one-dive exports.
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         let fileName = "BlueDive_Export_\(formatter.string(from: Date())).bluedive"
         #if os(macOS)
@@ -1649,6 +1652,9 @@ extension ContentView {
     func exportAllDivesToUDDF() {
         guard !isExporting else { return }
         let formatter = DateFormatter()
+        // A fixed format: Gregorian digits whatever the region's calendar, as one-dive exports.
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         let fileName = "BlueDive_Export_\(formatter.string(from: Date())).uddf"
         #if os(macOS)
