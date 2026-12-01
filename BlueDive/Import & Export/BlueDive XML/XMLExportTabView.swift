@@ -188,6 +188,7 @@ struct XMLExportTabView: View {
         guard let data = xmlString.data(using: .utf8) else { return }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = dive.importTimeZone
         let datePart = formatter.string(from: dive.timestamp)
         let sitePart = dive.siteName.isEmpty ? dive.location : dive.siteName
         // Sanitise the site name for use in a filename

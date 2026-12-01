@@ -24,6 +24,10 @@ nonisolated struct StatisticsCSVRow: Sendable {
     /// The RMV was not calculated from bar and litres (`Dive.isRMVInNativeUnits` false).
     /// Only meaningful when `rmv` is set.
     let rmvIsEstimated: Bool
+    /// `Dive.importUTCOffsetSeconds`: the date column is the dive computer's clock time.
+    var importUTCOffsetSeconds: Int? = nil
+    /// `Dive.calendarDate`, the Trends chart's period; nil means `timestamp`.
+    var calendarDate: Date? = nil
 }
 
 extension StatisticsCSVRow {
@@ -54,7 +58,9 @@ extension StatisticsCSVRow {
             waterTemperature: dive.displayWaterTemperature,
             rmv: rmv > 0 ? (pressureUnit == .psi ? rmv / 28.3168 : rmv) : nil,
             sac: sac > 0 ? pressureUnit.convertFromBar(sac) : nil,
-            rmvIsEstimated: !rmvIsNative
+            rmvIsEstimated: !rmvIsNative,
+            importUTCOffsetSeconds: dive.importUTCOffsetSeconds,
+            calendarDate: dive.calendarDate
         )
     }
 }
@@ -94,6 +100,7 @@ nonisolated enum StatisticsCSVExport {
         var text = "\u{FEFF}"
         text += labels.headers.map(field).joined(separator: ",") + "\r\n"
         for row in rows {
+            dateFormatter.timeZone = row.importUTCOffsetSeconds.flatMap { TimeZone(secondsFromGMT: $0) } ?? TimeZone.current
             let cells: [String] = [
                 dateFormatter.string(from: row.timestamp),
                 row.diveNumber.map { String($0) } ?? "",

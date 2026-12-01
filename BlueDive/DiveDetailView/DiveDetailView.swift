@@ -510,10 +510,10 @@ struct DiveDetailView: View {
                     // The date follows the page when swiping, like the header strip below it.
                     ToolbarItem(placement: .principal) {
                         ZStack {
-                            diveDateText(dive.timestamp, inNavigationBar: true)
+                            diveDateText(dive.timestamp, in: dive.importTimeZone, inNavigationBar: true)
                                 .offset(x: dragOffset)
                             if let pending = pendingDive {
-                                diveDateText(pending.timestamp, inNavigationBar: true)
+                                diveDateText(pending.timestamp, in: pending.importTimeZone, inNavigationBar: true)
                                     .offset(x: dragOffset < 0
                                             ? dragOffset + viewWidth
                                             : dragOffset - viewWidth)
@@ -522,7 +522,7 @@ struct DiveDetailView: View {
                         // One element read as the current dive's date (not the hidden title,
                         // nor the incoming dive's date during a swipe).
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(dive.timestamp, format: diveDateFormat))
+                        .accessibilityLabel(Text(verbatim: dive.timestamp.formatted(diveDateFormat.inTimeZone(dive.importTimeZone))))
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -697,7 +697,7 @@ struct DiveDetailView: View {
             diveTitleLabel(number: dive.diveNumber ?? diveNumber, siteName: dive.siteName)
             Spacer(minLength: 0)
             if !showsDateInNavigationBar {
-                diveDateText(dive.timestamp)
+                diveDateText(dive.timestamp, in: dive.importTimeZone)
             }
         }
         .padding(.horizontal, 16)
@@ -710,19 +710,20 @@ struct DiveDetailView: View {
         .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale)
     }
 
-    /// The dive's date, in the header strip or (iPhone) the navigation bar.
+    /// The dive's date, in the header strip or (iPhone) the navigation bar, read in the dive's
+    /// clock time zone (`Dive.importTimeZone`).
     @ViewBuilder
-    private func diveDateText(_ date: Date, inNavigationBar: Bool = false) -> some View {
+    private func diveDateText(_ date: Date, in zone: TimeZone, inNavigationBar: Bool = false) -> some View {
         if inNavigationBar {
             // Large text on a small iPhone: the numeric date when the long one would reach the
             // buttons. Both keep their natural width, so the bar can centre them when they fit.
             ViewThatFits(in: .horizontal) {
-                dateLabel(Text(date, format: diveDateFormat))
-                dateLabel(Text(date, format: Date.FormatStyle(date: .numeric, time: .shortened).locale(locale)))
+                dateLabel(Text(verbatim: date.formatted(diveDateFormat.inTimeZone(zone))))
+                dateLabel(Text(verbatim: date.formatted(Date.FormatStyle(date: .numeric, time: .shortened).locale(locale).inTimeZone(zone))))
             }
         } else {
             // A narrow width shortens the site name, never the date.
-            dateLabel(Text(date, format: diveDateFormat))
+            dateLabel(Text(verbatim: date.formatted(diveDateFormat.inTimeZone(zone))))
         }
     }
 

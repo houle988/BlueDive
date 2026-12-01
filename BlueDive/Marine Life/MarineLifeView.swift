@@ -321,6 +321,8 @@ struct MarineLifeView: View {
         }
 
         var byKey: [String: Accumulator] = [:]
+        /// The clock offset of each species' latest sighting (`Accumulator.last`).
+        var lastSeenOffset: [String: Int?] = [:]
         var divesWithSightings = Set<PersistentIdentifier>()
         let yieldInterval = 500
         for (idx, value) in values.enumerated() {
@@ -338,7 +340,11 @@ struct MarineLifeView: View {
                 existing.entryCount += 1
                 existing.qtyCounts[SightingQuantity.from(count: value.count), default: 0] += 1
                 existing.dives.insert(value.diveID)
-                existing.last = max(existing.last ?? value.timestamp, value.timestamp)
+                // The latest sighting by its start; its clock offset gives the month shown.
+                if value.timestamp > (existing.last ?? .distantPast) {
+                    existing.last = value.timestamp
+                    lastSeenOffset[key] = value.importUTCOffsetSeconds
+                }
                 byKey[key] = existing
             } else {
                 let key = "n:\(value.name.lowercased())"
@@ -346,7 +352,11 @@ struct MarineLifeView: View {
                 existing.entryCount += 1
                 existing.qtyCounts[SightingQuantity.from(count: value.count), default: 0] += 1
                 existing.dives.insert(value.diveID)
-                existing.last = max(existing.last ?? value.timestamp, value.timestamp)
+                // The latest sighting by its start; its clock offset gives the month shown.
+                if value.timestamp > (existing.last ?? .distantPast) {
+                    existing.last = value.timestamp
+                    lastSeenOffset[key] = value.importUTCOffsetSeconds
+                }
                 let newCount = existing.casings[value.name, default: 0] + 1
                 existing.casings[value.name] = newCount
                 // Keep most-frequent casing as display name
@@ -377,7 +387,8 @@ struct MarineLifeView: View {
                 speciesID: value.speciesID,
                 entryCount: value.entryCount,
                 diveCount: value.dives.count,
-                lastSeen: value.last,
+                // The month of the dive computer's clock time (`calendarDate`).
+                lastSeen: value.last.map { WallClock.calendarDate(of: $0, offsetSeconds: lastSeenOffset[key] ?? nil) },
                 diveIDs: value.dives,
                 quantityCounts: value.qtyCounts,
                 otherNames: value.otherNames.sorted(),
@@ -1282,7 +1293,8 @@ struct UnlinkedSightingsView: View {
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(dive.timestamp, format: .dateTime.day().month().year().hour().minute().locale(locale))
+                                Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale)
+                                    .inTimeZone(dive.importTimeZone)))
                                     .font(.subheadline.weight(.semibold))
                                 if !dive.siteName.isEmpty {
                                     Text(verbatim: dive.siteName)

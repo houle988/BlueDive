@@ -388,6 +388,18 @@ final class Dive {
     // MARK: Metadata
     
     var timestamp: Date = Date.now
+    /// The UTC offset, in seconds east of UTC, that turns `timestamp` back into the clock time
+    /// the dive computer (or the imported file) recorded: `timestamp` is that clock time read
+    /// in the importing device's time zone, and this is the offset it was read with. Nil for
+    /// dives saved before it existed, which are read in the device's current time zone as
+    /// before; never back-filled or estimated. It is not the dive site's time zone. Only
+    /// display text and calendar days use it; every comparison between dives stays on
+    /// `timestamp`. Stored through `validatedImportOffset(_:)`; read through `importTimeZone`.
+    var importUTCOffsetSeconds: Int?
+    /// The time zone `importUTCOffsetSeconds` was taken from (e.g. "Europe/Zurich"), only to
+    /// show the choice again in the editor (and carried by BlueDive XML). The offset is the one
+    /// source of truth: no calculation reads this, and it is ignored when the offset is nil.
+    var importTimeZoneIdentifier: String?
     var location: String = ""
     var siteName: String = ""
     var diveTypes: String? // Multiple types comma-separated (Night, Wreck, etc.)
@@ -1521,6 +1533,8 @@ final class Dive {
         surfacePressure: Double? = nil,
         tideHeight: Double? = nil,
         tideState: String? = nil,
+        importUTCOffsetSeconds: Int? = nil,
+        importTimeZoneIdentifier: String? = nil,
         profileSamples: [DiveProfilePoint] = [],
         decoStops: [DecoStop] = []
     ) {
@@ -1578,6 +1592,9 @@ final class Dive {
         self.surfacePressure = Self.validatedSurfacePressure(surfacePressure)
         self.tideHeight = Self.validatedTideHeight(tideHeight, inFeet: importDistanceUnit == "feet")
         self.tideState = tideState
+        self.importUTCOffsetSeconds = Self.validatedImportOffset(importUTCOffsetSeconds)
+        let zoneID = importTimeZoneIdentifier?.trimmingCharacters(in: .whitespaces) ?? ""
+        self.importTimeZoneIdentifier = self.importUTCOffsetSeconds == nil || zoneID.isEmpty ? nil : zoneID
         self.photosData = []
         self.seenFish = []
         self.usedGear = []
@@ -1619,6 +1636,117 @@ extension Dive {
     /// format (e.g. "1.013 bar"), or nil when none was recorded.
     var formattedSurfacePressure: String? {
         surfacePressure.map { $0.localizedString(decimals: 3, minDecimals: 3) + " bar" }
+    }
+
+    /// Accepted clock offsets: real time zones are whole quarter hours within ±14 h of UTC.
+    static let validImportOffsetSeconds: ClosedRange<Int> = -14 * 3600...14 * 3600
+
+    /// `value` when it is a plausible UTC offset (within `validImportOffsetSeconds`, a whole
+    /// quarter hour), else nil. Used by every path that stores `importUTCOffsetSeconds`.
+    static func validatedImportOffset(_ value: Int?) -> Int? {
+        guard let value, validImportOffsetSeconds.contains(value), value % 900 == 0 else { return nil }
+        return value
+    }
+
+    /// Stores the offset `timestamp` was stored with and the zone it came from, validated as in
+    /// `init` (an identifier is kept only with a valid offset). Every writer after `init` uses it.
+    func setImportTimeZone(offsetSeconds: Int?, identifier: String?) {
+        importUTCOffsetSeconds = Self.validatedImportOffset(offsetSeconds)
+        let zoneID = identifier?.trimmingCharacters(in: .whitespaces) ?? ""
+        importTimeZoneIdentifier = importUTCOffsetSeconds == nil || zoneID.isEmpty ? nil : zoneID
+    }
+
+    /// The offset a timestamp stored on a device in `zone` was stored with: the zone's offset at
+    /// that moment (`Date` → clock time is unique, unlike the reverse).
+    static func importOffset(of zone: TimeZone, at timestamp: Date) -> Int? {
+        validatedImportOffset(zone.secondsFromGMT(for: timestamp))
+    }
+
+    /// A zone the diver picks as the dive's Import Time Zone, with the start the editor shows
+    /// (`pickedStart`, shown with `shownOffset`, nil = the device's zone): the offset to record
+    /// and the start to save with `applyEditedStart` afterwards. An unchanged start keeps
+    /// `timestamp` and takes the zone's offset at it, so picking a zone never moves the dive; an
+    /// edited start takes the zone's offset at the edited clock time (a date moved across the
+    /// zone's daylight-saving change gets that date's offset) and that clock time read with it.
+    /// Nil when the zone's offset cannot be stored.
+    func importZoneChoice(_ zone: TimeZone, pickedStart: Date,
+                          shownOffset: Int?) -> (offsetSeconds: Int, start: Date)? {
+        let minuteFields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
+        let picked = WallClock.components(ofStored: pickedStart, offsetSeconds: shownOffset)
+        let current = WallClock.components(ofStored: timestamp, offsetSeconds: shownOffset)
+        if minuteFields.allSatisfy({ picked.value(for: $0) == current.value(for: $0) }) {
+            return Self.importOffset(of: zone, at: timestamp).map { ($0, timestamp) }
+        }
+        var minute = picked
+        minute.second = 0
+        guard let stored = WallClock.storedDateAndOffset(from: minute, in: zone),
+              let offset = Self.validatedImportOffset(stored.offsetSeconds) else { return nil }
+        return (offset, stored.date)
+    }
+
+    /// Camera-clock corrections that keep each photo at its place on the profile when
+    /// `offsetSeconds` replaces the dive's offset, its start unchanged
+    /// (`PhotoTiming.correctionsKeepingPositions`). Empty when nothing would move.
+    func photoCorrections(forImportOffset offsetSeconds: Int?) -> [UUID: Double] {
+        guard offsetSeconds != importUTCOffsetSeconds else { return [:] }
+        let photos = (self.photos ?? []).compactMap { photo in
+            photo.captureDate.map {
+                PhotoTiming.StoredCapture(id: photo.id, captureDate: $0, captureOffset: photo.importUTCOffsetSeconds)
+            }
+        }
+        return PhotoTiming.correctionsKeepingPositions(of: photos, diveStart: timestamp,
+                                                       from: importUTCOffsetSeconds, to: offsetSeconds)
+    }
+
+    /// Records a zone the diver picked (`setImportTimeZone`) and adds the accepted
+    /// `photoCorrections` (from `photoCorrections(forImportOffset:)`, computed before) to the
+    /// photos' camera-clock corrections. `timestamp` is unchanged.
+    func applyImportTimeZone(offsetSeconds: Int, identifier: String?, photoCorrections: [UUID: Double] = [:]) {
+        setImportTimeZone(offsetSeconds: offsetSeconds, identifier: identifier)
+        guard !photoCorrections.isEmpty else { return }
+        for photo in photos ?? [] {
+            if let correction = photoCorrections[photo.id] { photo.clockAdjustmentSeconds += correction }
+        }
+    }
+
+    /// Applies a start time picked in the editor, whose picker shows the clock time in
+    /// `importTimeZone`: the picked day, hour and minute in that zone, with the stored seconds
+    /// kept (the picker has none). The dive keeps its offset — the user corrects the clock time,
+    /// not the zone; a dive without one records the device's, the zone the time was picked in.
+    /// Returns whether `timestamp` changed (to the second).
+    @discardableResult
+    func applyEditedStart(_ picked: Date) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = importTimeZone
+        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: picked)
+        components.second = calendar.component(.second, from: timestamp)
+        guard let rebuilt = calendar.date(from: components),
+              floor(rebuilt.timeIntervalSinceReferenceDate) != floor(timestamp.timeIntervalSinceReferenceDate)
+        else { return false }
+        timestamp = rebuilt
+        if importUTCOffsetSeconds == nil {
+            setImportTimeZone(offsetSeconds: Self.importOffset(of: .current, at: rebuilt),
+                             identifier: TimeZone.current.identifier)
+        }
+        return true
+    }
+
+    /// The time zone the dive's clock time is read in: the fixed offset `timestamp` was
+    /// stored with, or the device's current time zone for a dive without one (as before).
+    var importTimeZone: TimeZone {
+        WallClock.zone(offsetSeconds: importUTCOffsetSeconds) ?? .autoupdatingCurrent
+    }
+
+    /// The dive's clock time as a date in the device's zone, for grouping by day, month and year
+    /// (`WallClock.calendarDate`); `timestamp` itself for a dive without an offset. Never for
+    /// comparing dives.
+    var calendarDate: Date {
+        WallClock.calendarDate(of: timestamp, offsetSeconds: importUTCOffsetSeconds)
+    }
+
+    /// The clock time the dive computer (or the imported file) recorded at the dive start.
+    var clockComponents: DateComponents {
+        WallClock.components(ofStored: timestamp, offsetSeconds: importUTCOffsetSeconds)
     }
 
     /// Accepted tide heights above chart datum, per stored unit. Tide tables are referenced to

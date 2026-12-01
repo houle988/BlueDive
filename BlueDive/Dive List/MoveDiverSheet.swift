@@ -79,7 +79,7 @@ struct MoveDiverSheet: View {
                 Image(systemName: "calendar")
                     .foregroundStyle(.indigo)
                     .frame(width: 24)
-                Text(dive.timestamp, format: .dateTime.day().month().year().hour().minute().locale(locale))
+                Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(dive.importTimeZone)))
                     .foregroundStyle(.primary)
             }
 

@@ -548,6 +548,8 @@ func buhlmannPriorFingerprint(_ ids: [UUID], in store: DiveStore) -> Int {
             continue
         }
         hasher.combine(dive.timestamp)
+        // The clock offset sets the calendar day the Deco & O₂ tab's OTU totals count it in.
+        hasher.combine(dive.importUTCOffsetSeconds)
         hasher.combine(dive.resolvedDurationSeconds)
         hasher.combine(dive.siteAltitude)
         hasher.combine(dive.surfacePressure)

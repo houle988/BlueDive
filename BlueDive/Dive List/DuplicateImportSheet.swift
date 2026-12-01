@@ -6,6 +6,8 @@ struct DuplicateImportMatch: Identifiable {
     let id = UUID()
     let parsedIndex: Int
     let incomingDate: Date?
+    /// The file's clock offset for `incomingDate` (`BlueDiveGlobalData.importUTCOffsetSeconds`).
+    var incomingImportOffset: Int? = nil
     let incomingSiteName: String
     let incomingMaxDepth: Double
     let incomingDuration: Int        // minutes
@@ -377,8 +379,10 @@ struct DuplicateImportSheet: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     HStack(spacing: 5) {
-                        Text(match.incomingDate ?? existing.timestamp,
-                             format: .dateTime.day().month().year().hour().minute().locale(locale))
+                        Text(verbatim: (match.incomingDate ?? existing.timestamp)
+                            .formatted(.dateTime.day().month().year().hour().minute().locale(locale)
+                                .inTimeZone(match.incomingDate == nil ? existing.importTimeZone
+                                            : WallClock.zone(offsetSeconds: match.incomingImportOffset) ?? .autoupdatingCurrent)))
                         Text(verbatim: "•")
                         Text(verbatim: depthString)
                         Text(verbatim: "•")
@@ -496,7 +500,9 @@ struct DuplicateImportSheet: View {
                         .lineLimit(1)
                     HStack(spacing: 5) {
                         if let date = dive.date {
-                            Text(date, format: .dateTime.day().month().year().hour().minute().locale(locale))
+                            // The file's clock time, in its offset when it records one.
+                            Text(verbatim: date.formatted(.dateTime.day().month().year().hour().minute().locale(locale)
+                                .inTimeZone(WallClock.zone(offsetSeconds: dive.importUTCOffsetSeconds) ?? .autoupdatingCurrent)))
                         }
                         Text(verbatim: "•")
                         Text(verbatim: depthString)

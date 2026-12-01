@@ -21,6 +21,7 @@ extension DiveDetailView {
     func makeExportFileName(extension ext: String) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = dive.importTimeZone
         let datePart = formatter.string(from: dive.timestamp)
         let sitePart = dive.siteName.isEmpty ? dive.location : dive.siteName
         let safeSite = sitePart

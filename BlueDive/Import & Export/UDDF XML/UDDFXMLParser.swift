@@ -105,6 +105,8 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
     // Temporary state for current dive
     private var currentDiveId: String?
     private var currentDate: Date?
+    /// The clock offset of `currentDate` (see `BlueDiveGlobalData.importUTCOffsetSeconds`).
+    private var currentImportOffset: (seconds: Int?, identifier: String?) = (nil, nil)
     private var currentDiveNumber: Int?
     private var currentRating: Int?
     private var currentRepetitiveDive: Int?
@@ -612,6 +614,7 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
         case "datetime":
             if isInInformationBeforeDive {
                 currentDate = parseUDDFDate(text)
+                currentImportOffset = Self.importOffset(ofUDDFDate: text, parsed: currentDate)
             }
         case "divenumber":
             if isInInformationBeforeDive { currentDiveNumber = Int(text) }
@@ -942,7 +945,9 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
             marineLifeSeen: [],
             decoStops: [],
             rawDiveComputerData: nil,
-            fingerprintData: nil
+            fingerprintData: nil,
+            importUTCOffsetSeconds: currentImportOffset.seconds,
+            importTimeZoneIdentifier: currentImportOffset.identifier
         ))
     }
 
@@ -975,6 +980,28 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
         return nil
     }
 
+    /// The clock offset of a UDDF `<datetime>`: the time's own `±HH:MM` (the date is then the
+    /// real instant, and the offset reads it back as the recorded clock time); the device's
+    /// zone for a time without a zone, which the last formatter reads in `TimeZone.current`.
+    /// A time in UTC (`Z`) says nothing about the clock's zone: none.
+    static func importOffset(ofUDDFDate text: String, parsed date: Date?) -> (seconds: Int?, identifier: String?) {
+        guard date != nil else { return (nil, nil) }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasSuffix("Z") || trimmed.hasSuffix("z") { return (nil, nil) }
+        // "…T10:00:00-04:00" or "…T10:00:00-0400": the sign after the time part.
+        if let tIndex = trimmed.firstIndex(of: "T") {
+            let timePart = trimmed[trimmed.index(after: tIndex)...]
+            if let signIndex = timePart.lastIndex(where: { $0 == "+" || $0 == "-" }) {
+                var digits = timePart[timePart.index(after: signIndex)...].filter { $0 != ":" }
+                if digits.count == 2 { digits += "00" }   // "+05": whole hours
+                guard digits.count == 4, digits.allSatisfy(\.isASCII), let value = Int(digits) else { return (nil, nil) }
+                let seconds = (value / 100 * 3600 + value % 100 * 60) * (timePart[signIndex] == "-" ? -1 : 1)
+                return (Dive.validatedImportOffset(seconds), nil)
+            }
+        }
+        return BlueDiveGlobalData.deviceImportOffset(for: date)
+    }
+
     // MARK: - Purpose Mapping
 
     private func mapPurposeToType(_ purpose: String) -> String {
@@ -996,6 +1023,7 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
     private func resetCurrentDive() {
         currentDiveId = nil
         currentDate = nil
+        currentImportOffset = (nil, nil)
         currentDiveNumber = nil
         currentRating = nil
         currentRepetitiveDive = nil

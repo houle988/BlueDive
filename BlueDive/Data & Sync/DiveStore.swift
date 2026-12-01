@@ -712,6 +712,9 @@ final class DiveStore {
             || filterBuddy    != nil
             || filterMinDepth  > 0  || filterMaxDepth   > 0
             || filterMinRating > 0  || !filterMarineLife.isEmpty
+            // The year comes from the clock time (`calendarDate`), which a row-field change of
+            // `importUTCOffsetSeconds` can move across New Year.
+            || filterYear != nil
     }
 
     // Diver-name sources — see updateDiverSources below.
@@ -896,6 +899,8 @@ final class DiveStore {
         let maxDepth: Double
         let importDistanceUnit: String
         let timestamp: TimeInterval
+        /// `calendarDate`: the widget counts "days since" from the dive's clock day.
+        let calendarDate: TimeInterval
     }
 
     /// Writes the widget's App Group data from live dives (DiveDataFeeder, which holds the
@@ -905,7 +910,8 @@ final class DiveStore {
         writeWidgetData(dives.map {
             WidgetDiveSnapshot(diverName: $0.diverName, duration: $0.duration,
                                maxDepth: $0.maxDepth, importDistanceUnit: $0.importDistanceUnit,
-                               timestamp: $0.timestamp.timeIntervalSince1970)
+                               timestamp: $0.timestamp.timeIntervalSince1970,
+                               calendarDate: $0.calendarDate.timeIntervalSince1970)
         })
     }
 
@@ -916,7 +922,8 @@ final class DiveStore {
         writeWidgetData(summaries.map {
             WidgetDiveSnapshot(diverName: $0.diverName, duration: $0.duration,
                                maxDepth: $0.maxDepth, importDistanceUnit: $0.importDistanceUnit,
-                               timestamp: $0.timestamp.timeIntervalSince1970)
+                               timestamp: $0.timestamp.timeIntervalSince1970,
+                               calendarDate: $0.calendarDate.timeIntervalSince1970)
         })
     }
 
@@ -952,6 +959,9 @@ final class DiveStore {
             var maxDepthMeters: Double = 0
             var longestDiveMinutes: Int = 0
             var mostRecent: TimeInterval = 0
+            // The latest dive is chosen by its start (`timestamp`); the widget gets its clock day.
+            var mostRecentStart: TimeInterval = 0
+            var mostRecentStartByDiver: [String: Double] = [:]
 
             var totalMinutesByDiver: [String: Int] = [:]
             var maxDepthByDiver: [String: Double] = [:]
@@ -964,14 +974,17 @@ final class DiveStore {
                 let depthM = dive.maxDepth * factor
                 if depthM > maxDepthMeters { maxDepthMeters = depthM }
                 if dive.duration > longestDiveMinutes { longestDiveMinutes = dive.duration }
-                if dive.timestamp > mostRecent { mostRecent = dive.timestamp }
+                if dive.timestamp > mostRecentStart { mostRecentStart = dive.timestamp; mostRecent = dive.calendarDate }
 
                 let name = dive.diverName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty, name != "__all__" else { continue }
                 totalMinutesByDiver[name, default: 0] += dive.duration
                 if depthM > (maxDepthByDiver[name] ?? 0) { maxDepthByDiver[name] = depthM }
                 if dive.duration > (longestDiveByDiver[name] ?? 0) { longestDiveByDiver[name] = dive.duration }
-                if dive.timestamp > (mostRecentByDiver[name] ?? 0) { mostRecentByDiver[name] = dive.timestamp }
+                if dive.timestamp > (mostRecentStartByDiver[name] ?? 0) {
+                    mostRecentStartByDiver[name] = dive.timestamp
+                    mostRecentByDiver[name] = dive.calendarDate
+                }
             }
 
             shared?.set(totalMinutes, forKey: "totalMinutesUnderwater")
@@ -1067,6 +1080,9 @@ final class DiveStore {
         /// possibly one replaced by another of the same name (a new quantity), which leaves the
         /// fish names, and so the badges, unchanged.
         var seenFishChanged = false
+        /// A dive's `importUTCOffsetSeconds` changed: its clock day may have moved, which Marine
+        /// Life's "last seen" month reads (sightingsVersion), though no sighting changed.
+        var importOffsetChanged = false
         /// Dives inserted by this app's own saves (permanent identifiers), used to remap dives
         /// recorded under a temporary identifier before they were first saved.
         var localInsertedPIDs: Set<PersistentIdentifier> = []
@@ -1364,6 +1380,9 @@ final class DiveStore {
         // Marine Life recomputes (only while shown) now that the main context shows the new
         // quantities and species links (a full rebuild bumps the version too).
         if !sightExpectations.isEmpty && !rebuilds { sightingsVersion &+= 1 }
+        // A zone picked on another device moves the dive's clock day: Marine Life's "last seen"
+        // month follows (earlier pages of a backlog with listed changes rebuild, which bumps it).
+        if batch.importOffsetChanged && !rebuilds { sightingsVersion &+= 1 }
 
         let outcome = rebuilds ? "full rebuild" : "patched \(rowIDs.union(badgeIDs).count) dive(s)"
         if merged || remoteRetriedAfterTimeout {
@@ -1505,7 +1524,7 @@ final class DiveStore {
         }
         // Every stored attribute DiveSummary(from:) reads.
         let rowKeys: Set<PartialKeyPath<Dive>> = [
-            \Dive.diveNumber, \Dive.timestamp, \Dive.diverName, \Dive.siteName, \Dive.location,
+            \Dive.diveNumber, \Dive.timestamp, \Dive.importUTCOffsetSeconds, \Dive.diverName, \Dive.siteName, \Dive.location,
             \Dive.siteCountry, \Dive.siteLatitude, \Dive.siteLongitude, \Dive.exitLatitude,
             \Dive.exitLongitude, \Dive.maxDepth, \Dive.importDistanceUnit, \Dive.duration,
             \Dive.durationSeconds, \Dive.surfaceInterval, \Dive.rating, \Dive.buddies, \Dive.diveTypes, \Dive.tags,
@@ -1562,6 +1581,7 @@ final class DiveStore {
                     if !keys.isDisjoint(with: badgeKeys) { batch.badgePIDs.insert(pid) }
                     if watchesNotes && keys.contains(\Dive.notes) { batch.notesChanged = true }
                     if keys.contains(\Dive.seenFish) { batch.seenFishChanged = true }
+                    if keys.contains(\Dive.importUTCOffsetSeconds) { batch.importOffsetChanged = true }
                     if !keys.isDisjoint(with: photoKeys) { batch.photoPIDs.insert(pid) }
                 case .delete(let delete):
                     if delete.changedPersistentIdentifier.entityName == "Dive" {
@@ -1935,7 +1955,7 @@ final class DiveStore {
             }
             // Year filter
             if let year = filterYear {
-                let diveYear = Calendar.current.component(.year, from: dive.timestamp)
+                let diveYear = Calendar.current.component(.year, from: dive.calendarDate)
                 if filterYearNegate {
                     if diveYear == year { return false }
                 } else {
@@ -2135,6 +2155,8 @@ final class DiveStore {
             hasher.combine(dive.duration)
             hasher.combine(dive.importDistanceUnit)
             hasher.combine(dive.timestamp.timeIntervalSince1970.bitPattern)
+            // The widget's "days since" reads the clock day, which the offset decides.
+            hasher.combine(dive.importUTCOffsetSeconds)
 
             if dive.hasFish { withFish.insert(dive.id) }
             for name in dive.seenFishNames where !name.isEmpty { marineLifeSet.insert(name) }

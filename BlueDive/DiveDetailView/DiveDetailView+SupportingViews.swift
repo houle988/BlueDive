@@ -826,7 +826,8 @@ struct DiveCopySearchField: View {
             parts.append("#" + Double(number).localizedString(decimals: 0))
         }
         if !summary.siteName.isEmpty { parts.append(summary.siteName) }
-        parts.append(summary.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(locale)))
+        parts.append(summary.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(locale)
+            .inTimeZone(summary.importTimeZone)))
         return parts.joined(separator: " · ")
     }
 

@@ -12,6 +12,7 @@ import UIKit
 struct EditMenuStatsView: View {
     @Bindable var dive: Dive
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var modelContext
     @Environment(DiveStore.self) private var store
     @AppStorage("autoSequenceEnabled") private var autoSequenceEnabled = UserPreferences.Defaults.autoSequenceEnabled
@@ -51,6 +52,14 @@ struct EditMenuStatsView: View {
     @State private var workingComputerName: String
     @State private var workingSerialNumber: String
     @State private var workingTimestamp: Date
+    /// The Import Time Zone being edited (`Dive.importUTCOffsetSeconds` / `importTimeZoneIdentifier`),
+    /// written on save only when the user picked one (`importZoneTouched`).
+    @State private var workingImportOffset: Int?
+    @State private var workingImportZoneID: String?
+    @State private var importZoneTouched = false
+    /// Camera-clock corrections that would keep this dive's photos in place after an Import Time Zone
+    /// change (`Dive.photoCorrections(forImportOffset:)`); non-nil while Save asks.
+    @State private var pendingPhotoCorrections: [UUID: Double]?
 
     init(dive: Dive) {
         self.dive = dive
@@ -85,6 +94,72 @@ struct EditMenuStatsView: View {
         _workingComputerName  = State(initialValue: dive.computerName)
         _workingSerialNumber  = State(initialValue: dive.computerSerialNumber ?? "")
         _workingTimestamp     = State(initialValue: dive.timestamp)
+        _workingImportOffset   = State(initialValue: dive.importUTCOffsetSeconds)
+        _workingImportZoneID   = State(initialValue: dive.importTimeZoneIdentifier)
+    }
+
+    /// The zone the start time is shown and edited in: the Import Time Zone being edited, else
+    /// the device's (a dive without one, as before).
+    private var workingImportZone: TimeZone {
+        WallClock.zone(offsetSeconds: workingImportOffset) ?? .autoupdatingCurrent
+    }
+
+    /// "UTC−04:00 · Atlantic Time", "UTC−04:00" (no identifier), or nil when not recorded.
+    private var workingImportZoneText: String? {
+        guard let offset = workingImportOffset else { return nil }
+        let offsetText = DiveTimeZonePicker.utcOffsetText(offset)
+        guard let zoneID = workingImportZoneID, let zone = TimeZone(identifier: zoneID),
+              let name = zone.localizedName(for: .generic, locale: locale) else { return offsetText }
+        return offsetText + " · " + name
+    }
+
+    /// Import Time Zone: the zone the dive's time was read in at import. A recorded zone is a fact and
+    /// reads the time back correctly anywhere, so it is shown read-only (changing it could only
+    /// break the time shown); an older dive without one gets the "Where was this dive imported?"
+    /// picker.
+    @ViewBuilder
+    private var importedInRow: some View {
+        if dive.importUTCOffsetSeconds != nil {
+            HStack {
+                Text("Import Time Zone", comment: "Dive editor row and page title: the time zone the dive's time was read in when it was downloaded or imported")
+                Spacer()
+                Text(verbatim: workingImportZoneText ?? "")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            importedInPickerRow
+        }
+    }
+
+    private var importedInPickerRow: some View {
+        NavigationLink {
+            DiveTimeZonePicker(diveStart: workingTimestamp,
+                               siteCoordinate: OpenMeteoWeatherService.coordinate(for: dive),
+                               selectedIdentifier: workingImportZoneID) { zone in
+                // The stored start is kept: only how it reads back changes (the picker above
+                // shows the new clock time at once).
+                // A zone whose offset is not storable (only historical local mean times) is ignored.
+                guard let offset = Dive.importOffset(of: zone, at: workingTimestamp) else { return }
+                workingImportOffset = offset
+                workingImportZoneID = zone.identifier
+                importZoneTouched = true
+            }
+            .closeSheetButtonOnMac { dismiss() }
+        } label: {
+            HStack {
+                Text("Import Time Zone", comment: "Dive editor row and page title: the time zone the dive's time was read in when it was downloaded or imported")
+                Spacer()
+                if let text = workingImportZoneText {
+                    Text(verbatim: text)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Not recorded")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 
     private var tagsArray: [String] {
@@ -325,6 +400,9 @@ struct EditMenuStatsView: View {
                     Section {
                         DatePicker("Date & Time", selection: $workingTimestamp, displayedComponents: [.date, .hourAndMinute])
                             .adaptiveDatePickerStyle()
+                            // The dive computer's clock time, as the dive page shows it.
+                            .environment(\.timeZone, workingImportZone)
+                        importedInRow
                     } header: {
                         MenuSectionHeader(title: "Date & Time", icon: "calendar", color: .indigo)
                     }
@@ -708,11 +786,83 @@ struct EditMenuStatsView: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    Button("Save") { saveAskingAboutPhotos() }
                         .bold()
                 }
             }
+            // Both choices save the new zone; they decide only whether the photos follow the dive.
+            // The corrections reach the buttons as the presented value, so they do not depend on
+            // whether the alert clears `pendingPhotoCorrections` before or after an action runs.
+            .alert(Text("Move the photos with the dive?", comment: "Alert title on saving a dive whose Import Time Zone changed: its photos would move on the profile"),
+                   isPresented: Binding(get: { pendingPhotoCorrections != nil },
+                                        set: { if !$0 { pendingPhotoCorrections = nil } }),
+                   presenting: pendingPhotoCorrections) { corrections in
+                Button { save(photoCorrections: corrections) } label: {
+                    Text("Move Photos with the Dive", comment: "Alert button: correct the photos' camera time so they stay at their place on the dive profile")
+                }
+                Button { save() } label: {
+                    Text("Keep Photos' Camera Time", comment: "Alert button: save the new zone and leave the photos' camera time unchanged")
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { corrections in
+                Text(verbatim: photoPromptMessage(for: corrections))
+            }
         }
+    }
+
+    /// The prompt's message, with the dive's time change ("+1h") when every moved photo shifts
+    /// by the same amount (the usual case), else without it.
+    private func photoPromptMessage(for corrections: [UUID: Double]) -> String {
+        let amounts = Set(corrections.values.map { $0.rounded() })
+        if amounts.count == 1, let amount = amounts.first, let text = Self.signedDuration(amount, locale: locale) {
+            return String(format: NSLocalizedString("The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                                    bundle: .forAppLanguage(),
+                                                    value: "The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                                    comment: "Import Time Zone change prompt (photos would move): %@ is the change of the dive's time, e.g. +1h"),
+                          text)
+        }
+        return NSLocalizedString("The dive's time changes. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                 bundle: .forAppLanguage(),
+                                 value: "The dive's time changes. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                 comment: "Import Time Zone change prompt when the photos would move by different amounts")
+    }
+
+    /// "+1h", "−1h 30m" (the system's abbreviated style) in the app language, or nil for zero.
+    private static func signedDuration(_ seconds: Double, locale: Locale) -> String? {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute]
+        formatter.unitsStyle = .abbreviated
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        formatter.calendar = calendar
+        guard seconds != 0, let text = formatter.string(from: abs(seconds)) else { return nil }
+        return (seconds < 0 ? "−" : "+") + text
+    }
+
+    /// Saves, first asking whether to keep the photos in place when an Import Time Zone change
+    /// would move them on the profile (their camera time is compared with the dive's new time).
+    private func saveAskingAboutPhotos() {
+        let corrections = photoCorrectionsForZoneChange()
+        if corrections.isEmpty {
+            save()
+        } else {
+            pendingPhotoCorrections = corrections
+        }
+    }
+
+    /// The zone the user picked, resolved at the start being saved (`Dive.importZoneChoice`):
+    /// its offset at that start, which may differ from the one shown when the date was moved
+    /// across the zone's daylight-saving change after picking it. Nil when none was picked.
+    private var pickedImportZone: (offsetSeconds: Int, start: Date)? {
+        guard importZoneTouched, let zoneID = workingImportZoneID, let zone = TimeZone(identifier: zoneID) else { return nil }
+        return dive.importZoneChoice(zone, pickedStart: workingTimestamp, shownOffset: workingImportOffset)
+    }
+
+    /// The corrections that keep each photo at its place when the chosen zone replaces the
+    /// dive's offset (its start unchanged; a start time edited too moves the photos as before).
+    private func photoCorrectionsForZoneChange() -> [UUID: Double] {
+        guard let picked = pickedImportZone else { return [:] }
+        return dive.photoCorrections(forImportOffset: picked.offsetSeconds)
     }
 
     /// Accepted duration range in minutes (about 69 days). Rejecting values outside it keeps
@@ -727,7 +877,9 @@ struct EditMenuStatsView: View {
         return minutes
     }
 
-    private func save() {
+    /// - Parameter photoCorrections: camera-clock corrections the user accepted to keep the
+    ///   photos in place after an Import Time Zone change, added to each photo's correction.
+    private func save(photoCorrections: [UUID: Double] = [:]) {
         // An untouched field keeps the stored value at full precision (the text is rounded).
         dive.maxDepth     = prefilledMaxDepth.resolve(workingMaxDepthText) ?? workingMaxDepth
         dive.averageDepth = prefilledAvgDepth.resolve(workingAvgDepthText) ?? workingAvgDepth
@@ -773,20 +925,16 @@ struct EditMenuStatsView: View {
         // Seconds must always be written back exactly as they were recorded by the dive computer.
         // The picker never exposes seconds to the user, so discarding them would silently destroy
         // sub-minute precision that the dive computer captured (e.g. surface-interval calculations).
-        var timestampDidChange = false
-        // The picker offers .hourAndMinute only (seconds are unavailable on macOS) —
-        // graft the original seconds back so they are never lost.
-        let cal = Calendar.current
-        var newComponents = cal.dateComponents([.year, .month, .day, .hour, .minute], from: workingTimestamp)
-        newComponents.second = cal.component(.second, from: dive.timestamp)
-        if let rebuilt = cal.date(from: newComponents) {
-            let origFloor = floor(dive.timestamp.timeIntervalSinceReferenceDate)
-            let newFloor = floor(rebuilt.timeIntervalSinceReferenceDate)
-            if origFloor != newFloor {
-                dive.timestamp = rebuilt
-                timestampDidChange = true
-            }
+        // An Import Time Zone the user picked first: the start time below is read in it.
+        var pickedStart = workingTimestamp
+        if let picked = pickedImportZone {
+            dive.applyImportTimeZone(offsetSeconds: picked.offsetSeconds, identifier: workingImportZoneID,
+                                     photoCorrections: photoCorrections)
+            pickedStart = picked.start
         }
+        // The picker offers .hourAndMinute only (seconds are unavailable on macOS) — the
+        // original seconds are grafted back so they are never lost (`applyEditedStart`).
+        let timestampDidChange = dive.applyEditedStart(pickedStart)
         if timestampDidChange || diverNameDidChange {
             // Flush changes to the persistent store so the background context sees
             // the updated values when it fetches all dives for recalculation.

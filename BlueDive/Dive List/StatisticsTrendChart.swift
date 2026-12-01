@@ -150,7 +150,7 @@ nonisolated enum TrendBuilder {
             counts[metric] = [Int](repeating: 0, count: starts.count)
         }
         for row in rows {
-            guard let index = periodIndex(of: row.timestamp, starts: starts, end: end) else { continue }
+            guard let index = periodIndex(of: row.calendarDate ?? row.timestamp, starts: starts, end: end) else { continue }
             for metric in metrics {
                 guard let value = metric.value(in: row) else { continue }
                 sums[metric]?[index] += value
@@ -742,10 +742,11 @@ struct StatisticsTrendChart: View {
         }
         let calendar = Self.makeChartCalendar()
         let period = selectedPeriod
+        // The latest dive by its start, then its clock day (`calendarDate` never orders dives).
         let latest = dives.lazy
             .filter { !$0.isDeleted && $0.modelContext != nil }
-            .map(\.timestamp)
-            .max()
+            .max(by: { $0.timestamp < $1.timestamp })?
+            .calendarDate
         let chartPeriods: [Date]
         switch period {
         case .months:
@@ -781,7 +782,8 @@ struct StatisticsTrendChart: View {
         let pressureUnit = prefs.pressureUnit
         // A dive missing from `gasByDive` (rare: added since, or one the reader could not
         // read) has its RMV and SAC calculated here, on the main thread, as the tiles do.
-        let inPeriod = dives.filter { !$0.isDeleted && $0.modelContext != nil && $0.timestamp >= start && $0.timestamp < end }
+        // Periods hold the dive computer's clock times (`calendarDate`), as the Calendar does.
+        let inPeriod = dives.filter { !$0.isDeleted && $0.modelContext != nil && $0.calendarDate >= start && $0.calendarDate < end }
 
         var rows: [StatisticsCSVRow] = []
         rows.reserveCapacity(inPeriod.count)

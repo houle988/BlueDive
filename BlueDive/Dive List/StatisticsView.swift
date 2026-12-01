@@ -163,7 +163,7 @@ struct StatisticsView: View {
     // The filter sheet's option lists take the diver's dives once (`diverDives` is a pass
     // over the whole logbook) instead of each list reading `diverDives` again.
     private func availableYears(in diverDives: [Dive]) -> [Int] {
-        Array(Set(diverDives.compactMap { Calendar.current.dateComponents([.year], from: $0.timestamp).year })).sorted(by: >)
+        Array(Set(diverDives.compactMap { Calendar.current.dateComponents([.year], from: $0.calendarDate).year })).sorted(by: >)
     }
     private func availableGasTypes(in diverDives: [Dive]) -> [String] { Array(Set(diverDives.flatMap { DiveSummary.gasNames(of: $0) })).sorted() }
     private func availableCountries(in diverDives: [Dive]) -> [String] { Array(Set(diverDives.compactMap { $0.siteCountry }.filter { !$0.isEmpty })).sorted() }
@@ -240,7 +240,7 @@ struct StatisticsView: View {
         formatter.locale = locale
         formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMyyyy", options: 0, locale: locale) ?? "MMM yyyy"
         let monthGrouped = Dictionary(grouping: dives) { dive -> DateComponents in
-            calendar.dateComponents([.year, .month], from: dive.timestamp)
+            calendar.dateComponents([.year, .month], from: dive.calendarDate)
         }
         let divesPerMonth: [(month: String, count: Int)] = monthGrouped.map { (components, group) -> (date: Date, month: String, count: Int) in
             let date = calendar.date(from: components) ?? Date()
@@ -254,7 +254,7 @@ struct StatisticsView: View {
         // The Top Sites groups are exactly the distinct sites (same `siteNameKey` rule).
         let uniqueSites = grouped.count
         let uniqueCountries = Set(dives.compactMap { $0.siteCountry?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }).count
-        let divingDays = Set(dives.map { calendar.startOfDay(for: $0.timestamp) }).sorted()
+        let divingDays = Set(dives.map { calendar.startOfDay(for: $0.calendarDate) }).sorted()
         var longestStreak = divingDays.isEmpty ? 0 : 1
         var currentStreak = 1
         for i in divingDays.indices.dropFirst() {

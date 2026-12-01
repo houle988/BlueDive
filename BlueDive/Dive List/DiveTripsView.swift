@@ -17,6 +17,32 @@ struct DiveTrip: Identifiable {
 
     var startDate: Date { dives.map(\.timestamp).min() ?? .now }
     var endDate: Date   { dives.map(\.timestamp).max() ?? .now }
+    /// The clock time zones of the first and last dives (`Dive.importTimeZone`), to show the
+    /// trip's dates as the dive computer recorded them.
+    var startTimeZone: TimeZone { dives.min(by: { $0.timestamp < $1.timestamp })?.importTimeZone ?? .autoupdatingCurrent }
+    var endTimeZone: TimeZone   { dives.max(by: { $0.timestamp < $1.timestamp })?.importTimeZone ?? .autoupdatingCurrent }
+
+    /// "1 Mar" … "8 Mar 2026", or one date for a trip within a day: each end read in its
+    /// dive's clock time zone.
+    static func dateRange(start: Date, startZone: TimeZone, end: Date, endZone: TimeZone, locale: Locale) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = startZone
+        let startDay = calendar.dateComponents([.year, .month, .day], from: start)
+        calendar.timeZone = endZone
+        let endDay = calendar.dateComponents([.year, .month, .day], from: end)
+        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "dMMMyyyy", options: 0, locale: locale)
+        if startDay == endDay {
+            formatter.timeZone = startZone
+            return formatter.string(from: start)
+        }
+        formatter.timeZone = endZone
+        let endText = formatter.string(from: end)
+        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "dMMM", options: 0, locale: locale)
+        formatter.timeZone = startZone
+        return "\(formatter.string(from: start)) – \(endText)"
+    }
 
     var totalDives: Int        { dives.count }
     var totalMinutes: Int      { dives.map(\.duration).reduce(0, +) }
@@ -168,8 +194,9 @@ struct TripBuilder {
             ?? NSLocalizedString("Trip", bundle: Bundle.forAppLanguage(), value: "Trip", comment: "A trip: the PDF logbook's Trip field label, and the name of a trip whose dives have no location, site or country")
 
         let name: String
-        if let firstTimestamp = dives.first?.timestamp,
-           let year = Calendar.current.dateComponents([.year], from: firstTimestamp).year {
+        // The year of the first dive's clock day (`calendarDate`), as the trip's date range.
+        if let firstDate = dives.first?.calendarDate,
+           let year = Calendar.current.dateComponents([.year], from: firstDate).year {
             name = "\(place) \(year)"
         } else {
             name = place
@@ -578,17 +605,8 @@ struct TripCard: View {
     }
 
     private func tripDateRange(_ trip: DiveTrip) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "dMMM", options: 0, locale: locale)
-        if Calendar.current.isDate(trip.startDate, equalTo: trip.endDate, toGranularity: .day) {
-            formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "dMMMyyyy", options: 0, locale: locale)
-            return formatter.string(from: trip.startDate)
-        }
-        let start = formatter.string(from: trip.startDate)
-        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "dMMMyyyy", options: 0, locale: locale)
-        let end = formatter.string(from: trip.endDate)
-        return "\(start) – \(end)"
+        DiveTrip.dateRange(start: trip.startDate, startZone: trip.startTimeZone,
+                           end: trip.endDate, endZone: trip.endTimeZone, locale: locale)
     }
 
     /// The trip's countries with their flags, so a trip is recognisable when its location

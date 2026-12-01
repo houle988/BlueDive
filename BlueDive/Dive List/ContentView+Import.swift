@@ -726,6 +726,7 @@ extension ContentView {
             matches.append(DuplicateImportMatch(
                 parsedIndex: index,
                 incomingDate: dive.date,
+                incomingImportOffset: dive.importUTCOffsetSeconds,
                 incomingSiteName: dive.site?.name ?? "",
                 incomingMaxDepth: dive.maxDepth,
                 incomingDuration: Dive.roundedMinutes(fromSeconds: dive.duration),
@@ -1090,6 +1091,8 @@ extension ContentView {
             surfacePressure: diveData.surfacePressure,
             tideHeight: diveData.tideHeight,
             tideState: diveData.tideState,
+            importUTCOffsetSeconds: diveData.importUTCOffsetSeconds,
+            importTimeZoneIdentifier: diveData.importTimeZoneIdentifier,
             profileSamples: profilePoints
         )
 

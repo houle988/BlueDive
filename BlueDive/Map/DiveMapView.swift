@@ -1182,9 +1182,11 @@ struct DiveClusterListCard: View {
         return CGFloat(visibleRows) * rowHeight + CGFloat(max(visibleRows - 1, 0)) * rowSpacing
     }
 
-    private func formattedDate(_ date: Date) -> String {
+    /// A dive's date, read in its clock time zone (`Dive.importTimeZone`).
+    private func formattedDate(_ date: Date, in zone: TimeZone) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
+        formatter.timeZone = zone
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         return formatter.string(from: date)
@@ -1228,7 +1230,7 @@ struct DiveClusterListCard: View {
                                 rowIcon(for: dive)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(formattedDate(dive.timestamp))
+                                    Text(formattedDate(dive.timestamp, in: dive.importTimeZone))
                                         .font(.subheadline)
                                         .fontWeight(.semibold)
                                         .foregroundStyle(.primary)
@@ -1280,9 +1282,11 @@ struct DiveMapCard: View {
     @Environment(DiveStore.self) private var store
     @State private var prefs = UserPreferences.shared
 
-    private func formattedDate(_ date: Date) -> String {
+    /// A dive's date, read in its clock time zone (`Dive.importTimeZone`).
+    private func formattedDate(_ date: Date, in zone: TimeZone) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
+        formatter.timeZone = zone
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         return formatter.string(from: date)
@@ -1393,7 +1397,7 @@ struct DiveMapCard: View {
                     .frame(height: 30)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Label(formattedDate(dive.timestamp), systemImage: "calendar")
+                    Label(formattedDate(dive.timestamp, in: dive.importTimeZone), systemImage: "calendar")
                         .font(.caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)

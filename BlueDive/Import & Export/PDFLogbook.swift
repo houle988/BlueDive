@@ -466,11 +466,14 @@ struct PDFDiveLogbook {
         let dateFormatter = DateFormatter()
         dateFormatter.dateStyle = .medium
         dateFormatter.locale = appLocale
+        // The dive computer's clock time (its recorded offset, else the device's zone).
+        dateFormatter.timeZone = dive.importTimeZone
         let dateStr = dateFormatter.string(from: dive.timestamp)
 
         let timeFormatter = DateFormatter()
         timeFormatter.timeStyle = .short
         timeFormatter.locale = appLocale
+        timeFormatter.timeZone = dive.importTimeZone
         let timeStr = timeFormatter.string(from: dive.timestamp)
 
         let airTempStr: String = dive.displayAirTemperature.map {
@@ -1371,7 +1374,8 @@ struct PDFDiveLogbook {
         let diver = dive.diverName.trimmingCharacters(in: .whitespaces)
         let sameDiver = allDives.filter { $0.diverName.trimmingCharacters(in: .whitespaces) == diver }
         let ids = MultiDayOxygenExposure.candidateIDs(diveID: dive.id, start: dive.timestamp,
-                                                      others: sameDiver.map { (id: $0.id, timestamp: $0.timestamp) },
+                                                      startCalendarDate: dive.calendarDate,
+                                                      others: sameDiver.map { (id: $0.id, timestamp: $0.timestamp, calendarDate: $0.calendarDate) },
                                                       calendar: .current)
         let byID = Dictionary(sameDiver.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let earlier = ids.compactMap { byID[$0] }.map { oxygenExposure(for: $0) }

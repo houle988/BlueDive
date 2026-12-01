@@ -101,7 +101,7 @@ enum DiverFilter {
     ) -> [Dive] {
         dives.filter { dive in
             if let year = year {
-                let diveYear = Calendar.current.component(.year, from: dive.timestamp)
+                let diveYear = Calendar.current.component(.year, from: dive.calendarDate)
                 if yearNegate { if diveYear == year { return false } }
                 else { if diveYear != year { return false } }
             }

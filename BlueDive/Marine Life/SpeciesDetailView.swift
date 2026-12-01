@@ -395,7 +395,7 @@ struct SpeciesDetailView: View {
                     Text(verbatim: "#\(Double(dive.diveNumber ?? numberMap[dive.persistentModelID] ?? 0).localizedString(decimals: 0))")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.cyan)
-                    Text(dive.timestamp, format: .dateTime.day().month().year().locale(locale))
+                    Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().locale(locale).inTimeZone(dive.importTimeZone)))
                         .font(.subheadline.weight(.semibold))
                 }
                 let place = [dive.siteName, dive.location].filter { !$0.isEmpty }.joined(separator: " · ")

@@ -1332,7 +1332,10 @@ struct ContentView: View {
             importPressureUnit: prefs.pressureUnit.rawValue,
             importVolumeUnit: prefs.volumeUnit.rawValue,
             importWeightUnit: weightFormat,
-            sourceImport: "Manual"
+            sourceImport: "Manual",
+            // The start time was picked in this device's zone.
+            importUTCOffsetSeconds: Dive.importOffset(of: .current, at: date),
+            importTimeZoneIdentifier: TimeZone.current.identifier
         )
         withAnimation {
             modelContext.insert(dive)

@@ -595,6 +595,11 @@ final class GarminFITParser: MesgListener, @unchecked Sendable {
                                  latitude: entryLat, longitude: entryLon,
                                  exitLatitude: exitLat, exitLongitude: exitLon) : nil
 
+            let storedStart = wallClockDate(fromUTC: startDate)
+            // The watch's clock time is stored like every other import (read in the device's
+            // zone), so its offset is the device's; without the watch's offset the UTC start is
+            // kept and its clock time is unknown.
+            let importOffset = localTimeOffset == nil ? (nil, nil) : BlueDiveGlobalData.deviceImportOffset(for: storedStart)
             dives.append(BlueDiveGlobalData(
                 distanceFormat: "meters",
                 temperatureFormat: "°c",
@@ -603,7 +608,7 @@ final class GarminFITParser: MesgListener, @unchecked Sendable {
                 weightFormat: "kg",
                 sourceImport: "Garmin FIT",
                 isBlueDiveXMLImport: false,
-                date: wallClockDate(fromUTC: startDate),
+                date: storedStart,
                 identifier: identifier,
                 recordID: nil,
                 diveNumber: diveNumber,
@@ -645,7 +650,9 @@ final class GarminFITParser: MesgListener, @unchecked Sendable {
                 marineLifeSeen: [],
                 decoStops: sessionDecoStops,
                 rawDiveComputerData: nil,
-                fingerprintData: nil
+                fingerprintData: nil,
+                importUTCOffsetSeconds: importOffset.0,
+                importTimeZoneIdentifier: importOffset.1
             ))
         }
     }

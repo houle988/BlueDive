@@ -488,7 +488,7 @@ struct SyncedDiveRow: View {
                             .font(.headline)
                             .foregroundStyle(.cyan)
                     }
-                    Text(dive.timestamp, format: .dateTime.day().month().year().hour().minute().locale(locale))
+                    Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(dive.importTimeZone)))
                         .font(.headline)
                 }
 
