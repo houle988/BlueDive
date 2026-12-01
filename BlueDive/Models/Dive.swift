@@ -396,9 +396,10 @@ final class Dive {
     /// display text and calendar days use it; every comparison between dives stays on
     /// `timestamp`. Stored through `validatedImportOffset(_:)`; read through `importTimeZone`.
     var importUTCOffsetSeconds: Int?
-    /// The time zone `importUTCOffsetSeconds` was taken from (e.g. "Europe/Zurich"), only to
-    /// show the choice again in the editor (and carried by BlueDive XML). The offset is the one
-    /// source of truth: no calculation reads this, and it is ignored when the offset is nil.
+    /// The time zone `importUTCOffsetSeconds` was taken from (e.g. "Europe/Zurich"), to show the
+    /// choice again in the editor (and carried by BlueDive XML), and to give an edited start its
+    /// offset in that zone (`applyEditedStart`). The offset is the one source of truth for
+    /// reading `timestamp`; this is ignored when the offset is nil.
     var importTimeZoneIdentifier: String?
     var location: String = ""
     var siteName: String = ""
@@ -1711,9 +1712,18 @@ extension Dive {
 
     /// Applies a start time picked in the editor, whose picker shows the clock time in
     /// `importTimeZone`: the picked day, hour and minute in that zone, with the stored seconds
-    /// kept (the picker has none). The dive keeps its offset — the user corrects the clock time,
-    /// not the zone; a dive without one records the device's, the zone the time was picked in.
-    /// Returns whether `timestamp` changed (to the second).
+    /// kept (the picker has none). The dive keeps its zone — the user corrects the clock time,
+    /// not the zone:
+    /// - a dive with a recorded zone (`importTimeZoneIdentifier`) keeps its offset while it is
+    ///   still the zone's at the edited time (in the hour repeated when clocks go back, the
+    ///   occurrence the dive is in), else takes the zone's offset at the edited clock time, so a
+    ///   date moved across its daylight-saving change gets that date's offset and stays in order
+    ///   with that date's other dives (except a time typed inside the hour skipped when clocks go
+    ///   forward, which does not exist: it reads back as typed, at the later offset);
+    /// - a dive with an offset only (a UDDF `±HH:MM` time) keeps it;
+    /// - a dive without one records the device's, the zone the time was picked in.
+    /// An unchanged start changes nothing, the offset included. Returns whether `timestamp`
+    /// changed (to the second); the offset alone can change when it no longer matched the zone.
     @discardableResult
     func applyEditedStart(_ picked: Date) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
@@ -1723,6 +1733,16 @@ extension Dive {
         guard let rebuilt = calendar.date(from: components),
               floor(rebuilt.timeIntervalSinceReferenceDate) != floor(timestamp.timeIntervalSinceReferenceDate)
         else { return false }
+        if let current = importUTCOffsetSeconds, let zoneID = importTimeZoneIdentifier,
+           let zone = TimeZone(identifier: zoneID),
+           zone.secondsFromGMT(for: rebuilt) != current,
+           let stored = WallClock.storedDateAndOffset(from: components, in: zone),
+           let offset = Self.validatedImportOffset(stored.offsetSeconds) {
+            let moved = floor(stored.date.timeIntervalSinceReferenceDate) != floor(timestamp.timeIntervalSinceReferenceDate)
+            timestamp = stored.date
+            setImportTimeZone(offsetSeconds: offset, identifier: zoneID)
+            return moved
+        }
         timestamp = rebuilt
         if importUTCOffsetSeconds == nil {
             setImportTimeZone(offsetSeconds: Self.importOffset(of: .current, at: rebuilt),

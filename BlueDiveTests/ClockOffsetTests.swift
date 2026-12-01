@@ -342,6 +342,89 @@ struct ClockOffsetTests {
         #expect(!dive.applyEditedStart(picked))
     }
 
+    private let toronto = TimeZone(identifier: "America/Toronto") ?? .gmt
+
+    /// A dive downloaded in Toronto in January (UTC−05:00) whose start is corrected to 10:00 on
+    /// 15 July takes July's offset (UTC−04:00): stored at 14:00 UTC, in order with that day's
+    /// other dives, still reading 10:00 with its seconds.
+    @Test func anEditedStartTakesItsZonesOffsetOnTheNewDate() throws {
+        let january = WallClock.utcCalendar.date(from: clock(2026, 1, 15, 15, 0, 20)) ?? .distantPast
+        let dive = Dive(timestamp: january, importUTCOffsetSeconds: -18_000, importTimeZoneIdentifier: toronto.identifier)
+        let shown = try #require(WallClock.storedDate(from: clock(2026, 7, 15, 10, 0), offsetSeconds: -18_000))
+        #expect(dive.applyEditedStart(shown))
+        #expect(dive.importUTCOffsetSeconds == -14_400)
+        #expect(dive.importTimeZoneIdentifier == toronto.identifier)
+        #expect(dive.timestamp == WallClock.utcCalendar.date(from: clock(2026, 7, 15, 14, 0, 20)))
+        #expect(fields(dive.clockComponents) == fields(clock(2026, 7, 15, 10, 0, 20)))
+    }
+
+    /// A dive with an offset only (a UDDF `±HH:MM` time) has no zone to follow: it keeps it.
+    @Test func anEditedStartWithAnOffsetOnlyKeepsIt() throws {
+        let january = WallClock.utcCalendar.date(from: clock(2026, 1, 15, 15, 0, 20)) ?? .distantPast
+        let dive = Dive(timestamp: january, importUTCOffsetSeconds: -18_000)
+        let shown = try #require(WallClock.storedDate(from: clock(2026, 7, 15, 10, 0), offsetSeconds: -18_000))
+        #expect(dive.applyEditedStart(shown))
+        #expect(dive.importUTCOffsetSeconds == -18_000)
+        #expect(dive.timestamp == WallClock.utcCalendar.date(from: clock(2026, 7, 15, 15, 0, 20)))
+    }
+
+    /// A start nudged within the hour repeated when clocks go back stays in its occurrence: the
+    /// second 01:30 on 1 November 2026 in Toronto (UTC−05:00) moved to 01:45 is 15 minutes later,
+    /// not the first 01:45 (UTC−04:00), 45 minutes earlier.
+    @Test func anEditedStartInTheRepeatedHourKeepsItsOccurrence() throws {
+        let second = WallClock.utcCalendar.date(from: clock(2026, 11, 1, 6, 30, 10)) ?? .distantPast
+        let dive = Dive(timestamp: second, importUTCOffsetSeconds: -18_000, importTimeZoneIdentifier: toronto.identifier)
+        let shown = try #require(WallClock.storedDate(from: clock(2026, 11, 1, 1, 45), offsetSeconds: -18_000))
+        #expect(dive.applyEditedStart(shown))
+        #expect(dive.importUTCOffsetSeconds == -18_000)
+        #expect(dive.timestamp == WallClock.utcCalendar.date(from: clock(2026, 11, 1, 6, 45, 10)))
+    }
+
+    /// A start moved out of the repeated hour into the next offset: the first 01:30 on 1 November
+    /// 2026 in Toronto (UTC−04:00) moved to 02:30 is at UTC−05:00, 07:30 UTC.
+    @Test func anEditedStartLeavingTheRepeatedHourTakesTheNextOffset() throws {
+        let first = WallClock.utcCalendar.date(from: clock(2026, 11, 1, 5, 30, 10)) ?? .distantPast
+        let dive = Dive(timestamp: first, importUTCOffsetSeconds: -14_400, importTimeZoneIdentifier: toronto.identifier)
+        let shown = try #require(WallClock.storedDate(from: clock(2026, 11, 1, 2, 30), offsetSeconds: -14_400))
+        #expect(dive.applyEditedStart(shown))
+        #expect(dive.importUTCOffsetSeconds == -18_000)
+        #expect(dive.timestamp == WallClock.utcCalendar.date(from: clock(2026, 11, 1, 7, 30, 10)))
+    }
+
+    /// A time typed inside the hour skipped when clocks go forward (02:30 on 8 March 2026 in
+    /// Toronto) does not exist: it reads back as typed, at the later offset (UTC−04:00).
+    @Test func anEditedStartInTheSkippedHourReadsBackAsTyped() throws {
+        let january = WallClock.utcCalendar.date(from: clock(2026, 1, 15, 15, 0, 20)) ?? .distantPast
+        let dive = Dive(timestamp: january, importUTCOffsetSeconds: -18_000, importTimeZoneIdentifier: toronto.identifier)
+        let shown = try #require(WallClock.storedDate(from: clock(2026, 3, 8, 2, 30), offsetSeconds: -18_000))
+        #expect(dive.applyEditedStart(shown))
+        #expect(dive.importUTCOffsetSeconds == -14_400)
+        #expect(fields(dive.clockComponents) == fields(clock(2026, 3, 8, 2, 30, 20)))
+    }
+
+    /// An offset that no longer matched its zone (10:00 on 15 July read at UTC−05:00) is put
+    /// right on the next edit; when the new clock time is the same moment (11:00 at UTC−04:00),
+    /// the start is reported unchanged and only the offset changes.
+    @Test func aMismatchedOffsetIsPutRightWithoutReportingAMove() throws {
+        let july = WallClock.utcCalendar.date(from: clock(2026, 7, 15, 15, 0, 20)) ?? .distantPast
+        let dive = Dive(timestamp: july, importUTCOffsetSeconds: -18_000, importTimeZoneIdentifier: toronto.identifier)
+        let shown = try #require(WallClock.storedDate(from: clock(2026, 7, 15, 11, 0), offsetSeconds: -18_000))
+        #expect(!dive.applyEditedStart(shown))
+        #expect(dive.timestamp == july)
+        #expect(dive.importUTCOffsetSeconds == -14_400)
+        #expect(fields(dive.clockComponents) == fields(clock(2026, 7, 15, 11, 0, 20)))
+    }
+
+    /// Saving without touching the start changes nothing, even in the hour repeated when clocks
+    /// go back (01:30 on 1 November 2026 in Toronto, its second occurrence at UTC−05:00).
+    @Test func anUnchangedStartInTheRepeatedHourKeepsEverything() {
+        let second = WallClock.utcCalendar.date(from: clock(2026, 11, 1, 6, 30, 10)) ?? .distantPast
+        let dive = Dive(timestamp: second, importUTCOffsetSeconds: -18_000, importTimeZoneIdentifier: toronto.identifier)
+        #expect(!dive.applyEditedStart(second))
+        #expect(dive.timestamp == second)
+        #expect(dive.importUTCOffsetSeconds == -18_000)
+    }
+
     @Test func editingTheStartOfADiveWithoutAnOffsetRecordsTheDevicesOne() {
         let date = WallClock.utcCalendar.date(from: clock(2026, 1, 10, 14, 0)) ?? .distantPast
         let dive = Dive(timestamp: date)
