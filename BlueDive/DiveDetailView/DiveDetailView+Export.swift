@@ -19,16 +19,7 @@ extension DiveDetailView {
 
     /// Sanitised file-name–safe version of the dive site.
     func makeExportFileName(extension ext: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.timeZone = dive.importTimeZone
-        let datePart = formatter.string(from: dive.timestamp)
-        let sitePart = dive.siteName.isEmpty ? dive.location : dive.siteName
-        let safeSite = sitePart
-            .components(separatedBy: .init(charactersIn: "/\\:*?\"<>|"))
-            .joined(separator: "-")
-            .trimmingCharacters(in: .whitespaces)
-        return "BlueDive_\(datePart)_\(safeSite).\(ext)"
+        DiveExportFileName.make(for: dive, extension: ext)
     }
 
     func exportToXML() {
@@ -96,5 +87,27 @@ extension DiveDetailView {
         exportContentType = .pdf
         showFileExporter = true
         #endif
+    }
+}
+
+/// The file name of a one-dive export ("BlueDive_2026-01-10_Site.uddf"), shared by the dive
+/// page's export menu and the XML and UDDF export tabs.
+enum DiveExportFileName {
+    static func make(for dive: Dive, extension ext: String) -> String {
+        let formatter = DateFormatter()
+        // A fixed format: Gregorian digits whatever the region's calendar (a Buddhist or Japanese
+        // calendar would otherwise give "2569-01-10").
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        // The dive computer's clock day (the dive's import offset, else the device's zone).
+        formatter.timeZone = dive.importTimeZone
+        let datePart = formatter.string(from: dive.timestamp)
+        let sitePart = dive.siteName.isEmpty ? dive.location : dive.siteName
+        let safeSite = sitePart
+            .components(separatedBy: .init(charactersIn: "/\\:*?\"<>|"))
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespaces)
+        return "BlueDive_\(datePart)_\(safeSite).\(ext)"
     }
 }

@@ -40,26 +40,13 @@ struct DiveCalendarHeatmapView: View {
 
     private func recomputeAllStats(_ dives: [Dive]) {
         // Build divesByDay once
-        cachedDivesByDay = Dictionary(grouping: dives) { dive in
-            // The day of the dive computer's clock time (`calendarDate`).
-            calendar.startOfDay(for: dive.calendarDate)
-        }
+        // The days of the dive computer's clock time (`calendarDate`).
+        cachedDivesByDay = DivingDays.byDay(dives, calendar: calendar)
 
-        cachedAvailableYears = Set(dives.map { calendar.component(.year, from: $0.calendarDate) }).sorted(by: >)
+        cachedAvailableYears = DivingDays.years(of: dives, calendar: calendar)
 
         // Current streak
-        let days = Set(cachedDivesByDay.keys).sorted().reversed()
-        var streak = 0
-        var expected = calendar.startOfDay(for: .now)
-        for day in days {
-            if day == expected {
-                streak += 1
-                expected = calendar.date(byAdding: .day, value: -1, to: expected)!
-            } else if day < expected {
-                break
-            }
-        }
-        cachedCurrentStreak = streak
+        cachedCurrentStreak = DivingDays.currentStreak(Set(cachedDivesByDay.keys), today: .now, calendar: calendar)
 
         recomputeYearStats(dives)
         statsReady = true

@@ -277,8 +277,7 @@ struct DiveRowView: View {
     }
 
     private var dateText: some View {
-        Text(verbatim: summary.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale)
-            .inTimeZone(summary.importTimeZone)))
+        Text(verbatim: summary.formattedStart(locale: locale))
             .font(.caption)
             .foregroundStyle(.gray)
     }

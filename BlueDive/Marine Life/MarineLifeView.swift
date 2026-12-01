@@ -280,7 +280,7 @@ struct MarineLifeView: View {
     /// - Returns: false when the pass was cancelled or superseded (nothing was published).
     private func computeStats() async -> Bool {
         typealias Accumulator = (name: String, scientific: String?, category: String?, speciesID: PersistentIdentifier?,
-                                 entryCount: Int, dives: Set<UUID>, last: Date?, casings: [String: Int],
+                                 entryCount: Int, dives: Set<UUID>, last: LatestSighting?, casings: [String: Int],
                                  qtyCounts: [SightingQuantity: Int], otherNames: Set<String>)
 
         // Dive numbers for the pages pushed from here, once per pass.
@@ -321,8 +321,6 @@ struct MarineLifeView: View {
         }
 
         var byKey: [String: Accumulator] = [:]
-        /// The clock offset of each species' latest sighting (`Accumulator.last`).
-        var lastSeenOffset: [String: Int?] = [:]
         var divesWithSightings = Set<PersistentIdentifier>()
         let yieldInterval = 500
         for (idx, value) in values.enumerated() {
@@ -340,11 +338,7 @@ struct MarineLifeView: View {
                 existing.entryCount += 1
                 existing.qtyCounts[SightingQuantity.from(count: value.count), default: 0] += 1
                 existing.dives.insert(value.diveID)
-                // The latest sighting by its start; its clock offset gives the month shown.
-                if value.timestamp > (existing.last ?? .distantPast) {
-                    existing.last = value.timestamp
-                    lastSeenOffset[key] = value.importUTCOffsetSeconds
-                }
+                existing.last = LatestSighting.latest(existing.last, value.timestamp, offset: value.importUTCOffsetSeconds)
                 byKey[key] = existing
             } else {
                 let key = "n:\(value.name.lowercased())"
@@ -352,11 +346,7 @@ struct MarineLifeView: View {
                 existing.entryCount += 1
                 existing.qtyCounts[SightingQuantity.from(count: value.count), default: 0] += 1
                 existing.dives.insert(value.diveID)
-                // The latest sighting by its start; its clock offset gives the month shown.
-                if value.timestamp > (existing.last ?? .distantPast) {
-                    existing.last = value.timestamp
-                    lastSeenOffset[key] = value.importUTCOffsetSeconds
-                }
+                existing.last = LatestSighting.latest(existing.last, value.timestamp, offset: value.importUTCOffsetSeconds)
                 let newCount = existing.casings[value.name, default: 0] + 1
                 existing.casings[value.name] = newCount
                 // Keep most-frequent casing as display name
@@ -387,8 +377,7 @@ struct MarineLifeView: View {
                 speciesID: value.speciesID,
                 entryCount: value.entryCount,
                 diveCount: value.dives.count,
-                // The month of the dive computer's clock time (`calendarDate`).
-                lastSeen: value.last.map { WallClock.calendarDate(of: $0, offsetSeconds: lastSeenOffset[key] ?? nil) },
+                lastSeen: value.last?.calendarDate,
                 diveIDs: value.dives,
                 quantityCounts: value.qtyCounts,
                 otherNames: value.otherNames.sorted(),
@@ -1733,4 +1722,20 @@ private struct MarineLifeStatChip: View {
 #Preview {
     MarineLifeView()
         .modelContainer(for: Dive.self, inMemory: true)
+}
+
+/// A species' latest sighting for Marine Life's "last seen": the one whose dive started last
+/// (`timestamp`, never `calendarDate`), with that dive's import offset, which gives the month shown.
+struct LatestSighting: Equatable {
+    let timestamp: Date
+    let importUTCOffsetSeconds: Int?
+
+    /// `current`, or the sighting at `timestamp` when it started later.
+    static func latest(_ current: LatestSighting?, _ timestamp: Date, offset: Int?) -> LatestSighting {
+        if let current, current.timestamp >= timestamp { return current }
+        return LatestSighting(timestamp: timestamp, importUTCOffsetSeconds: offset)
+    }
+
+    /// The dive computer's clock day of the sighting (`WallClock.calendarDate`).
+    var calendarDate: Date { WallClock.calendarDate(of: timestamp, offsetSeconds: importUTCOffsetSeconds) }
 }

@@ -116,7 +116,8 @@ struct GarminFITParserTests {
         gases: [Gas] = defaultGases,
         gasSwitches: [(offset: UInt32, gasIndex: UInt32)] = [(0, 0), (switchAt, 1)],
         transmitters: [(sensor: UInt32, start: Float64, end: Float64)] = [(1111, 200, 120)],
-        summaryReferences: [MesgNum?] = [.session]
+        summaryReferences: [MesgNum?] = [.session],
+        writesLocalTimestamp: Bool = true
     ) throws -> Data {
         let start = DateTime(timestamp: startFIT)
         var mesgs = try deviceMessages(
@@ -198,7 +199,7 @@ struct GarminFITParserTests {
 
         let activity = ActivityMesg()
         try activity.setTimestamp(DateTime(timestamp: startFIT + UInt32(elapsed)))
-        try activity.setLocalTimestamp(startFIT + UInt32(elapsed) + localOffset)
+        if writesLocalTimestamp { try activity.setLocalTimestamp(startFIT + UInt32(elapsed) + localOffset) }
         mesgs.append(activity)
 
         let encoder = FITSwiftSDK.Encoder()
@@ -340,6 +341,33 @@ struct GarminFITParserTests {
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: Int(Self.localOffset)))
         let watchTime = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: utcStart)
         #expect(dive.date == WallClock.storedDate(from: watchTime))
+    }
+
+    /// The watch's clock time is stored like the other imports (read in the device's zone), so
+    /// the dive records the device's offset, which reads it back as the watch's clock time.
+    @Test func aStartWithTheWatchsOffsetRecordsTheDevicesOffset() throws {
+        let parsed = try Self.parseOne(try Self.makeDiveFile())
+        let date = try #require(parsed.date)
+        #expect(parsed.importUTCOffsetSeconds == Dive.importOffset(of: .current, at: date))
+        #expect(parsed.importTimeZoneIdentifier == TimeZone.current.identifier)
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: Int(Self.localOffset)))
+        let watchTime = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second],
+                                                from: DateTime(timestamp: Self.startFIT).date)
+        let dive = ContentView.makeDive(from: parsed)
+        let clock = dive.clockComponents
+        #expect([clock.year, clock.month, clock.day, clock.hour, clock.minute, clock.second]
+                == [watchTime.year, watchTime.month, watchTime.day, watchTime.hour, watchTime.minute, watchTime.second])
+    }
+
+    /// Without the watch's offset the start stays in UTC, as before, which says nothing about a
+    /// zone: the dive records none.
+    @Test func aStartWithoutTheWatchsOffsetRecordsNoOffset() throws {
+        let parsed = try Self.parseOne(try Self.makeDiveFile(writesLocalTimestamp: false))
+        #expect(parsed.date == DateTime(timestamp: Self.startFIT).date)
+        #expect(parsed.importUTCOffsetSeconds == nil)
+        #expect(parsed.importTimeZoneIdentifier == nil)
     }
 
     @Test func buildsTanksAndUsageWindowsFromTheGasSwitch() throws {

@@ -163,7 +163,7 @@ struct StatisticsView: View {
     // The filter sheet's option lists take the diver's dives once (`diverDives` is a pass
     // over the whole logbook) instead of each list reading `diverDives` again.
     private func availableYears(in diverDives: [Dive]) -> [Int] {
-        Array(Set(diverDives.compactMap { Calendar.current.dateComponents([.year], from: $0.calendarDate).year })).sorted(by: >)
+        DivingDays.years(of: diverDives, calendar: .current)
     }
     private func availableGasTypes(in diverDives: [Dive]) -> [String] { Array(Set(diverDives.flatMap { DiveSummary.gasNames(of: $0) })).sorted() }
     private func availableCountries(in diverDives: [Dive]) -> [String] { Array(Set(diverDives.compactMap { $0.siteCountry }.filter { !$0.isEmpty })).sorted() }
@@ -239,9 +239,7 @@ struct StatisticsView: View {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMyyyy", options: 0, locale: locale) ?? "MMM yyyy"
-        let monthGrouped = Dictionary(grouping: dives) { dive -> DateComponents in
-            calendar.dateComponents([.year, .month], from: dive.calendarDate)
-        }
+        let monthGrouped = DivingDays.byMonth(dives, calendar: calendar)
         let divesPerMonth: [(month: String, count: Int)] = monthGrouped.map { (components, group) -> (date: Date, month: String, count: Int) in
             let date = calendar.date(from: components) ?? Date()
             return (date, formatter.string(from: date), group.count)
@@ -254,14 +252,8 @@ struct StatisticsView: View {
         // The Top Sites groups are exactly the distinct sites (same `siteNameKey` rule).
         let uniqueSites = grouped.count
         let uniqueCountries = Set(dives.compactMap { $0.siteCountry?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }).count
-        let divingDays = Set(dives.map { calendar.startOfDay(for: $0.calendarDate) }).sorted()
-        var longestStreak = divingDays.isEmpty ? 0 : 1
-        var currentStreak = 1
-        for i in divingDays.indices.dropFirst() {
-            let diff = calendar.dateComponents([.day], from: divingDays[i - 1], to: divingDays[i]).day ?? 999
-            currentStreak = diff == 1 ? currentStreak + 1 : 1
-            longestStreak = max(longestStreak, currentStreak)
-        }
+        let divingDays = DivingDays.days(of: dives, calendar: calendar)
+        let longestStreak = DivingDays.longestStreak(divingDays, calendar: calendar)
 
         if Task.isCancelled { return }
         await Task.yield()

@@ -189,4 +189,22 @@ struct TrendPeriodTests {
         #expect(depths.map(\.periodIndex) == [0, 11])
         #expect(depths.map(\.average) == [15, 18])
     }
+
+    // MARK: Clock days (import time zone)
+
+    /// 23:30 on 30 November on a dive computer at UTC−10:00 is 09:30 UTC on 1 December: the dive
+    /// counts in November, its clock day, in the device's calendar whatever the device's zone.
+    @MainActor
+    @Test func aDiveCountsInThePeriodOfItsClockDay() throws {
+        var device = Calendar(identifier: .gregorian)
+        device.timeZone = .current
+        let months = [date(2026, 11, 1, in: device), date(2026, 12, 1, in: device)]
+        let end = date(2027, 1, 1, in: device)
+        let start = WallClock.utcCalendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 9, minute: 30))
+        let dive = Dive(timestamp: try #require(start), duration: 45, importUTCOffsetSeconds: -36_000)
+        dive.maxDepth = 20
+        let row = StatisticsCSVRow.read(from: dive, pressureUnit: .bar)
+        let depths = TrendBuilder.periodValues(rows: [row], starts: months, end: end).filter { $0.metric == .maxDepth }
+        #expect(depths.map(\.periodIndex) == [0])
+    }
 }

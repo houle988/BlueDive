@@ -461,20 +461,23 @@ struct PDFDiveLogbook {
 
     // MARK: - Dive Information
 
-    private static func drawDiveInfo(ctx: CGContext, dive: Dive, allDives: [Dive], x: CGFloat, y: CGFloat, width: CGFloat, tempUnit: TemperatureUnit, minHeight: CGFloat = 0) -> CGFloat {
-        let appLocale = UserPreferences.shared.languageMode.locale ?? .current
+    /// The dive's start date (medium style) and time (short style) in `locale`, read in the dive
+    /// computer's clock time (its import offset, else the device's zone).
+    static func diveDateAndTime(_ dive: Dive, locale: Locale) -> (date: String, time: String) {
         let dateFormatter = DateFormatter()
         dateFormatter.dateStyle = .medium
-        dateFormatter.locale = appLocale
-        // The dive computer's clock time (its recorded offset, else the device's zone).
+        dateFormatter.locale = locale
         dateFormatter.timeZone = dive.importTimeZone
-        let dateStr = dateFormatter.string(from: dive.timestamp)
-
         let timeFormatter = DateFormatter()
         timeFormatter.timeStyle = .short
-        timeFormatter.locale = appLocale
+        timeFormatter.locale = locale
         timeFormatter.timeZone = dive.importTimeZone
-        let timeStr = timeFormatter.string(from: dive.timestamp)
+        return (dateFormatter.string(from: dive.timestamp), timeFormatter.string(from: dive.timestamp))
+    }
+
+    private static func drawDiveInfo(ctx: CGContext, dive: Dive, allDives: [Dive], x: CGFloat, y: CGFloat, width: CGFloat, tempUnit: TemperatureUnit, minHeight: CGFloat = 0) -> CGFloat {
+        let appLocale = UserPreferences.shared.languageMode.locale ?? .current
+        let (dateStr, timeStr) = diveDateAndTime(dive, locale: appLocale)
 
         let airTempStr: String = dive.displayAirTemperature.map {
             "\(Int($0.rounded()))\(tempUnit.symbol)"

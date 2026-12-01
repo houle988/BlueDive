@@ -142,6 +142,14 @@ final class DiveStore {
         didSet { sortOrder.persist() }
     }
 
+    /// Whether the store writes the widget's App Group data (`writeWidgetData`). Tests create
+    /// their store with `false`, so they never overwrite the real widget data on the test machine.
+    @ObservationIgnored let writesWidgetData: Bool
+
+    init(writesWidgetData: Bool = true) {
+        self.writesWidgetData = writesWidgetData
+    }
+
     // MARK: - Derived / Cached State
     private(set) var dives: [Dive] = []
 
@@ -893,7 +901,7 @@ final class DiveStore {
     }
 
     /// The per-dive values the widget statistics are computed from.
-    private struct WidgetDiveSnapshot: Sendable {
+    struct WidgetDiveSnapshot: Sendable {
         let diverName: String
         let duration: Int
         let maxDepth: Double
@@ -927,8 +935,24 @@ final class DiveStore {
         })
     }
 
+    /// Every stored attribute `DiveSummary(from:)` reads: a remote edit to one patches the dive's
+    /// row (`classifyRemoteHistory`).
+    static let remoteRowKeys: Set<PartialKeyPath<Dive>> = [
+        \Dive.diveNumber, \Dive.timestamp, \Dive.importUTCOffsetSeconds, \Dive.diverName, \Dive.siteName, \Dive.location,
+        \Dive.siteCountry, \Dive.siteLatitude, \Dive.siteLongitude, \Dive.exitLatitude,
+        \Dive.exitLongitude, \Dive.maxDepth, \Dive.importDistanceUnit, \Dive.duration,
+        \Dive.durationSeconds, \Dive.surfaceInterval, \Dive.rating, \Dive.buddies, \Dive.diveTypes, \Dive.tags,
+        Dive.tanksDataKeyPath
+    ]
+
+    /// The clock day (`calendarDate`, seconds since 1970) of the dive that started last, by its
+    /// start (`timestamp`): the widget's "days since last dive". Nil without dives.
+    nonisolated static func mostRecentClockDay(of snapshot: [WidgetDiveSnapshot]) -> TimeInterval? {
+        snapshot.max { $0.timestamp < $1.timestamp }?.calendarDate
+    }
+
     private func writeWidgetData(_ snapshot: [WidgetDiveSnapshot]) {
-        guard !snapshot.isEmpty else { return }
+        guard writesWidgetData, !snapshot.isEmpty else { return }
         let suiteName = widgetAppGroupSuite
         let prefs = UserPreferences.shared
         let depthUnitStr = prefs.depthUnit == .feet ? "feet" : "meters"
@@ -958,15 +982,10 @@ final class DiveStore {
             var totalMinutes: Int = 0
             var maxDepthMeters: Double = 0
             var longestDiveMinutes: Int = 0
-            var mostRecent: TimeInterval = 0
-            // The latest dive is chosen by its start (`timestamp`); the widget gets its clock day.
-            var mostRecentStart: TimeInterval = 0
-            var mostRecentStartByDiver: [String: Double] = [:]
 
             var totalMinutesByDiver: [String: Int] = [:]
             var maxDepthByDiver: [String: Double] = [:]
             var longestDiveByDiver: [String: Int] = [:]
-            var mostRecentByDiver: [String: Double] = [:]
 
             for dive in snapshot {
                 totalMinutes += dive.duration
@@ -974,18 +993,18 @@ final class DiveStore {
                 let depthM = dive.maxDepth * factor
                 if depthM > maxDepthMeters { maxDepthMeters = depthM }
                 if dive.duration > longestDiveMinutes { longestDiveMinutes = dive.duration }
-                if dive.timestamp > mostRecentStart { mostRecentStart = dive.timestamp; mostRecent = dive.calendarDate }
 
                 let name = dive.diverName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty, name != "__all__" else { continue }
                 totalMinutesByDiver[name, default: 0] += dive.duration
                 if depthM > (maxDepthByDiver[name] ?? 0) { maxDepthByDiver[name] = depthM }
                 if dive.duration > (longestDiveByDiver[name] ?? 0) { longestDiveByDiver[name] = dive.duration }
-                if dive.timestamp > (mostRecentStartByDiver[name] ?? 0) {
-                    mostRecentStartByDiver[name] = dive.timestamp
-                    mostRecentByDiver[name] = dive.calendarDate
-                }
             }
+
+            let mostRecent = Self.mostRecentClockDay(of: snapshot) ?? 0
+            let namedDives = Dictionary(grouping: snapshot) { $0.diverName.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.key.isEmpty && $0.key != "__all__" }
+            let mostRecentByDiver = namedDives.compactMapValues { Self.mostRecentClockDay(of: $0) }
 
             shared?.set(totalMinutes, forKey: "totalMinutesUnderwater")
             shared?.set(maxDepthMeters, forKey: "maxDepthMeters")
@@ -1522,14 +1541,7 @@ final class DiveStore {
         case .duration:   listKeys.insert(\Dive.duration)
         case .diveNumber: listKeys.insert(\Dive.diveNumber)
         }
-        // Every stored attribute DiveSummary(from:) reads.
-        let rowKeys: Set<PartialKeyPath<Dive>> = [
-            \Dive.diveNumber, \Dive.timestamp, \Dive.importUTCOffsetSeconds, \Dive.diverName, \Dive.siteName, \Dive.location,
-            \Dive.siteCountry, \Dive.siteLatitude, \Dive.siteLongitude, \Dive.exitLatitude,
-            \Dive.exitLongitude, \Dive.maxDepth, \Dive.importDistanceUnit, \Dive.duration,
-            \Dive.durationSeconds, \Dive.surfaceInterval, \Dive.rating, \Dive.buddies, \Dive.diveTypes, \Dive.tags,
-            Dive.tanksDataKeyPath
-        ]
+        let rowKeys = Self.remoteRowKeys
         // A photo record added or removed on another device comes with a `photos` update on its dive.
         let photoKeys: Set<PartialKeyPath<Dive>> = [\Dive.photosData, \Dive.photos]
         let badgeKeys: Set<PartialKeyPath<Dive>> = photoKeys.union([\Dive.seenFish])
@@ -2122,7 +2134,7 @@ final class DiveStore {
 
     // MARK: - Aggregation
 
-    private struct DiveAggregationResult: Sendable {
+    struct DiveAggregationResult: Sendable {
         let widgetFingerprint: Int
         let divesWithFish: Set<UUID>
         let availableYears: [Int]
@@ -2136,7 +2148,7 @@ final class DiveStore {
 
     // nonisolated: escapes @MainActor isolation so Task.detached can call this on a
     // background thread without a hop back to the main actor.
-    private nonisolated static func computeDiveAggregation(
+    nonisolated static func computeDiveAggregation(
         from snapshot: [DiveSummary]
     ) -> DiveAggregationResult {
         var hasher = Hasher()

@@ -1334,8 +1334,8 @@ struct ContentView: View {
             importWeightUnit: weightFormat,
             sourceImport: "Manual",
             // The start time was picked in this device's zone.
-            importUTCOffsetSeconds: Dive.importOffset(of: .current, at: date),
-            importTimeZoneIdentifier: TimeZone.current.identifier
+            importUTCOffsetSeconds: BlueDiveGlobalData.deviceImportOffset(for: date).seconds,
+            importTimeZoneIdentifier: BlueDiveGlobalData.deviceImportOffset(for: date).identifier
         )
         withAnimation {
             modelContext.insert(dive)

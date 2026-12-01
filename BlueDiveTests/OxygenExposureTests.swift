@@ -526,4 +526,35 @@ struct OxygenExposureTests {
         dive.profileSamples = (0...minutes).map { DiveProfilePoint(time: Double($0), depth: 6, ppo2: ppo2) }
         return dive
     }
+
+    // MARK: Clock days (import time zone)
+
+    /// The earlier dive started 37 h before this one (beyond the 24-hour reach): by its moment it
+    /// is on the 8th, two days before; on its dive computer's clock it is the 9th, the day before,
+    /// so the series counts it.
+    @Test func candidatesFollowTheDiveComputersClockDays() {
+        let earlier = UUID()
+        let found = MultiDayOxygenExposure.candidateIDs(
+            diveID: UUID(), start: date(10, 12), startCalendarDate: date(10, 8),
+            others: [(id: earlier, timestamp: date(8, 23), calendarDate: date(9, 3))], calendar: calendar)
+        #expect(found == [earlier])
+        // Read by moments, the 9th has no dive and the series stops before the 8th.
+        let byMoments = MultiDayOxygenExposure.candidateIDs(
+            diveID: UUID(), start: date(10, 12), others: [(id: earlier, timestamp: date(8, 23))], calendar: calendar)
+        #expect(byMoments.isEmpty)
+    }
+
+    @Test func theExposureCountsTheDiveOnItsClockDay() {
+        let dive = oxygenDive(start: date(10, 2), minutes: 30, ppo2: 1.4)
+        dive.setImportTimeZone(offsetSeconds: -14_400, identifier: nil)
+        #expect(oxygenExposure(for: dive).calendarDate == dive.calendarDate)
+    }
+
+    /// A zone picked for the dive can move its OTU day: the exposure is calculated again.
+    @Test func anOffsetChangeCalculatesTheExposureAgain() {
+        let dive = oxygenDive(start: date(10, 2), minutes: 30, ppo2: 1.4)
+        let before = OxygenExposureInputs(dive: dive)
+        dive.setImportTimeZone(offsetSeconds: 3600, identifier: nil)
+        #expect(OxygenExposureInputs(dive: dive) != before)
+    }
 }

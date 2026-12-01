@@ -200,3 +200,11 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
         self.hasPhotos = hasPhotos
     }
 }
+
+extension DiveSummary {
+    /// The dive list row's start date and time in `locale`, read in the dive computer's clock
+    /// time (`importTimeZone`).
+    func formattedStart(locale: Locale) -> String {
+        timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(importTimeZone))
+    }
+}

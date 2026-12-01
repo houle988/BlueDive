@@ -1,6 +1,7 @@
 import Foundation
 import DiveComputerKit
 import Testing
+import SwiftData
 @testable import BlueDive
 
 /// `Dive.importUTCOffsetSeconds` and the `WallClock` helpers built on it: the offset a dive's
@@ -175,6 +176,54 @@ struct ClockOffsetTests {
         // No zone: read in the device's zone.
         #expect(UDDFXMLParser.importOffset(ofUDDFDate: "2026-01-10T10:00:00", parsed: date).seconds
                 == Dive.importOffset(of: .current, at: date))
+    }
+
+    /// MacDive and Subsurface times have no zone: they are read in the device's zone, which the
+    /// dive records, so the clock time reads back exactly whatever the machine's zone.
+    private func expectDeviceOffset(_ parsed: BlueDiveGlobalData, clockTime: DateComponents) throws {
+        let date = try #require(parsed.date)
+        #expect(parsed.importUTCOffsetSeconds == Dive.importOffset(of: .current, at: date))
+        #expect(parsed.importTimeZoneIdentifier == TimeZone.current.identifier)
+        let dive = ContentView.makeDive(from: parsed)
+        #expect(dive.importUTCOffsetSeconds == parsed.importUTCOffsetSeconds)
+        #expect(fields(dive.clockComponents) == fields(clockTime))
+    }
+
+    @Test func macDiveXMLRecordsTheDevicesOffset() throws {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <dives><dive><date>2026-01-10 10:00:12</date><maxDepth>18</maxDepth><duration>2700</duration></dive></dives>
+        """
+        let parsed = try #require(MacDiveXMLParser().parse(data: Data(xml.utf8))?.first)
+        try expectDeviceOffset(parsed, clockTime: clock(2026, 1, 10, 10, 0, 12))
+    }
+
+    @Test func subsurfaceRecordsTheDevicesOffset() throws {
+        let xml = """
+        <divelog program='subsurface' version='3'><dives>
+        <dive number='1' date='2026-01-10' time='10:00:12' duration='45:00 min'>
+        <divecomputer model='Test'><depth max='18.0 m' mean='10.0 m' /></divecomputer>
+        </dive></dives></divelog>
+        """
+        let parsed = try #require(SubsurfaceXMLParser().parse(data: Data(xml.utf8))?.first)
+        try expectDeviceOffset(parsed, clockTime: clock(2026, 1, 10, 10, 0, 12))
+    }
+
+    /// A photo's EXIF clock time is stored in the device's zone with that zone's offset at the
+    /// capture, so it reads back as the camera's clock time.
+    @Test func photoImportRecordsTheDevicesOffsetAtTheCapture() {
+        var info = PhotoFileInfo()
+        info.captureComponents = clock(2026, 7, 15, 10, 20, 0)
+        let photo = DivePhoto()
+        PhotoImporter.apply(info, filename: "photo.jpg", to: photo)
+        let captureDate = photo.captureDate ?? .distantPast
+        #expect(photo.importUTCOffsetSeconds == Dive.importOffset(of: .current, at: captureDate))
+        #expect(fields(WallClock.components(ofStored: captureDate, offsetSeconds: photo.importUTCOffsetSeconds))
+                == fields(clock(2026, 7, 15, 10, 20, 0)))
+        // No capture time, no offset.
+        let undated = DivePhoto()
+        PhotoImporter.apply(PhotoFileInfo(), filename: nil, to: undated)
+        #expect(undated.importUTCOffsetSeconds == nil)
     }
 
     // MARK: Summary
@@ -410,6 +459,216 @@ struct ClockOffsetTests {
         let photo = PhotoTiming.StoredCapture(id: UUID(), captureDate: start.addingTimeInterval(300), captureOffset: nil)
         #expect(PhotoTiming.correctionsKeepingPositions(of: [photo], diveStart: start,
                                                         from: -18_000, to: -14_400).isEmpty)
+    }
+
+    /// The Map and Statistics year filter keeps a dive in its clock day's year: 00:30 on
+    /// 1 January 2031 at UTC+13:00 (31 December 2030 in UTC) is in 2031.
+    @Test func theYearFilterUsesTheClockDaysYear() {
+        let start = WallClock.utcCalendar.date(from: clock(2030, 12, 31, 11, 30)) ?? .distantPast
+        let dive = Dive(timestamp: start, importUTCOffsetSeconds: 46_800)
+        let year = Calendar.current.component(.year, from: dive.calendarDate)
+        func kept(_ year: Int) -> Int {
+            DiverFilter.applyDiveFilters(
+                to: [dive], year: year, yearNegate: false, gasType: nil, gasTypeNegate: false,
+                minDepth: 0, maxDepth: 0, minRating: 0, country: nil, countryNegate: false,
+                diveType: nil, diveTypeNegate: false, tag: nil, tagNegate: false,
+                buddy: nil, buddyNegate: false, marineLife: [], marineLifeMode: .any).count
+        }
+        #expect(kept(year) == 1)
+        #expect(kept(year - 1) == 0)
+        #expect(Calendar(identifier: .gregorian).component(.year, from: dive.calendarDate) == 2031)
+    }
+
+    // MARK: Weather, exports and merge
+
+    /// The weather is looked up at the dive's real instant: its dive computer's clock time in the
+    /// site's zone. A Bonaire dive downloaded in Zurich (10:00 read at UTC+01:00, so 09:00 UTC)
+    /// is at 10:00 in Bonaire, 14:00 UTC.
+    @Test func theWeatherUsesTheDiveComputersClockTimeAtTheSite() {
+        let tenInZurich = WallClock.utcCalendar.date(from: clock(2026, 1, 10, 9, 0)) ?? .distantPast
+        let dive = Dive(timestamp: tenInZurich, importUTCOffsetSeconds: 3600)
+        #expect(OpenMeteoWeatherService.diveInstant(clockTime: dive.clockComponents, inSiteZone: bonaire)
+                == WallClock.utcCalendar.date(from: clock(2026, 1, 10, 14, 0)))
+        // Downloaded on the trip, the stored moment is already the real one.
+        let onTheTrip = bonaireDive()
+        #expect(OpenMeteoWeatherService.diveInstant(clockTime: onTheTrip.clockComponents, inSiteZone: bonaire)
+                == onTheTrip.timestamp)
+    }
+
+    /// 23:30 on 10 January at UTC−10:00 is 09:30 UTC on the 11th: the file is named after the
+    /// dive computer's day, and the PDF shows its date and time.
+    @Test func exportsUseTheDiveComputersClockDay() {
+        let start = WallClock.utcCalendar.date(from: clock(2026, 1, 11, 9, 30)) ?? .distantPast
+        let dive = Dive(timestamp: start, importUTCOffsetSeconds: -36_000)
+        dive.siteName = "Reef: North"
+        #expect(DiveExportFileName.make(for: dive, extension: "uddf") == "BlueDive_2026-01-10_Reef- North.uddf")
+        let (date, time) = PDFDiveLogbook.diveDateAndTime(dive, locale: Locale(identifier: "de_DE"))
+        #expect(date == "10.01.2026")
+        #expect(time == "23:30")
+    }
+
+    /// Merge Dives keeps the earlier dive by its moment, not its clock time: 11:00 at UTC+01:00
+    /// (10:00 UTC) started before 10:00 at UTC−04:00 (14:00 UTC).
+    @Test func mergingOrdersTheDivesByTheirMoments() {
+        let later = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2026, 1, 10, 14, 0)) ?? .distantPast,
+                         importUTCOffsetSeconds: -14_400)
+        let earlier = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2026, 1, 10, 10, 0)) ?? .distantPast,
+                           importUTCOffsetSeconds: 3600)
+        let order = DiveMergeOrder.resolve(later, earlier)
+        #expect(order.earlier === earlier)
+        #expect(order.later === later)
+    }
+
+    // MARK: DiveStore
+
+    /// A store fed with `dives`, saved in an in-memory container (kept alive by the caller with
+    /// `withExtendedLifetime`). It writes no widget data, so the real App Group is left untouched.
+    private func store(with dives: [Dive]) throws -> (DiveStore, ModelContainer) {
+        let container = try ModelContainer(for: Schema(BlueDiveApp.appModelTypes),
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true,
+                                                                              cloudKitDatabase: .none))
+        let context = container.mainContext
+        dives.forEach { context.insert($0) }
+        try context.save()
+        let store = DiveStore(writesWidgetData: false)
+        store.rebuildDerivedDiveState(dives: dives, allMarineSights: [], selectedDiver: "")
+        return (store, container)
+    }
+
+    /// A zone change saved as a row-field edit (as from another device) can move the dive across
+    /// New Year: the year filter is applied again.
+    @Test func aZoneChangeMovesTheDiveOutOfTheFilteredYear() throws {
+        // 00:30 on 1 January 2031 at UTC+13:00.
+        let dive = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2030, 12, 31, 11, 30)) ?? .distantPast,
+                        importUTCOffsetSeconds: 46_800)
+        let (store, container) = try store(with: [dive])
+        withExtendedLifetime(container) {
+            store.filterYear = Calendar.current.component(.year, from: dive.calendarDate)
+            store.commit(dive, affects: .list)
+            #expect(store.cachedFilteredSummaries.map(\.id) == [dive.id])
+            // Read at UTC−10:00 the same moment is 01:30 on 31 December 2030.
+            dive.setImportTimeZone(offsetSeconds: -36_000, identifier: nil)
+            store.commit(dive, affects: .rowFields)
+            #expect(store.cachedFilteredSummaries.isEmpty)
+        }
+    }
+
+    /// The dive chart's carry-over and the Deco & O₂ days are calculated again after a zone change.
+    @Test func aZoneChangeChangesTheEarlierDivesFingerprint() throws {
+        let dive = bonaireDive()
+        let (store, container) = try store(with: [dive])
+        withExtendedLifetime(container) {
+            let before = buhlmannPriorFingerprint([dive.id], in: store)
+            dive.setImportTimeZone(offsetSeconds: 3600, identifier: nil)
+            #expect(buhlmannPriorFingerprint([dive.id], in: store) != before)
+        }
+    }
+
+    // MARK: Statistics, Calendar, Marine Life, widget, list rows
+
+    /// A Gregorian calendar in the device's zone, as Statistics and the Calendar heatmap build it.
+    private var deviceCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+
+    /// Dives at UTC−10:00: 23:30 on 10 January (09:30 UTC on the 11th) and 08:00 on 11 January
+    /// are two clock days in a row, whatever the device's zone.
+    @Test func statisticsAndTheCalendarGroupDivesByTheirClockDays() {
+        let night = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2026, 1, 11, 9, 30)) ?? .distantPast,
+                         importUTCOffsetSeconds: -36_000)
+        let morning = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2026, 1, 11, 18, 0)) ?? .distantPast,
+                           importUTCOffsetSeconds: -36_000)
+        let days = DivingDays.days(of: [morning, night], calendar: deviceCalendar)
+        #expect(days.map { deviceCalendar.dateComponents([.month, .day], from: $0).day } == [10, 11])
+        #expect(DivingDays.longestStreak(days, calendar: deviceCalendar) == 2)
+        #expect(DivingDays.byDay([night, morning], calendar: deviceCalendar).values.map(\.count).sorted() == [1, 1])
+        #expect(DivingDays.byMonth([night, morning], calendar: deviceCalendar).keys.map(\.month) == [1])
+        // 23:30 on 31 December 2030 at UTC−10:00 is already 2031 in UTC: still 2030.
+        let newYearsEve = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2031, 1, 1, 9, 30)) ?? .distantPast,
+                               importUTCOffsetSeconds: -36_000)
+        #expect(DivingDays.years(of: [newYearsEve], calendar: deviceCalendar) == [2030])
+    }
+
+    @Test func theCurrentStreakEndsToday() {
+        let calendar = deviceCalendar
+        let now = Date()
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let lastWeek = calendar.date(byAdding: .day, value: -7, to: today) ?? today
+        #expect(DivingDays.currentStreak([today, yesterday, lastWeek], today: now, calendar: calendar) == 2)
+        #expect(DivingDays.currentStreak([yesterday], today: now, calendar: calendar) == 0)
+        #expect(DivingDays.longestStreak([], calendar: calendar) == 0)
+    }
+
+    /// Marine Life's "last seen" is the sighting whose dive started last, in that dive's clock
+    /// month: 23:30 on 31 January at UTC−10:00 (09:30 UTC on 1 February) beats 06:00 on 1 February
+    /// at UTC+01:00 (05:00 UTC), and shows January.
+    @Test func lastSeenIsTheLatestSightingInItsClockMonth() {
+        let night = WallClock.utcCalendar.date(from: clock(2026, 2, 1, 9, 30)) ?? .distantPast
+        let morning = WallClock.utcCalendar.date(from: clock(2026, 2, 1, 5, 0)) ?? .distantPast
+        var latest = LatestSighting.latest(nil, morning, offset: 3600)
+        latest = LatestSighting.latest(latest, night, offset: -36_000)
+        #expect(latest.timestamp == night)
+        #expect(latest.importUTCOffsetSeconds == -36_000)
+        #expect(deviceCalendar.component(.month, from: latest.calendarDate) == 1)
+        // An earlier one or a tie keeps the latest, with its own offset.
+        #expect(LatestSighting.latest(latest, morning, offset: 0) == latest)
+        #expect(LatestSighting.latest(latest, night, offset: 0) == latest)
+    }
+
+    /// The widget's "days since last dive" takes the dive that started last, then its clock day.
+    @Test func theWidgetTakesTheClockDayOfTheDiveThatStartedLast() {
+        func snapshot(start: TimeInterval, clockDay: TimeInterval) -> DiveStore.WidgetDiveSnapshot {
+            .init(diverName: "", duration: 0, maxDepth: 0, importDistanceUnit: "meters",
+                  timestamp: start, calendarDate: clockDay)
+        }
+        let snapshots = [snapshot(start: 100, clockDay: 500), snapshot(start: 200, clockDay: 50)]
+        #expect(DiveStore.mostRecentClockDay(of: snapshots) == 50)
+        #expect(DiveStore.mostRecentClockDay(of: []) == nil)
+    }
+
+    /// A zone change alone changes the widget fingerprint (the widget data is written again), and
+    /// the filter's year list follows the clock year: 09:30 UTC on 1 January 2031 is 23:30 on
+    /// 31 December 2030 at UTC−10:00 and 10:30 on 1 January 2031 at UTC+01:00.
+    @Test func aZoneChangeChangesTheWidgetFingerprintAndTheYears() {
+        let dive = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2031, 1, 1, 9, 30)) ?? .distantPast,
+                        importUTCOffsetSeconds: -36_000)
+        let before = DiveStore.computeDiveAggregation(from: [DiveSummary(from: dive)])
+        #expect(before.availableYears == [Calendar.current.component(.year, from: dive.calendarDate)])
+        #expect(Calendar(identifier: .gregorian).component(.year, from: dive.calendarDate) == 2030)
+        dive.setImportTimeZone(offsetSeconds: 3600, identifier: nil)
+        let after = DiveStore.computeDiveAggregation(from: [DiveSummary(from: dive)])
+        #expect(after.widgetFingerprint != before.widgetFingerprint)
+        #expect(after.availableYears == [Calendar.current.component(.year, from: dive.calendarDate)])
+        #expect(Calendar(identifier: .gregorian).component(.year, from: dive.calendarDate) == 2031)
+    }
+
+    /// A zone picked on another device patches the dive's row (`classifyRemoteHistory`).
+    @Test func aRemoteZoneChangePatchesTheRow() {
+        #expect(DiveStore.remoteRowKeys.contains(\Dive.importUTCOffsetSeconds))
+        #expect(DiveStore.remoteRowKeys.contains(\Dive.timestamp))
+    }
+
+    /// Add Dive records the device's offset and zone at the picked start.
+    @Test func addDiveRecordsTheDevicesOffset() {
+        let date = WallClock.utcCalendar.date(from: clock(2026, 7, 15, 12, 0)) ?? .distantPast
+        let recorded = BlueDiveGlobalData.deviceImportOffset(for: date)
+        #expect(recorded.seconds == Dive.importOffset(of: .current, at: date))
+        #expect(recorded.identifier == TimeZone.current.identifier)
+        #expect(BlueDiveGlobalData.deviceImportOffset(for: nil).seconds == nil)
+    }
+
+    /// The dive list row shows the dive computer's clock time.
+    @Test func theListRowShowsTheClockTime() {
+        let summary = DiveSummary(from: bonaireDive())  // 10:00:12 at UTC−04:00
+        let locale = Locale(identifier: "de_DE")
+        let text = summary.formattedStart(locale: locale)
+        #expect(text.contains("10:00"))
+        let fixed = TimeZone(secondsFromGMT: -14_400) ?? .gmt
+        #expect(text == summary.timestamp.formatted(.dateTime.day().month().year().hour().minute()
+                                                        .locale(locale).inTimeZone(fixed)))
     }
 
     // MARK: Calendar grouping

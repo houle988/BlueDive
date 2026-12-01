@@ -147,4 +147,17 @@ struct TripBuilderTests {
         let dives = [dive(day: 1, country: "Egypt"), dive(day: 10, country: "Egypt")]
         #expect(trips(dives, gap: 3, splitOnCountry: true) == [[1], [10]])
     }
+
+    // MARK: Clock days (import time zone)
+
+    /// 00:30 on 1 January 2031 on a dive computer at UTC+13:00 is still 31 December 2030 in UTC:
+    /// the trip is named after its clock day's year, whatever the device's zone.
+    @Test func theTripYearIsTheClockDaysYear() {
+        let start = WallClock.utcCalendar.date(from: DateComponents(year: 2030, month: 12, day: 31, hour: 11, minute: 30))
+        let dive = Dive(timestamp: start ?? .now, importUTCOffsetSeconds: 46_800)
+        dive.location = "Reef"
+        let trip = TripBuilder.buildTrips(from: [dive], maxGapDays: 3, splitOnCountryChange: false).first
+        #expect(trip?.name == "Reef \(Calendar.current.component(.year, from: dive.calendarDate))")
+        #expect(Calendar(identifier: .gregorian).component(.year, from: dive.calendarDate) == 2031)
+    }
 }
