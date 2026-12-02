@@ -58895,7 +58895,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photos : %@ sur %@ plongées sont placées sur le profil selon l'heure de leur appareil photo et se déplaceraient avec l'heure de la plongée."
+            "value" : "Photos : %@ dans %@ plongées. Elles sont placées sur le profil selon l'heure de leur appareil photo et se déplaceraient avec l'heure de la plongée."
           }
         },
         "nb" : {
@@ -58930,7 +58930,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photos : %@ sur 1 plongée sont placées sur le profil selon l'heure de leur appareil photo et se déplaceraient avec l'heure de la plongée."
+            "value" : "Photos : %@ dans 1 plongée. Elles sont placées sur le profil selon l'heure de leur appareil photo et se déplaceraient avec l'heure de la plongée."
           }
         },
         "nb" : {
