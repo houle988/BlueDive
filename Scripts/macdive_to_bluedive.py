@@ -1986,6 +1986,10 @@ class LibDC:
         if raw[:4] == b"SBEM":
             # Suunto EON Steel/Core dive file: libdivecomputer's download prepends the
             # dive's 32-bit timestamp before handing the file to the parser.
+            # The timestamp prepended here is MacDive's own date (ZRAWDATE, a UTC instant), not
+            # the device's clock, which only its file name held: good enough to decode the
+            # profile, but the date the parser then reports is our input, never evidence of the
+            # computer's clock (BlueDive's review treats a bare SBEM file as having no clock).
             ts = int(float(rawdate) + 978307200) if rawdate is not None else 0
             variants.append(struct.pack("<I", ts & 0xFFFFFFFF) + raw)
         if any(v == "Shearwater" for v, _, _ in descs):
