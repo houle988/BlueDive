@@ -814,7 +814,7 @@ struct EditMenuStatsView: View {
     /// by the same amount (the usual case), else without it.
     private func photoPromptMessage(for corrections: [UUID: Double]) -> String {
         let amounts = Set(corrections.values.map { $0.rounded() })
-        if amounts.count == 1, let amount = amounts.first, let text = Self.signedDuration(amount, locale: locale) {
+        if amounts.count == 1, let amount = amounts.first, let text = WallClock.signedDuration(amount, locale: locale) {
             return String(format: NSLocalizedString("The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
                                                     bundle: .forAppLanguage(),
                                                     value: "The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
@@ -825,18 +825,6 @@ struct EditMenuStatsView: View {
                                  bundle: .forAppLanguage(),
                                  value: "The dive's time changes. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
                                  comment: "Import Time Zone change prompt when the photos would move by different amounts")
-    }
-
-    /// "+1h", "−1h 30m" (the system's abbreviated style) in the app language, or nil for zero.
-    private static func signedDuration(_ seconds: Double, locale: Locale) -> String? {
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.hour, .minute]
-        formatter.unitsStyle = .abbreviated
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = locale
-        formatter.calendar = calendar
-        guard seconds != 0, let text = formatter.string(from: abs(seconds)) else { return nil }
-        return (seconds < 0 ? "−" : "+") + text
     }
 
     /// Saves, first asking whether to keep the photos in place when an Import Time Zone change

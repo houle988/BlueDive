@@ -56,6 +56,20 @@ struct DiveTimeZonePicker: View {
                         if siteCoordinate != nil {
                             Text("Finding the dive site's time zone sends the dive's coordinates to Apple Maps.")
                         }
+                        // The batch tool for every older dive (Review Older Dive Times): in the primary
+                        // colour, with the orange of the dive list's missing-zone mark, so it stands out
+                        // from the grey footer above.
+                        Label {
+                            // `Color.primary`, not `.primary`: in a footer, `.primary` is the footer's own
+                            // (secondary) level. Full height: a footer otherwise cuts the text short.
+                            Text("To record the time zone of all your older dives at once, use Settings → Data Management → Review Older Dive Times.")
+                                .foregroundStyle(Color.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .foregroundStyle(.orange)
+                        }
+                        .padding(.top, 4)
                     }
                 }
             }

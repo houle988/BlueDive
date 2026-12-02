@@ -1640,11 +1640,11 @@ extension Dive {
     }
 
     /// Accepted clock offsets: real time zones are whole quarter hours within ±14 h of UTC.
-    static let validImportOffsetSeconds: ClosedRange<Int> = -14 * 3600...14 * 3600
+    nonisolated static let validImportOffsetSeconds: ClosedRange<Int> = -14 * 3600...14 * 3600
 
     /// `value` when it is a plausible UTC offset (within `validImportOffsetSeconds`, a whole
     /// quarter hour), else nil. Used by every path that stores `importUTCOffsetSeconds`.
-    static func validatedImportOffset(_ value: Int?) -> Int? {
+    nonisolated static func validatedImportOffset(_ value: Int?) -> Int? {
         guard let value, validImportOffsetSeconds.contains(value), value % 900 == 0 else { return nil }
         return value
     }
@@ -1659,7 +1659,7 @@ extension Dive {
 
     /// The offset a timestamp stored on a device in `zone` was stored with: the zone's offset at
     /// that moment (`Date` → clock time is unique, unlike the reverse).
-    static func importOffset(of zone: TimeZone, at timestamp: Date) -> Int? {
+    nonisolated static func importOffset(of zone: TimeZone, at timestamp: Date) -> Int? {
         validatedImportOffset(zone.secondsFromGMT(for: timestamp))
     }
 
@@ -1689,14 +1689,39 @@ extension Dive {
     /// `offsetSeconds` replaces the dive's offset, its start unchanged
     /// (`PhotoTiming.correctionsKeepingPositions`). Empty when nothing would move.
     func photoCorrections(forImportOffset offsetSeconds: Int?) -> [UUID: Double] {
-        guard offsetSeconds != importUTCOffsetSeconds else { return [:] }
-        let photos = (self.photos ?? []).compactMap { photo in
+        photoCorrections(forImportOffset: offsetSeconds, startShift: 0)
+    }
+
+    /// The same when the start also moves by `startShift` seconds (a clock correction in Review
+    /// Older Dive Times): the corrections that keep each photo at its place on the profile.
+    func photoCorrections(forImportOffset offsetSeconds: Int?, startShift: TimeInterval) -> [UUID: Double] {
+        guard offsetSeconds != importUTCOffsetSeconds || startShift != 0 else { return [:] }
+        return PhotoTiming.correctionsKeepingPositions(of: storedCaptures,
+                                                       from: (timestamp, importUTCOffsetSeconds),
+                                                       to: (timestamp.addingTimeInterval(startShift), offsetSeconds))
+    }
+
+    /// The corrections that keep each photo where it was on the profile when the dive started at
+    /// `oldStart` with `oldOffset`, now that its start and offset are the current ones.
+    func photoCorrections(keepingPositionsFromStart oldStart: Date, offset oldOffset: Int?) -> [UUID: Double] {
+        PhotoTiming.correctionsKeepingPositions(of: storedCaptures, from: (oldStart, oldOffset),
+                                                to: (timestamp, importUTCOffsetSeconds))
+    }
+
+    private var storedCaptures: [PhotoTiming.StoredCapture] {
+        (self.photos ?? []).compactMap { photo in
             photo.captureDate.map {
                 PhotoTiming.StoredCapture(id: photo.id, captureDate: $0, captureOffset: photo.importUTCOffsetSeconds)
             }
         }
-        return PhotoTiming.correctionsKeepingPositions(of: photos, diveStart: timestamp,
-                                                       from: importUTCOffsetSeconds, to: offsetSeconds)
+    }
+
+    /// Adds camera-clock corrections (seconds, by photo) to the photos'.
+    func addPhotoClockCorrections(_ corrections: [UUID: Double]) {
+        guard !corrections.isEmpty else { return }
+        for photo in photos ?? [] {
+            if let correction = corrections[photo.id] { photo.clockAdjustmentSeconds += correction }
+        }
     }
 
     /// Records a zone the diver picked (`setImportTimeZone`) and adds the accepted
@@ -1704,10 +1729,27 @@ extension Dive {
     /// photos' camera-clock corrections. `timestamp` is unchanged.
     func applyImportTimeZone(offsetSeconds: Int, identifier: String?, photoCorrections: [UUID: Double] = [:]) {
         setImportTimeZone(offsetSeconds: offsetSeconds, identifier: identifier)
-        guard !photoCorrections.isEmpty else { return }
-        for photo in photos ?? [] {
-            if let correction = photoCorrections[photo.id] { photo.clockAdjustmentSeconds += correction }
+        addPhotoClockCorrections(photoCorrections)
+    }
+
+    /// Review Older Dive Times' record step for one dive: records its zone, then moves its start
+    /// by `clockCorrection` (seconds, a Dive Computer Clock correction) in that zone, as the
+    /// editor's start-time edit does (`applyEditedStart`). With `movePhotos` (Move Photos with
+    /// the Dive), each photo then keeps its place on the profile across both changes: the
+    /// corrections are computed from the start and offset before, to the ones saved. Returns
+    /// whether the start moved.
+    @discardableResult
+    func recordReviewedZone(offsetSeconds: Int, identifier: String?, clockCorrection: Int?, movePhotos: Bool) -> Bool {
+        let previous = (start: timestamp, offset: importUTCOffsetSeconds)
+        applyImportTimeZone(offsetSeconds: offsetSeconds, identifier: identifier)
+        var moved = false
+        if let clockCorrection {
+            moved = applyEditedStart(timestamp.addingTimeInterval(Double(clockCorrection)))
         }
+        if movePhotos {
+            addPhotoClockCorrections(photoCorrections(keepingPositionsFromStart: previous.start, offset: previous.offset))
+        }
+        return moved
     }
 
     /// Applies a start time picked in the editor, whose picker shows the clock time in
@@ -1801,7 +1843,7 @@ extension Dive {
     /// Accepted dive times in seconds: below the value that would round to 3600 minutes
     /// (60 hours, which the legacy "≥ 3600 is seconds" rule would misread). Anything else is
     /// garbage (MacDive files can hold e.g. 1159792640) and stores no duration.
-    static let validDurationSeconds = 0..<(3600 * 60 - 30)
+    nonisolated static let validDurationSeconds = 0..<(3600 * 60 - 30)
 
     /// Stores a dive time recorded by the dive computer or an imported file, and the minutes
     /// rounded from it (`roundedMinutes`). Zero or a value outside `validDurationSeconds`
@@ -1895,7 +1937,7 @@ extension Dive {
     /// (42:29 → 42, 42:30 → 43). Used to store `duration` from a computer's or file's dive
     /// time. A value outside `validDurationSeconds` (negative, or reaching 3600 minutes) gives
     /// 0, no duration, and Int arithmetic stays safe.
-    static func roundedMinutes(fromSeconds seconds: Int) -> Int {
+    nonisolated static func roundedMinutes(fromSeconds seconds: Int) -> Int {
         guard validDurationSeconds.contains(seconds) else { return 0 }
         return (seconds + 30) / 60
     }

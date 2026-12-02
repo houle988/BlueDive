@@ -110,6 +110,20 @@ enum WallClock {
         calendar(in: timeZone).date(from: components)
     }
 
+    /// "+1h", "−1h 30m" (the system's abbreviated style) in the app language, or nil for zero:
+    /// a change of a dive's time (the Import Time Zone photo question, the clock correction of
+    /// Review Older Dive Times).
+    static func signedDuration(_ seconds: Double, locale: Locale) -> String? {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute]
+        formatter.unitsStyle = .abbreviated
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        formatter.calendar = calendar
+        guard seconds != 0, let text = formatter.string(from: abs(seconds)) else { return nil }
+        return (seconds < 0 ? "−" : "+") + text
+    }
+
     nonisolated private static func calendar(in timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone

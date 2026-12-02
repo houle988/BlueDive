@@ -95,6 +95,8 @@ struct DiveDetailView: View {
     @Environment(DiveStore.self) var store
 
     @State var showEditSheet = false
+    /// The overview editor opened from the "Time zone missing" line (whatever tab is shown).
+    @State private var showTimeZoneEditor = false
     /// Hides the Overview's "Notes have moved" banner for good once its X is tapped.
     @AppStorage("notesMovedBannerDismissed") var isNotesMovedBannerDismissed = false
     /// Hides the Overview's "Equipment has moved" banner for good once its X is tapped.
@@ -539,6 +541,11 @@ struct DiveDetailView: View {
             editSheetForCurrentTab
                 .standardSheetPresentation()
         }
+        .sheet(isPresented: $showTimeZoneEditor) {
+            // The overview editor holds the Import Time Zone row (under Date & Time).
+            EditMenuStatsView(dive: dive)
+                .standardSheetPresentation()
+        }
         .sheet(isPresented: $showAddFish) {
             DiveMarineLifeSheet(dive: dive)
                 .standardSheetPresentation()
@@ -581,6 +588,7 @@ struct DiveDetailView: View {
             showTankToolsSheet = false
             showRemoveTankConfirmation = false
             showEditSheet = false
+            showTimeZoneEditor = false
             showAddFish = false
             showFullScreenSiteMap = false
             selectedPhotos = []
@@ -693,17 +701,45 @@ struct DiveDetailView: View {
     /// slides with the dive when swiping or using previous/next (the slide preview draws its own).
     private var diveHeaderStrip: some View {
         // At least 16 pt between the site name and the date, so a long name keeps its room.
-        HStack(spacing: 8) {
-            diveTitleLabel(number: dive.diveNumber ?? diveNumber, siteName: dive.siteName)
-            Spacer(minLength: 0)
-            if !showsDateInNavigationBar {
-                diveDateText(dive.timestamp, in: dive.importTimeZone)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                diveTitleLabel(number: dive.diveNumber ?? diveNumber, siteName: dive.siteName)
+                Spacer(minLength: 0)
+                if !showsDateInNavigationBar {
+                    diveDateText(dive.timestamp, in: dive.importTimeZone)
+                }
+            }
+            // Read as one element: "Dive 123, Site" (and the date when the strip shows it).
+            .accessibilityElement(children: .combine)
+            // iOS hands a touch that lands on nothing tappable to the nearest tappable view
+            // within about 15 pt (tested): a tap on the site name opened the editor of the
+            // "Time zone missing" line just below. While that line is shown, the row takes (and
+            // ignores) taps itself; other dives keep the row exactly as before.
+            .modifier(TapGuard(isActive: dive.importUTCOffsetSeconds == nil))
+
+            // A dive saved before BlueDive recorded import time zones (`MissingTimeZoneMark`):
+            // tapping it opens the overview editor, whose Import Time Zone row records it.
+            if dive.importUTCOffsetSeconds == nil {
+                Button {
+                    showTimeZoneEditor = true
+                } label: {
+                    // The orange clock of the dive list's mark; the text in the site name's colour.
+                    Label {
+                        Text("Time zone missing")
+                            .foregroundStyle(Color.primary)
+                    } icon: {
+                        Image(systemName: "clock.badge.questionmark")
+                            .foregroundStyle(.orange)
+                    }
+                    .font(.caption)
+                    .contentShape(Rectangle())
+                }
+                .borderlessButton()
+                .accessibilityHint(Text("Opens the dive editor to set its import time zone."))
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        // Read as one element: "Dive 123, Site" (and the date when the strip shows it).
-        .accessibilityElement(children: .combine)
     }
 
     private var diveDateFormat: Date.FormatStyle {
@@ -1013,4 +1049,22 @@ final class PhotoImportSession {
     var decisionSheetOpen = false
     /// The finished import's summary, waiting for the decision sheet to close.
     var pendingSummary: (result: PhotoImporter.Result, diveID: PersistentIdentifier)?
+}
+
+/// Takes and ignores taps on a view, so iOS does not hand them to a nearby tappable view; when
+/// inactive the view is unchanged. VoiceOver still reads the view as text, with no action.
+private struct TapGuard: ViewModifier {
+    let isActive: Bool
+
+    func body(content: Content) -> some View {
+        if isActive {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture {}
+                .accessibilityRemoveTraits(.isButton)
+                .accessibilityRespondsToUserInteraction(false)
+        } else {
+            content
+        }
+    }
 }

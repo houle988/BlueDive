@@ -353,12 +353,20 @@ enum PhotoTiming {
     /// change under a second is ignored).
     static func correctionsKeepingPositions(of photos: [StoredCapture], diveStart: Date,
                                             from oldOffset: Int?, to newOffset: Int?) -> [UUID: Double] {
+        correctionsKeepingPositions(of: photos, from: (diveStart, oldOffset), to: (diveStart, newOffset))
+    }
+
+    /// The same when the dive's start may change too (`from` and `to` are the dive's start and
+    /// clock offset before and after): e.g. a start moved by a clock correction, whose photos
+    /// were placed by the same (wrong) clock and keep their place on the profile.
+    static func correctionsKeepingPositions(of photos: [StoredCapture], from old: (start: Date, offset: Int?),
+                                            to new: (start: Date, offset: Int?)) -> [UUID: Double] {
         var corrections: [UUID: Double] = [:]
         for photo in photos {
             guard let before = timelineOffset(storedCapture: photo.captureDate, captureOffset: photo.captureOffset,
-                                              diveStart: diveStart, diveImportOffset: oldOffset),
+                                              diveStart: old.start, diveImportOffset: old.offset),
                   let after = timelineOffset(storedCapture: photo.captureDate, captureOffset: photo.captureOffset,
-                                             diveStart: diveStart, diveImportOffset: newOffset) else { continue }
+                                             diveStart: new.start, diveImportOffset: new.offset) else { continue }
             let correction = before - after
             if abs(correction) >= 1 { corrections[photo.id] = correction }
         }

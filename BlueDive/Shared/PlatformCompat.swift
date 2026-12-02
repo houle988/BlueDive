@@ -586,6 +586,17 @@ extension View {
         #endif
     }
 
+    /// macOS: a tooltip, only when `text` is set. On iOS the view is unchanged: `help(_:)` there
+    /// also sets the accessibility hint, which would repeat a label VoiceOver already reads.
+    @ViewBuilder
+    func helpOnMac(_ text: Text?) -> some View {
+        #if os(macOS)
+        if let text { self.help(text) } else { self }
+        #else
+        self
+        #endif
+    }
+
     /// Use on a `Button` placed in an ordinary layout (cards, headers, bottom bars,
     /// icon buttons, inline links) that relies on the iOS default borderless look.
     func borderlessButton() -> some View {
