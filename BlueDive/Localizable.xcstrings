@@ -6962,7 +6962,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "MacDive-Export hinzufügen …"
+            "value" : "MacDive-Export hinzufügen…"
           }
         },
         "es" : {
@@ -11924,7 +11924,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Échec de la sauvegarde : impossible de copier les fichiers de la base de données"
+            "value" : "Échec de la sauvegarde : impossible de copier les fichiers de la base de données."
           }
         },
         "nb" : {
@@ -15406,7 +15406,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Controleert de tijdzone van elke duikstek, om duiken onder ‘Te controleren’ te vinden die op hun duikstek zijn gedownload, en duiken waarvan de tijd niet de plaatselijke tijd van de duikstek is. Elke tik stuurt de coördinaten van maximaal %@ duikstekken naar Apple Kaarten."
+            "value" : "Controleert de tijdzone van elke duiklocatie, om duiken onder ‘Te controleren’ te vinden die op hun duiklocatie zijn gedownload, en duiken waarvan de tijd niet de plaatselijke tijd van de duiklocatie is. Elke tik stuurt de coördinaten van maximaal %@ duiklocaties naar Apple Kaarten."
           }
         }
       }
@@ -15597,7 +15597,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Anderen MacDive-Export wählen …"
+            "value" : "Anderen MacDive-Export wählen…"
           }
         },
         "es" : {
@@ -19492,7 +19492,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Corriger l'heure de %@ plongées ?"
+            "value" : "Corriger l'heure de %@ plongées ?"
           }
         },
         "nb" : {
@@ -19528,7 +19528,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Corriger l'heure d'une plongée ?"
+            "value" : "Corriger l'heure d'une plongée ?"
           }
         },
         "nb" : {
@@ -19625,7 +19625,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Uhrzeiten werden korrigiert …"
+            "value" : "Uhrzeiten werden korrigiert…"
           }
         },
         "es" : {
@@ -28093,7 +28093,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Het begin van elke duik wordt verplaatst naar de plaatselijke tijd van de duikstek, zoals wanneer je de begintijd bewerkt. Oppervlakte-intervallen en duiknummers worden opnieuw berekend."
+            "value" : "Het begin van elke duik wordt verplaatst naar de plaatselijke tijd van de duiklocatie, zoals wanneer je de begintijd bewerkt. Oppervlakte-intervallen en duiknummers worden opnieuw berekend."
           }
         }
       }
@@ -44771,7 +44771,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tauchplätze werden nachgeschlagen …"
+            "value" : "Tauchplätze werden nachgeschlagen…"
           }
         },
         "es" : {
@@ -44807,7 +44807,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Wird gesucht…"
+            "value" : "Wird nachgeschlagen…"
           }
         },
         "es" : {
@@ -55681,7 +55681,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Tauchgangszeiten"
+            "value" : "Ältere Tauchzeiten"
           }
         },
         "es" : {
@@ -55699,13 +55699,13 @@
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Dykketider"
+            "value" : "Eldre dykketider"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Duiktijden"
+            "value" : "Oudere duiktijden"
           }
         }
       }
@@ -61034,7 +61034,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Ältere Tauchgänge werden gelesen …"
+            "value" : "Ältere Tauchgänge werden gelesen…"
           }
         },
         "es" : {
@@ -61141,7 +61141,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "MacDive-Export wird gelesen …"
+            "value" : "MacDive-Export wird gelesen…"
           }
         },
         "es" : {
@@ -61791,7 +61791,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Zeitzonen werden erfasst …"
+            "value" : "Zeitzonen werden erfasst…"
           }
         },
         "es" : {
@@ -71225,7 +71225,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Einige Tauchplätze konnten nicht nachgeschlagen werden (offline oder zu viele Anfragen). Versuch es in ein paar Minuten erneut."
+            "value" : "Einige Tauchplätze konnten nicht nachgeschlagen werden (offline oder zu viele Anfragen). Versuche es in ein paar Minuten erneut."
           }
         },
         "es" : {
@@ -71243,7 +71243,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Noen dykkesteder kunne ikke slås opp (frakoblet, eller for mange forespørsler). Prøv igjen om noen minutter."
+            "value" : "Noen dykkesteder kunne ikke slås opp (uten nett, eller for mange forespørsler). Prøv igjen om noen minutter."
           }
         },
         "nl" : {
@@ -76887,7 +76887,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Die Tauchgänge konnten nicht gelesen werden. Versuch es erneut."
+            "value" : "Die Tauchgänge konnten nicht gelesen werden. Versuche es erneut."
           }
         },
         "es" : {
@@ -78518,7 +78518,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Deze duiken tonen een tijd die niet de plaatselijke tijd van hun duikstek is: de klok van de duikcomputer stond waarschijnlijk niet op de tijdzone van de duikstek (bijvoorbeeld tijdens een reis op de tijd van thuis gelaten)."
+            "value" : "Deze duiken tonen een tijd die niet de plaatselijke tijd van hun duiklocatie is: de klok van de duikcomputer stond waarschijnlijk niet op de tijdzone van de duiklocatie (bijvoorbeeld tijdens een reis op de tijd van thuis gelaten)."
           }
         }
       }
