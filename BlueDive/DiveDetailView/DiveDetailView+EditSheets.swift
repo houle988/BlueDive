@@ -57,6 +57,12 @@ struct EditMenuStatsView: View {
     @State private var workingImportOffset: Int?
     @State private var workingImportZoneID: String?
     @State private var importZoneTouched = false
+    /// The start and Import Time Zone offset when the editor opened. Another device can record
+    /// the dive's zone while the editor is open (Review Older Dive Times, then iCloud sync):
+    /// the row and the start picker keep showing the zone they opened with, and an edited start
+    /// is saved as the clock time the user saw (`startInDiveZone`).
+    @State private var initialTimestamp: Date
+    @State private var initialImportOffset: Int?
     /// Camera-clock corrections that would keep this dive's photos in place after an Import Time Zone
     /// change (`Dive.photoCorrections(forImportOffset:)`); non-nil while Save asks.
     @State private var pendingPhotoCorrections: [UUID: Double]?
@@ -96,6 +102,8 @@ struct EditMenuStatsView: View {
         _workingTimestamp     = State(initialValue: dive.timestamp)
         _workingImportOffset   = State(initialValue: dive.importUTCOffsetSeconds)
         _workingImportZoneID   = State(initialValue: dive.importTimeZoneIdentifier)
+        _initialTimestamp      = State(initialValue: dive.timestamp)
+        _initialImportOffset   = State(initialValue: dive.importUTCOffsetSeconds)
     }
 
     /// The zone the start time is shown and edited in: the Import Time Zone being edited, else
@@ -119,7 +127,7 @@ struct EditMenuStatsView: View {
     /// picker.
     @ViewBuilder
     private var importedInRow: some View {
-        if dive.importUTCOffsetSeconds != nil {
+        if initialImportOffset != nil {
             HStack {
                 Text("Import Time Zone", comment: "Dive editor row and page title: the time zone the dive's time was read in when it was downloaded or imported")
                 Spacer()
@@ -846,6 +854,17 @@ struct EditMenuStatsView: View {
         return dive.importZoneChoice(zone, pickedStart: workingTimestamp, shownOffset: workingImportOffset)
     }
 
+    /// An edited start, as a date `Dive.applyEditedStart` reads as the clock time the picker
+    /// showed: unchanged unless the dive's offset changed since the editor opened (a zone
+    /// recorded on another device), when the same clock time is re-read in the dive's zone.
+    private func startInDiveZone(_ picked: Date) -> Date {
+        guard dive.importUTCOffsetSeconds != initialImportOffset else { return picked }
+        var shown = Calendar(identifier: .gregorian)
+        shown.timeZone = workingImportZone
+        let clock = shown.dateComponents([.year, .month, .day, .hour, .minute, .second], from: picked)
+        return WallClock.instant(of: clock, in: dive.importTimeZone) ?? picked
+    }
+
     /// The corrections that keep each photo at its place when the chosen zone replaces the
     /// dive's offset (its start unchanged; a start time edited too moves the photos as before).
     private func photoCorrectionsForZoneChange() -> [UUID: Double] {
@@ -919,6 +938,12 @@ struct EditMenuStatsView: View {
             dive.applyImportTimeZone(offsetSeconds: picked.offsetSeconds, identifier: workingImportZoneID,
                                      photoCorrections: photoCorrections)
             pickedStart = picked.start
+        } else if workingTimestamp != initialTimestamp {
+            pickedStart = startInDiveZone(workingTimestamp)
+        } else {
+            // An untouched start keeps the dive's current one, which another device may have
+            // corrected meanwhile (Review Older Dive Times' Dive Computer Clock).
+            pickedStart = dive.timestamp
         }
         // The picker offers .hourAndMinute only (seconds are unavailable on macOS) — the
         // original seconds are grafted back so they are never lost (`applyEditedStart`).
