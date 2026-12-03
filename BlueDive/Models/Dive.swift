@@ -206,6 +206,12 @@ struct TankData: Identifiable, Sendable {
     }
 
     func gasDisplayName() -> String {
+        Self.gasDisplayName(o2Percentage: o2Percentage, hePercentage: hePercentage)
+    }
+
+    /// The name of a mix from its whole O₂ and He percentages ("Nitrox 32 %", "Trimix 21/35"),
+    /// shared by the tank's own name and the Edit Gas mix picker.
+    static func gasDisplayName(o2Percentage: Int, hePercentage: Int) -> String {
         if hePercentage > 0 {
             if 100 - o2Percentage - hePercentage <= 0 {
                 return String(format: NSLocalizedString("Heliox %d/%d", bundle: .forAppLanguage(), comment: "Heliox gas mix label showing oxygen/helium percentages e.g. Heliox 21/79"), o2Percentage, hePercentage)

@@ -3084,6 +3084,45 @@ enum GasBlendInput {
     }
 }
 
+/// A mix as whole O₂ and He percentages: the selection of the Edit Gas mix picker.
+struct StandardGasMix: Hashable {
+    let o2: Int
+    let he: Int
+
+    /// The common mixes the picker offers, in the order shown (FR #146).
+    static let standard: [StandardGasMix] = [
+        StandardGasMix(o2: 21, he: 0),   // Air
+        StandardGasMix(o2: 32, he: 0),
+        StandardGasMix(o2: 36, he: 0),
+        StandardGasMix(o2: 50, he: 0),
+        StandardGasMix(o2: 100, he: 0),  // Oxygen
+        StandardGasMix(o2: 21, he: 35),
+        StandardGasMix(o2: 18, he: 45),
+        StandardGasMix(o2: 15, he: 55),
+        StandardGasMix(o2: 10, he: 70),
+    ]
+
+    /// The mix the picker shows: the one in the O₂ and He fields, or nil while they do not
+    /// hold a valid mix, so choosing any mix (the last valid one included) rewrites them.
+    static func selection(o2Text: String, heText: String) -> StandardGasMix? {
+        guard GasBlendInput.issue(o2Text: o2Text, heText: heText) == nil,
+              let o2 = GasBlendInput.parsedPercent(o2Text),
+              let he = GasBlendInput.parsedPercent(heText) else { return nil }
+        return StandardGasMix(o2: o2, he: he)
+    }
+
+    /// The picker's choices: the current mix first when it is not a standard one, so the
+    /// row always shows the mix being edited.
+    static func pickerChoices(current: StandardGasMix?) -> [StandardGasMix] {
+        guard let current, !standard.contains(current) else { return standard }
+        return [current] + standard
+    }
+
+    var displayName: String {
+        TankData.gasDisplayName(o2Percentage: o2, hePercentage: he)
+    }
+}
+
 /// Popup de modification pour l'onglet Gaz
 struct EditGazView: View {
     @Bindable var dive: Dive
@@ -3295,22 +3334,18 @@ struct EditGazView: View {
         workingCylinderType = template.format ?? ""
     }
 
-    /// Détermine automatiquement le type de gaz selon O₂ et He
-    private var autoGasLabel: String {
-        if workingHe > 0 {
-            if 100 - workingO2 - workingHe <= 0 {
-                return NSLocalizedString("Heliox", bundle: .forAppLanguage(), comment: "Gas type label: oxygen and helium only, no nitrogen")
+    /// The mix picker's selection: the fields' mix, nil while they are invalid. Choosing a mix
+    /// writes both fields, whose onChange takes it as the working mix (as typing it would), so
+    /// an unchanged percentage keeps its stored fraction on save.
+    private var gasMixSelection: Binding<StandardGasMix?> {
+        Binding(
+            get: { StandardGasMix.selection(o2Text: o2Text, heText: heText) },
+            set: { mix in
+                guard let mix else { return }
+                o2Text = GasBlendInput.percentText(mix.o2)
+                heText = GasBlendInput.percentText(mix.he)
             }
-            return NSLocalizedString("Trimix", bundle: .forAppLanguage(), comment: "Gas type label: helium present")
-        } else if workingO2 >= 98 {
-            return NSLocalizedString("Oxygen", bundle: .forAppLanguage(), value: "Oxygen", comment: "Gas type: oxygen (98% O2 or more), e.g. a CCR oxygen supply or an O2 deco gas")
-        } else if workingO2 == 21 {
-            return NSLocalizedString("Air", bundle: .forAppLanguage(), comment: "Gas type label: 21% oxygen")
-        } else if workingO2 > 21 {
-            return NSLocalizedString("Nitrox", bundle: .forAppLanguage(), comment: "Gas type label: oxygen above 21%")
-        } else {
-            return NSLocalizedString("Hypoxic", bundle: .forAppLanguage(), comment: "Gas type label: oxygen below 21%")
-        }
+        )
     }
 
     /// Minimum O₂ % — 1% supports hypoxic diluents used in CCR diving
@@ -3431,8 +3466,17 @@ struct EditGazView: View {
                     }
 
                     Section {
-                        // Auto-calculated type
-                        HStack {
+                        // Standard mixes; the name is worked out from the O₂ and He values,
+                        // so a hand-edited mix shows its own.
+                        Picker(selection: gasMixSelection) {
+                            // While the fields hold no valid mix (the footer says why).
+                            if gasMixSelection.wrappedValue == nil {
+                                Text("—").tag(StandardGasMix?.none)
+                            }
+                            ForEach(StandardGasMix.pickerChoices(current: gasMixSelection.wrappedValue), id: \.self) { mix in
+                                Text(verbatim: mix.displayName).tag(StandardGasMix?.some(mix))
+                            }
+                        } label: {
                             Label {
                                 Text("Gas Type")
                                     .foregroundStyle(.primary)
@@ -3440,12 +3484,8 @@ struct EditGazView: View {
                                 Image(systemName: "bubbles.and.sparkles")
                                     .foregroundStyle(.purple)
                             }
-                            Spacer()
-                            Text(verbatim: autoGasLabel)
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.green)
                         }
+                        .tint(.purple)
 
                         // Oxygen
                         HStack {

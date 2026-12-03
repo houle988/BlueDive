@@ -129,4 +129,52 @@ struct GasBlendInputTests {
         #expect(retyped == 33)
         #expect(GasBlendInput.savedFraction(working: retyped ?? 0, original: 33, stored: stored) == 0.325)
     }
+
+    // MARK: Standard mixes
+
+    @Test func standardMixesAreValidAndDistinct() {
+        for mix in StandardGasMix.standard {
+            #expect(GasBlendInput.issue(o2Text: GasBlendInput.percentText(mix.o2),
+                                        heText: GasBlendInput.percentText(mix.he)) == nil, "\(mix)")
+        }
+        #expect(Set(StandardGasMix.standard).count == StandardGasMix.standard.count)
+    }
+
+    @Test func pickerChoicesAddOnlyANonStandardCurrentMix() {
+        #expect(StandardGasMix.pickerChoices(current: StandardGasMix(o2: 32, he: 0)) == StandardGasMix.standard)
+        #expect(StandardGasMix.pickerChoices(current: nil) == StandardGasMix.standard)
+        let custom = StandardGasMix(o2: 19, he: 33)
+        #expect(StandardGasMix.pickerChoices(current: custom) == [custom] + StandardGasMix.standard)
+    }
+
+    /// The FR's list, by gas family (language-independent): Air, three Nitrox, Oxygen, four Trimix.
+    @Test func standardMixesAreTheRequestedFamilies() {
+        let families = StandardGasMix.standard.map {
+            TankData(o2: Double($0.o2) / 100, he: Double($0.he) / 100).gasName
+        }
+        #expect(families == ["Air", "Nitrox", "Nitrox", "Nitrox", "Oxygen", "Trimix", "Trimix", "Trimix", "Trimix"])
+    }
+
+    @Test func selectionIsTheFieldsMixOnlyWhileItIsValid() {
+        #expect(StandardGasMix.selection(o2Text: "21", heText: "35") == StandardGasMix(o2: 21, he: 35))
+        #expect(StandardGasMix.selection(o2Text: " 32 ", heText: "0") == StandardGasMix(o2: 32, he: 0))
+        for (o2, he) in [("abc", "0"), ("", "0"), ("32", ""), ("18.5", "0"), ("0", "0"), ("60", "50"), ("21", "100")] {
+            #expect(StandardGasMix.selection(o2Text: o2, heText: he) == nil, "\(o2)/\(he)")
+        }
+    }
+
+    /// Choosing a mix writes text that reads back as that mix in every region, and a percentage
+    /// equal to the shown one keeps the stored fraction on save.
+    @Test func choosingAMixRoundTripsAndKeepsAnUnchangedFraction() {
+        for identifier in ["en_CA", "fr_CA", "de_DE"] {
+            let locale = Locale(identifier: identifier)
+            for mix in StandardGasMix.standard {
+                let selection = StandardGasMix.selection(o2Text: GasBlendInput.percentText(mix.o2, locale: locale),
+                                                         heText: GasBlendInput.percentText(mix.he, locale: locale))
+                #expect(selection == mix, "\(identifier) \(mix)")
+            }
+        }
+        let stored = 0.319
+        #expect(GasBlendInput.savedFraction(working: 32, original: 32, stored: stored) == stored)
+    }
 }
