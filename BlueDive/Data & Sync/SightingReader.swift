@@ -15,6 +15,8 @@ nonisolated enum SightingReader {
         let diveID: UUID
         let divePID: PersistentIdentifier
         let timestamp: Date
+        /// The dive's `importUTCOffsetSeconds`, to read `timestamp` as its clock time.
+        let importUTCOffsetSeconds: Int?
         let name: String
         let count: Int
         /// The catalogue species: linked, or known by the sighting's name (a sighting that
@@ -35,11 +37,11 @@ nonisolated enum SightingReader {
         let context = ModelContext(container)
         context.author = author
         var diveQuery = FetchDescriptor<Dive>()
-        diveQuery.propertiesToFetch = [\.id, \.timestamp, \.diverName]
+        diveQuery.propertiesToFetch = [\.id, \.timestamp, \.importUTCOffsetSeconds, \.diverName]
         let dives = ((try? context.fetch(diveQuery)) ?? []).filter {
             diverName == nil || $0.diverName.trimmingCharacters(in: .whitespaces) == diverName
         }
-        let diveInfo = Dictionary(dives.map { ($0.persistentModelID, ($0.id, $0.timestamp)) },
+        let diveInfo = Dictionary(dives.map { ($0.persistentModelID, ($0.id, $0.timestamp, $0.importUTCOffsetSeconds)) },
                                   uniquingKeysWith: { first, _ in first })
         if Task.isCancelled { return [] }
         var sightQuery = FetchDescriptor<MarineSight>()
@@ -51,10 +53,11 @@ nonisolated enum SightingReader {
         for (index, entry) in sights.enumerated() {
             if index % 5_000 == 4_999, Task.isCancelled { return [] }
             // A sighting of a dive not in `diveInfo` (another diver's) is left out.
-            guard let divePID = entry.dive?.persistentModelID, let (diveID, timestamp) = diveInfo[divePID] else { continue }
+            guard let divePID = entry.dive?.persistentModelID, let (diveID, timestamp, importOffset) = diveInfo[divePID] else { continue }
             let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { continue }
-            values.append(Value(diveID: diveID, divePID: divePID, timestamp: timestamp, name: name, count: entry.count,
+            values.append(Value(diveID: diveID, divePID: divePID, timestamp: timestamp, importUTCOffsetSeconds: importOffset,
+                                name: name, count: entry.count,
                                 speciesPID: entry.species?.persistentModelID ?? speciesByName[SpeciesCatalog.key(name)]))
         }
         return values

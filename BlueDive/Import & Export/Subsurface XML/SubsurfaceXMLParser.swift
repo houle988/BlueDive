@@ -969,7 +969,11 @@ final class SubsurfaceXMLParser: NSObject, XMLParserDelegate, @unchecked Sendabl
             marineLifeSeen:    [],
             decoStops:         tempDecoStops,
             rawDiveComputerData: nil,
-            fingerprintData:   nil
+            fingerprintData:   nil,
+            // Subsurface's date/time is the dive computer's clock time with no zone, read in
+            // the device's zone like the other XML formats.
+            importUTCOffsetSeconds: BlueDiveGlobalData.deviceImportOffset(for: tempDate).seconds,
+            importTimeZoneIdentifier: BlueDiveGlobalData.deviceImportOffset(for: tempDate).identifier
         ))
     }
 

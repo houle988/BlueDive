@@ -1042,7 +1042,7 @@ struct GearServiceView: View {
                                 .fontWeight(.semibold)
                                 .foregroundStyle(.primary)
                             
-                            Text(dive.timestamp, format: .dateTime.day().month().year().locale(locale))
+                            Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().locale(locale).inTimeZone(dive.importTimeZone)))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

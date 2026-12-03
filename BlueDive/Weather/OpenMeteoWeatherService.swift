@@ -99,7 +99,7 @@ enum OpenMeteoWeatherService {
         guard let coordinate = coordinate(for: dive) else { throw OpenMeteoWeatherError.noData }
 
         // The start as shown on the dive computer, independent of any time zone.
-        let wallClock = WallClock.components(ofStored: dive.timestamp)
+        let wallClock = dive.clockComponents
         guard let wallClockAsUTC = WallClock.utcCalendar.date(from: wallClock) else { throw OpenMeteoWeatherError.noData }
         // No time zone is more than 14 h ahead of UTC, so a wall-clock time more than 14 h
         // after now is in the future wherever the site is: reject it without sending the
@@ -135,7 +135,7 @@ enum OpenMeteoWeatherService {
             // and looking one up would send the coordinates to another service.
             let siteZone = response.timezone.flatMap(TimeZone.init(identifier:))
                 ?? TimeZone(secondsFromGMT: offset) ?? .gmt
-            guard let instant = WallClock.instant(of: wallClock, in: siteZone) else { continue }
+            guard let instant = diveInstant(clockTime: wallClock, inSiteZone: siteZone) else { continue }
 
             // A dive later than now has no observed weather; the forecast API would return a
             // forecast, which must not be stored as the dive's weather.
@@ -175,6 +175,13 @@ enum OpenMeteoWeatherService {
         }
         if result.isEmpty { throw OpenMeteoWeatherError.noData }
         return result
+    }
+
+    /// The dive's real instant for the weather lookup: the dive computer's clock time
+    /// (`Dive.clockComponents`, read with the dive's import offset, captured before any request so
+    /// the dive is never read after an `await`) in the site's time zone.
+    static func diveInstant(clockTime: DateComponents, inSiteZone siteZone: TimeZone) -> Date? {
+        WallClock.instant(of: clockTime, in: siteZone)
     }
 
     // MARK: Dates (fixed formats: API parameters, not displayed text)

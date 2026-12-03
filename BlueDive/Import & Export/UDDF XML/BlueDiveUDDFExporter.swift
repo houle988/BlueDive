@@ -447,7 +447,7 @@ enum BlueDiveUDDFExporter {
 
         // ── informationbeforedive ────────────────────────────────────────
         lines.append("        <informationbeforedive>")
-        lines.append("          <datetime>\(formatISO8601(dive.timestamp))</datetime>")
+        lines.append("          <datetime>\(formatISO8601(dive.timestamp, offsetSeconds: dive.importUTCOffsetSeconds))</datetime>")
         if let num = dive.diveNumber {
             lines.append("          <divenumber>\(num)</divenumber>")
         }
@@ -686,10 +686,19 @@ enum BlueDiveUDDFExporter {
         String(format: "%.7f", value)
     }
 
-    private static func formatISO8601(_ date: Date) -> String {
+    /// ISO 8601 in UTC (`…Z`), or with a dive's recorded clock offset (`2026-03-10T10:00:00-04:00`:
+    /// the dive computer's clock time and its offset, the same instant), which the UDDF import
+    /// reads back as both.
+    private static func formatISO8601(_ date: Date, offsetSeconds: Int? = nil) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
+        guard let zone = offsetSeconds.flatMap({ TimeZone(secondsFromGMT: $0) }) else {
+            return formatter.string(from: date)
+        }
+        formatter.timeZone = zone
+        let text = formatter.string(from: date)
+        // The formatter writes a zero offset as "Z", which the import reads as "no clock zone".
+        return offsetSeconds == 0 && text.hasSuffix("Z") ? String(text.dropLast()) + "+00:00" : text
     }
 
     /// Parses a surface interval display string like "1h 36m" or "2d 1h 30m" into total minutes.

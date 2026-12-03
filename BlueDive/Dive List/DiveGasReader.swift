@@ -19,7 +19,7 @@ import SwiftData
 nonisolated enum DiveGasReader {
     static let author = "BlueDive.statistics"
 
-    struct Value: Sendable {
+    struct Value: Sendable, Equatable {
         /// L/min at the surface; 0 when the dive has no RMV.
         let rmv: Double
         /// bar/min; 0 when the dive has no SAC.

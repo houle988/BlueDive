@@ -141,6 +141,85 @@ struct CharacteristicSelectionTests {
         let fallback = BLECharacteristicSelector.select(indicateOnly)
         #expect(fallback.write == "w" && fallback.notify == "i")
     }
+
+    /// Halcyon Symbios: two characteristics with the same properties (read, write,
+    /// indicate); commands go to …0101, replies come on …0201, whatever the order or case.
+    @Test func halcyonSymbiosDirections() {
+        let rx = "00000101-8C3B-4F2C-A59E-8C08224F3253"
+        let tx = "00000201-8C3B-4F2C-A59E-8C08224F3253"
+        let both = [C(uuid: rx, canWriteWithoutResponse: false, canWrite: true, canNotify: false, canIndicate: true),
+                    C(uuid: tx, canWriteWithoutResponse: false, canWrite: true, canNotify: false, canIndicate: true)]
+        for chars in [both, both.reversed()] {
+            let selection = BLECharacteristicSelector.select(chars)
+            #expect(selection.write == rx)
+            #expect(selection.notify == tx)
+        }
+    }
+
+    /// Telit Terminal I/O (Heinrichs Weikamp on FEFB): data on UART Data RX/TX, never on the
+    /// credit characteristics, whatever their order; the credit pair is found.
+    @Test func telitTerminalIOLayout() {
+        let dataRX = "00000001-0000-1000-8000-008025000000"
+        let dataTX = "00000002-0000-1000-8000-008025000000"
+        let creditsRX = "00000003-0000-1000-8000-008025000000"
+        let creditsTX = "00000004-0000-1000-8000-008025000000"
+        let layout = [C(uuid: creditsRX, canWriteWithoutResponse: true, canWrite: true, canNotify: false, canIndicate: false),
+                      C(uuid: creditsTX, canWriteWithoutResponse: false, canWrite: false, canNotify: true, canIndicate: true),
+                      C(uuid: dataRX, canWriteWithoutResponse: true, canWrite: true, canNotify: false, canIndicate: false),
+                      C(uuid: dataTX, canWriteWithoutResponse: false, canWrite: false, canNotify: true, canIndicate: false)]
+        for chars in [layout, layout.reversed()] {
+            let selection = BLECharacteristicSelector.select(chars)
+            #expect(selection.write == dataRX)
+            #expect(selection.notify == dataTX)
+        }
+        let credits = BLECharacteristicSelector.terminalIOCredits(among: layout.map { $0.uuid.uppercased() })
+        #expect(credits?.grant == creditsRX.uppercased())
+        #expect(credits?.indicate == creditsTX.uppercased())
+        // An incomplete layout gets no handshake.
+        #expect(BLECharacteristicSelector.terminalIOCredits(among: [dataRX, dataTX, creditsRX]) == nil)
+    }
+
+    /// The OSTC Plus tested on 2.2 (u-blox module): one characteristic for both directions,
+    /// no credit handshake, selection unchanged.
+    @Test func ubloxOSTCHasNoCreditHandshake() {
+        let fifo = "2456E1B9-26E2-8F83-E744-F34F01E9D703"
+        let chars = [C(uuid: fifo, canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: false)]
+        let selection = BLECharacteristicSelector.select(chars)
+        #expect(selection.write == fifo && selection.notify == fifo)
+        #expect(BLECharacteristicSelector.terminalIOCredits(among: [fifo]) == nil)
+    }
+}
+
+struct TerminalIOCreditsTests {
+    @Test func initialGrantIsTheFullAllowance() {
+        var credits = TerminalIOCredits()
+        #expect(credits.initialGrant() == 254)
+        #expect(credits.remaining == 254 && credits.grantInFlight)
+    }
+
+    /// Topped back up to 254 once 32 or fewer are left, one grant at a time.
+    @Test func refillsBelowTheThreshold() {
+        var credits = TerminalIOCredits()
+        _ = credits.initialGrant()
+        credits.grantCompleted(succeeded: true)
+        for _ in 0..<221 { #expect(credits.notificationReceived() == nil) }
+        #expect(credits.remaining == 33)
+        #expect(credits.notificationReceived() == 222)
+        #expect(credits.remaining == 254)
+        // While that grant is unconfirmed, no other is sent.
+        for _ in 0..<230 { #expect(credits.notificationReceived() == nil) }
+        credits.grantCompleted(succeeded: true)
+        #expect(credits.notificationReceived() == 231)
+    }
+
+    /// A refused grant is taken back, and the next notification asks again.
+    @Test func refusedGrantIsRetried() {
+        var credits = TerminalIOCredits()
+        _ = credits.initialGrant()
+        credits.grantCompleted(succeeded: false)
+        #expect(credits.remaining == 0 && !credits.grantInFlight)
+        #expect(credits.notificationReceived() == 254)
+    }
 }
 
 

@@ -269,9 +269,12 @@ Output:
     species → <output> (a species catalogue file; name it .bluedive to open it in BlueDive)
              and a summary on screen.
 
-    Note: run this script on the same Mac where you will import into BlueDive.  All
-    date strings in the output are written in the local timezone of the machine
-    running the script, which is what the BlueDive XML parser expects.
+    Note: run this script on the same Mac where you will import into BlueDive.  A dive
+    start is written in the time zone MacDive shows the dive in (ZDIVE.ZTIMEZONE), with
+    that zone's offset (<importUTCOffsetSeconds>) and identifier (<importTimeZone>), so
+    BlueDive shows the same time and day as MacDive; a dive without one, and every other
+    date (gear, certifications), is written in the local timezone of the machine running
+    the script, which is what the BlueDive XML parser expects without an offset.
 
 Examples:
     python3 macdive_to_bluedive.py MacDive.sqlite dives.xml --export dives \\
@@ -302,9 +305,12 @@ Requirements: Python 3.8+  (no third-party packages needed)
 import argparse
 import base64
 import bisect
+import collections
+import io
 import json
 import math
 import os
+import plistlib
 import re
 import sqlite3
 import struct
@@ -314,6 +320,7 @@ import unicodedata
 import uuid as _uuid_mod
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -334,6 +341,86 @@ def coredata_to_str(ts):
         return ""
     dt = COREDATA_EPOCH + timedelta(seconds=float(ts))
     return dt.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _fixed_offset_seconds(name):
+    """Seconds east of UTC of a fixed-offset zone as Apple names it (GMT+0200, GMT-0530,
+    GMT+2, UTC+02:00), or None for any other name."""
+    m = re.fullmatch(r"(?:GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?", name)
+    if not m:
+        return None
+    hours, minutes = int(m.group(2)), int(m.group(3) or 0)
+    if minutes > 59:
+        return None
+    return (1 if m.group(1) == "+" else -1) * (hours * 3600 + minutes * 60)
+
+
+def macdive_time_zone(blob):
+    """The time zone MacDive shows a dive in (ZDIVE.ZTIMEZONE, an NSKeyedArchiver-archived
+    NSTimeZone: its name in NS.name, its rules in NS.data), as (tzinfo, identifier, name):
+
+    - a time zone database name (Europe/Zurich, GMT): its ZoneInfo, identifier = the name; a
+      name this Mac's database lacks: the rules archived with it, with no identifier;
+    - a fixed offset as Apple names it (GMT+0200, GMT+2, UTC+02:00, archived without rules):
+      that offset, with no identifier (BlueDive keeps it as an offset only);
+    - a name none of these reads: (None, None, name), counted in the summary.
+
+    None when the dive has no zone or the archive cannot be read."""
+    if not blob:
+        return None
+    try:
+        archive = plistlib.loads(bytes(blob))
+        objects = archive["$objects"]
+        def deref(value):
+            return objects[value.data] if isinstance(value, plistlib.UID) else value
+        root = deref(archive["$top"]["root"])
+        name = deref(root["NS.name"])
+        if isinstance(name, dict):      # a name archived as a string object of its own
+            name = name.get("NS.string")
+        data = deref(root.get("NS.data"))
+        if isinstance(data, dict):
+            data = data.get("NS.data")
+    except Exception:
+        return None
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        return ZoneInfo(name), name, name
+    except Exception:
+        pass
+    if isinstance(data, (bytes, bytearray)) and data:
+        try:
+            # Unknown to this Mac's time zone database, so to BlueDive on it: offset only.
+            return ZoneInfo.from_file(io.BytesIO(bytes(data)), key=name), None, name
+        except Exception:
+            pass
+    offset = _fixed_offset_seconds(name)
+    if offset is not None:
+        return timezone(timedelta(seconds=offset)), None, name
+    return None, None, name
+
+
+def dive_date_and_offset(ts, zone):
+    """A dive start for <date>, with its BlueDive import offset and zone identifier
+    (`zone` as returned by `macdive_time_zone`).
+
+    With MacDive's zone, the start is written as the clock time MacDive shows (ZRAWDATE, a
+    real moment, read in that zone), with the zone's offset at that moment as
+    <importUTCOffsetSeconds> and its identifier as <importTimeZone>, so BlueDive shows the
+    same time and day as MacDive wherever the logbook is viewed. The offset is written only
+    when BlueDive accepts it (a whole quarter hour within ±14 h). Without a zone, the start is
+    written in the local timezone of the machine running the script, with no offset, as
+    before."""
+    if ts is None or ts == 0:
+        return "", None, None
+    instant = COREDATA_EPOCH + timedelta(seconds=float(ts))
+    tzinfo, identifier = (zone[0], zone[1]) if zone else (None, None)
+    if tzinfo is not None:
+        local = instant.astimezone(tzinfo)
+        offset = int(local.utcoffset().total_seconds())
+        if abs(offset) <= 14 * 3600 and offset % 900 == 0:
+            return local.strftime("%Y-%m-%d %H:%M:%S"), offset, identifier
+    return instant.astimezone().strftime("%Y-%m-%d %H:%M:%S"), None, None
 
 
 def fmt_double(v):
@@ -1899,6 +1986,10 @@ class LibDC:
         if raw[:4] == b"SBEM":
             # Suunto EON Steel/Core dive file: libdivecomputer's download prepends the
             # dive's 32-bit timestamp before handing the file to the parser.
+            # The timestamp prepended here is MacDive's own date (ZRAWDATE, a UTC instant), not
+            # the device's clock, which only its file name held: good enough to decode the
+            # profile, but the date the parser then reports is our input, never evidence of the
+            # computer's clock (BlueDive's review treats a bare SBEM file as having no clock).
             ts = int(float(rawdate) + 978307200) if rawdate is not None else 0
             variants.append(struct.pack("<I", ts & 0xFFFFFFFF) + raw)
         if any(v == "Shearwater" for v, _, _ in descs):
@@ -2691,7 +2782,8 @@ def parse_macdive_xml_samples(xml_path):
     Parse a MacDive XML export and return a list of dive dicts for sample matching.
 
     Each dict:
-        date_str  – str  'YYYY-MM-DD HH:MM:SS' as exported (local time of source Mac)
+        date_str  – str  'YYYY-MM-DD HH:MM:SS' as exported (the time MacDive shows; see
+                     macdive_date_check for the zone it is in)
         diver     – str  diver name from <diver> element
         duration  – float | None  dive duration in seconds from <duration>
         samples   – list of sample dicts
@@ -2878,6 +2970,34 @@ def _detect_consensus_offset(xml_dives, sqlite_utc_index):
                                                         (abs(off) == abs(best_off) and off > best_off))):
             best_hits, best_off = hits, off
     return best_off, best_hits
+
+
+def macdive_date_check(rows, pk_to_xml):
+    """Counts only: for each dive matched to the MacDive XML export, how its exported <date>
+    relates to ZRAWDATE (in UTC) — by the dive's MacDive zone, by this Mac's zone, at 0, or
+    otherwise — split into dives with and without a MacDive zone. Shows which zone MacDive
+    displays each kind of dive in; nothing is derived from it per dive (the match is a
+    heuristic)."""
+    counts = {"with a MacDive zone": collections.Counter(), "without a MacDive zone": collections.Counter()}
+    for pk, ts, blob in rows:
+        xml = (pk_to_xml.get(pk) or {}).get("date_str")
+        if not xml or not ts:
+            continue
+        try:
+            shown = datetime.strptime(xml, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        instant = COREDATA_EPOCH + timedelta(seconds=float(ts))
+        delta = round((shown - instant.replace(tzinfo=None)).total_seconds() / 60)
+        mac = round(instant.astimezone().utcoffset().total_seconds() / 60)
+        zone = macdive_time_zone(blob)
+        group = "with a MacDive zone" if zone else "without a MacDive zone"
+        zone_min = (round(instant.astimezone(zone[0]).utcoffset().total_seconds() / 60)
+                    if zone and zone[0] is not None else None)
+        labels = [label for label, value in (("its MacDive zone", zone_min), ("this Mac's zone", mac),
+                                             ("UTC", 0)) if value is not None and delta == value]
+        counts[group][" = ".join(labels) or "other"] += 1
+    return counts
 
 
 def match_samples_to_dives(xml_dives, sqlite_utc_index, xml_depth_in_feet=False):
@@ -3074,6 +3194,7 @@ def match_samples_to_dives(xml_dives, sqlite_utc_index, xml_depth_in_feet=False)
             "temp_high": xd.get("temp_high"),
             "temp_low":  xd.get("temp_low"),
             "temp_air":  xd.get("temp_air"),
+            "date_str":  xd.get("date_str"),
         }
 
     # Second pass — retry no_match dives from the narrow-window pass against the full
@@ -3175,6 +3296,7 @@ def match_samples_to_dives(xml_dives, sqlite_utc_index, xml_depth_in_feet=False)
                 "temp_high": xd.get("temp_high"),
                 "temp_low":  xd.get("temp_low"),
                 "temp_air":  xd.get("temp_air"),
+                "date_str":  xd.get("date_str"),
             }
             print(f"  Note: full-sweep retry matched {xd['date_str']} ({xd['diver']})",
                   file=sys.stderr)
@@ -3512,12 +3634,20 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
                {col_or_null(dc, 'ZDECOMODEL')},
                {col_or_null(dc, 'ZWEIGHT')},
                {raw_col},
-               {pt_col}
+               {pt_col},
+               {col_or_null(dc, 'ZTIMEZONE')}
         FROM ZDIVE
         ORDER BY {order_expr} ASC
     """
     cur.execute(sql)
     rows = cur.fetchall()
+
+    # Which zone MacDive shows each kind of dive in, from the dives matched to its XML export.
+    if pk_to_xml_temps:
+        _date_check = macdive_date_check([(r[0], r[2], r[-1]) for r in rows], pk_to_xml_temps)
+        print("  MacDive XML dates vs ZRAWDATE (dives matched to the export):")
+        for _group, _counts in _date_check.items():
+            print(f"    {_group:<24}: " + (", ".join(f"{k} {v}" for k, v in _counts.most_common()) or "none"))
 
     # Calibration counters: track how many values used XML (unit-verified) vs SQLite fallback.
     _n_xml_press  = 0
@@ -3535,6 +3665,8 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
     _n_raw_vals   = _collections.Counter()   # dive values taken from raw data instead of MacDive
     _n_unmatched  = _collections.Counter()   # computer tanks MacDive did not have
     _n_dup_tanks  = _collections.Counter()   # --drop-duplicate-tanks removals
+    _n_tz         = _collections.Counter()   # how each dive start's time zone was written
+    _tz_unread: set = set()                  # MacDive zone names that could not be read
     print("  Profile source per dive:")
 
     # Per-dive unit log setup.
@@ -3573,7 +3705,7 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
          surf_int, rating, repetitive, notes, visibility, weather,
          current, surf_cond, entry_type, dive_master, dive_op,
          skipper, boat, temp_air, temp_high, temp_low, cns,
-         is_deco, deco_model, weight, raw_data, parser_type) = row
+         is_deco, deco_model, weight, raw_data, parser_type, tz_blob) = row
 
         # Resolve computer name & serial
         comp_name, comp_serial = "", ""
@@ -3904,7 +4036,21 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
         lines.append(xtag("sourceImport",      "MacDive",                             indent=4))
 
         # Basic info
-        lines.append(xtag("date",           coredata_to_str(ts),             indent=4))
+        _zone = macdive_time_zone(tz_blob)
+        _date_str, _import_offset, _import_zone = dive_date_and_offset(ts, _zone)
+        if _import_offset is not None:
+            _n_tz["with a zone identifier" if _import_zone else "with an offset only (fixed-offset zone)"] += 1
+            if _import_zone in ("GMT", "UTC"):
+                _n_tz["GMT"] += 1
+        elif _zone is None:
+            _n_tz["in this Mac's zone (no zone in MacDive)"] += 1
+        else:
+            _n_tz["in this Mac's zone (zone not readable)"] += 1
+            _tz_unread.add(_zone[2] or "?")
+        lines.append(xtag("date",           _date_str,                       indent=4))
+        if _import_offset is not None:
+            lines.append(xtag("importUTCOffsetSeconds", str(_import_offset), indent=4))
+            lines.append(xtag("importTimeZone", _import_zone,                indent=4))
         lines.append(xtag("identifier",     str(uuid or ""),                  indent=4))
         try:
             _rating_str = str(round(float(rating))) if rating is not None else ""
@@ -4271,6 +4417,16 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
         + ("on" if import_unmatched_tanks else "off") + "): "
         + (", ".join(f"{k} {v}" for k, v in _n_unmatched.items()) or "none"),
     ]
+    _src_summary.append("  Dive start time zones (MacDive's ZTIMEZONE):")
+    for _key in ("with a zone identifier", "with an offset only (fixed-offset zone)",
+                 "in this Mac's zone (no zone in MacDive)", "in this Mac's zone (zone not readable)"):
+        if _n_tz[_key]:
+            _src_summary.append(f"    {_n_tz[_key]:5d}  {_key}")
+    if _tz_unread:
+        _src_summary.append("    zones not readable: " + ", ".join(sorted(_tz_unread)))
+    if _n_tz["GMT"]:
+        _src_summary.append(f"    {_n_tz['GMT']:5d}  of them in GMT (often a Shearwater download): MacDive stored "
+                            "their clock time as UTC; BlueDive shows the same time and keeps that moment")
     _src_summary += ["  " + line for line in critter_summary(written_critters, critter_images, critters_skipped)]
     if _raw_reasons:
         _src_summary.append("  Raw data not used (# = number):")
@@ -5120,7 +5276,8 @@ def _run_wizard():
         print(f"  {n}. {f} — {steps[f]}")
     print()
     print("To import on an iPhone or iPad, copy the folder there first (AirDrop or iCloud Drive).")
-    print("Dates are written in this Mac's time zone: import on a device set to the same time zone.")
+    print("Dive times are written in the time zone MacDive shows them in; dives without one, and")
+    print("gear and certification dates, in this Mac's time zone: import on a device set to it.")
     try:
         if _wiz_yes_no("Open the folder in Finder?", True):
             run_quiet(["open", str(folder)])

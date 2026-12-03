@@ -9,6 +9,8 @@ import AppKit
 struct DataManagementSettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(DiveStore.self) private var store
+    /// Closes the Settings sheet, for the Mac close button of the pages pushed from here.
+    @Environment(\.sheetDismiss) private var sheetDismiss
     @State private var showingResetAlert = false
     @State private var showingEraseAllDataAlert = false
     private enum ErasePhase {
@@ -175,6 +177,8 @@ struct DataManagementSettingsView: View {
                         )
                 )
                 .padding(.horizontal)
+
+                olderDiveTimesCard
 
                 VStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -449,6 +453,50 @@ struct DataManagementSettingsView: View {
     }
 
     // MARK: - Restore
+
+    /// Opens Review Older Dive Times, which records the import time zone of the dives saved
+    /// before BlueDive recorded it (`ImportZoneReviewView`).
+    private var olderDiveTimesCard: some View {
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                NavigationLink {
+                    ImportZoneReviewView()
+                        .closeSheetButtonOnMac(sheetDismiss)
+                } label: {
+                    HStack {
+                        Label("Review Older Dive Times", systemImage: "clock.arrow.circlepath")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    // The padding sits inside the link so the whole card responds, not only the
+                    // drawn label (a borderless button only responds where something is drawn).
+                    .padding()
+                    .contentShape(Rectangle())
+                }
+                .borderlessButton()
+            }
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
+            Text("Give dives saved before BlueDive recorded time zones the zone they were imported in, so their time shows the same on every device.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                )
+        )
+        .padding(.horizontal)
+    }
 
     /// Restore backup: picks an unzipped backup and prepares it (`RestorePrepareSheet`); the
     /// restore runs at the next launch. A prepared restore can be cancelled here.

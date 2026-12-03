@@ -304,8 +304,16 @@ nonisolated struct OxygenExposure: Sendable, Equatable {
     /// The share of the CNS carried into the dive left at its end (`cnsSurfaceFade`): below 1 only
     /// for a merged dive with a surface interval inside it.
     var cnsSurfaceFade: Double = 1
+    /// `Dive.calendarDate` of the start: the calendar day the OTU totals count the dive in, the
+    /// dive computer's clock day (nil means `start`, a dive without a clock offset).
+    var calendarDate: Date? = nil
 
     var isCalculable: Bool { otu != nil }
+
+    /// The start's calendar day in `calendar` (the day of the dive computer's clock time).
+    func day(in calendar: Calendar) -> Date {
+        calendar.startOfDay(for: calendarDate ?? start)
+    }
 }
 
 /// `dive`'s oxygen exposure. Decodes the dive's profile; called on the main actor for the dive
@@ -315,8 +323,10 @@ nonisolated func oxygenExposure(for dive: Dive) -> OxygenExposure {
     let start = dive.timestamp
     // The profile's length (its last sample), else the stored dive time.
     let end = start.addingTimeInterval(Double(max(0, dive.profileDurationSeconds)))
+    let calendarDate = WallClock.calendarDate(of: start, offsetSeconds: dive.importUTCOffsetSeconds)
     let unknown = OxygenExposure(diveID: dive.id, start: start, end: end, otu: nil,
-                                 cnsSingleExposure: nil, cns24Hours: nil, minutesAboveTable: 0)
+                                 cnsSingleExposure: nil, cns24Hours: nil, minutesAboveTable: 0,
+                                 calendarDate: calendarDate)
     // `buildPPO2Map` assumes the first tank when a multi-tank dive records no gas in use, which
     // is the chart's convention; for the exposure that would be a guess (an O₂ deco tank listed
     // first would be breathed at depth), so such a dive has no value when its tanks hold
@@ -342,7 +352,8 @@ nonisolated func oxygenExposure(for dive: Dive) -> OxygenExposure {
     return OxygenExposure(diveID: dive.id, start: start, end: end, otu: otu,
                           cnsSingleExposure: single, cns24Hours: daily,
                           minutesAboveTable: minutesAbove,
-                          cnsSurfaceFade: cnsSurfaceFade(times: times, ppo2: ppo2, atSurface: atSurface))
+                          cnsSurfaceFade: cnsSurfaceFade(times: times, ppo2: ppo2, atSurface: atSurface),
+                          calendarDate: calendarDate)
 }
 
 /// True when a sample's ppO₂ would come from the gas mix (no reported ppO₂, no O₂ cell, no
@@ -362,6 +373,8 @@ nonisolated func gasInUseIsUnknown(samples: [DiveProfilePoint], tanks: [TankData
 struct OxygenExposureInputs: Equatable {
     let diveID: UUID
     let start: Date
+    /// The clock offset, which decides the calendar day the OTU totals count the dive in.
+    let importUTCOffsetSeconds: Int?
     let durationSeconds: Int
     let sampleCount: Int
     let firstSampleID: UUID?
@@ -376,6 +389,7 @@ struct OxygenExposureInputs: Equatable {
         let samples = dive.profileSamples
         diveID = dive.id
         start = dive.timestamp
+        importUTCOffsetSeconds = dive.importUTCOffsetSeconds
         durationSeconds = dive.resolvedDurationSeconds
         sampleCount = samples.count
         firstSampleID = samples.first?.id
@@ -516,16 +530,18 @@ nonisolated struct MultiDayOxygenExposure: Sendable, Equatable {
         cnsCarriedAtEnd = carried.map { $0 * current.cnsSurfaceFade }
         cnsAtEnd = cnsCarriedAtEnd.flatMap { left in current.cnsSingleExposure.map { left + $0 } }
 
-        let today = calendar.startOfDay(for: current.start)
-        otuDay = Self.sum(all.filter { calendar.startOfDay(for: $0.start) == today }.map(\.otu))
+        // Calendar days are the dive computer's clock days (`day(in:)`), so the totals do not
+        // change with the time zone the logbook is viewed in.
+        let today = current.day(in: calendar)
+        otuDay = Self.sum(all.filter { $0.day(in: calendar) == today }.map(\.otu))
 
-        let diveDays = Set(all.map { calendar.startOfDay(for: $0.start) })
+        let diveDays = Set(all.map { $0.day(in: calendar) })
         let days = Self.seriesDays(endingOn: today, diveDays: diveDays, calendar: calendar)
         seriesDays = days.count
         seriesIsCapped = days.count >= Self.maximumSeriesDays
             && Self.dayBefore(days.last, hasADiveIn: diveDays, calendar: calendar)
         let seriesDaySet = Set(days)
-        otuSeries = Self.sum(all.filter { seriesDaySet.contains(calendar.startOfDay(for: $0.start)) }.map(\.otu))
+        otuSeries = Self.sum(all.filter { seriesDaySet.contains($0.day(in: calendar)) }.map(\.otu))
     }
 
     private static func dayBefore(_ day: Date?, hasADiveIn diveDays: Set<Date>, calendar: Calendar) -> Bool {
@@ -609,10 +625,21 @@ nonisolated struct MultiDayOxygenExposure: Sendable, Equatable {
     /// day (plus one dive of the day before a full series). Reads no profile.
     static func candidateIDs(diveID: UUID, start: Date, others: [(id: UUID, timestamp: Date)],
                              calendar: Calendar) -> [UUID] {
-        let earliest = start.addingTimeInterval(-Double(maximumSeriesDays + 1) * 86400)
+        candidateIDs(diveID: diveID, start: start, startCalendarDate: start,
+                     others: others.map { (id: $0.id, timestamp: $0.timestamp, calendarDate: $0.timestamp) },
+                     calendar: calendar)
+    }
+
+    /// The same, with each dive's calendar day taken from its `calendarDate` (the dive
+    /// computer's clock day, as `init(current:earlier:calendar:)` counts the days).
+    static func candidateIDs(diveID: UUID, start: Date, startCalendarDate: Date,
+                             others: [(id: UUID, timestamp: Date, calendarDate: Date)],
+                             calendar: Calendar) -> [UUID] {
+        // A day either side of the series for the clock days of dives in other zones.
+        let earliest = start.addingTimeInterval(-Double(maximumSeriesDays + 2) * 86400)
         let before = others.filter { $0.id != diveID && $0.timestamp <= start && $0.timestamp >= earliest }
-        let diveDays = Set(before.map { calendar.startOfDay(for: $0.timestamp) })
-        let series = seriesDays(endingOn: calendar.startOfDay(for: start), diveDays: diveDays, calendar: calendar)
+        let diveDays = Set(before.map { calendar.startOfDay(for: $0.calendarDate) })
+        let series = seriesDays(endingOn: calendar.startOfDay(for: startCalendarDate), diveDays: diveDays, calendar: calendar)
         let days = Set(series)
         let sorted = before.sorted { $0.timestamp > $1.timestamp }
         // The series days, plus any dive that started within `twentyFourHourReach` before this one:
@@ -620,13 +647,13 @@ nonisolated struct MultiDayOxygenExposure: Sendable, Equatable {
         // started has no other dive (and so is not in the series).
         let reachStart = start.addingTimeInterval(-twentyFourHourReach)
         var ids = sorted.filter {
-            days.contains(calendar.startOfDay(for: $0.timestamp)) || $0.timestamp >= reachStart
+            days.contains(calendar.startOfDay(for: $0.calendarDate)) || $0.timestamp >= reachStart
         }.map(\.id)
         // When the series fills the counted days, one dive of the day before tells whether it is
         // longer (`seriesIsCapped`); it counts in no total.
         if series.count >= maximumSeriesDays, let last = series.last,
            let previous = calendar.date(byAdding: .day, value: -1, to: last),
-           let dive = sorted.first(where: { calendar.startOfDay(for: $0.timestamp) == calendar.startOfDay(for: previous) }) {
+           let dive = sorted.first(where: { calendar.startOfDay(for: $0.calendarDate) == calendar.startOfDay(for: previous) }) {
             ids.append(dive.id)
         }
         return ids
@@ -640,8 +667,9 @@ func oxygenExposureCandidateIDs(for dive: Dive, in store: DiveStore) -> [UUID] {
     let diver = dive.diverName.trimmingCharacters(in: .whitespaces)
     let others = store.cachedSummaries
         .filter { $0.diverName == diver }
-        .map { (id: $0.id, timestamp: $0.timestamp) }
+        .map { (id: $0.id, timestamp: $0.timestamp, calendarDate: $0.calendarDate) }
     return MultiDayOxygenExposure.candidateIDs(diveID: dive.id, start: dive.timestamp,
+                                               startCalendarDate: dive.calendarDate,
                                                others: others, calendar: .current)
 }
 

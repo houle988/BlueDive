@@ -528,6 +528,8 @@ private struct OxygenExposureFeeder: View {
     private struct CandidateKey: Equatable {
         let diveID: UUID
         let start: Date
+        /// The clock offset decides the dive's calendar day, so which days' dives count.
+        let importUTCOffsetSeconds: Int?
         let diver: String
         let summariesVersion: Int
     }
@@ -553,7 +555,8 @@ private struct OxygenExposureFeeder: View {
 
     var body: some View {
         Color.clear
-            .task(id: CandidateKey(diveID: dive.id, start: dive.timestamp, diver: dive.diverName,
+            .task(id: CandidateKey(diveID: dive.id, start: dive.timestamp,
+                                   importUTCOffsetSeconds: dive.importUTCOffsetSeconds, diver: dive.diverName,
                                    summariesVersion: summariesVersion)) {
                 let ids = store.map { oxygenExposureCandidateIDs(for: dive, in: $0) } ?? []
                 if ids != candidateIDs { candidateIDs = ids }

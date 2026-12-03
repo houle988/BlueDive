@@ -12,6 +12,7 @@ import UIKit
 struct EditMenuStatsView: View {
     @Bindable var dive: Dive
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var modelContext
     @Environment(DiveStore.self) private var store
     @AppStorage("autoSequenceEnabled") private var autoSequenceEnabled = UserPreferences.Defaults.autoSequenceEnabled
@@ -51,6 +52,20 @@ struct EditMenuStatsView: View {
     @State private var workingComputerName: String
     @State private var workingSerialNumber: String
     @State private var workingTimestamp: Date
+    /// The Import Time Zone being edited (`Dive.importUTCOffsetSeconds` / `importTimeZoneIdentifier`),
+    /// written on save only when the user picked one (`importZoneTouched`).
+    @State private var workingImportOffset: Int?
+    @State private var workingImportZoneID: String?
+    @State private var importZoneTouched = false
+    /// The start and Import Time Zone offset when the editor opened. Another device can record
+    /// the dive's zone while the editor is open (Review Older Dive Times, then iCloud sync):
+    /// the row and the start picker keep showing the zone they opened with, and an edited start
+    /// is saved as the clock time the user saw (`startInDiveZone`).
+    @State private var initialTimestamp: Date
+    @State private var initialImportOffset: Int?
+    /// Camera-clock corrections that would keep this dive's photos in place after an Import Time Zone
+    /// change (`Dive.photoCorrections(forImportOffset:)`); non-nil while Save asks.
+    @State private var pendingPhotoCorrections: [UUID: Double]?
 
     init(dive: Dive) {
         self.dive = dive
@@ -85,6 +100,74 @@ struct EditMenuStatsView: View {
         _workingComputerName  = State(initialValue: dive.computerName)
         _workingSerialNumber  = State(initialValue: dive.computerSerialNumber ?? "")
         _workingTimestamp     = State(initialValue: dive.timestamp)
+        _workingImportOffset   = State(initialValue: dive.importUTCOffsetSeconds)
+        _workingImportZoneID   = State(initialValue: dive.importTimeZoneIdentifier)
+        _initialTimestamp      = State(initialValue: dive.timestamp)
+        _initialImportOffset   = State(initialValue: dive.importUTCOffsetSeconds)
+    }
+
+    /// The zone the start time is shown and edited in: the Import Time Zone being edited, else
+    /// the device's (a dive without one, as before).
+    private var workingImportZone: TimeZone {
+        WallClock.zone(offsetSeconds: workingImportOffset) ?? .autoupdatingCurrent
+    }
+
+    /// "UTC−04:00 · Atlantic Time", "UTC−04:00" (no identifier), or nil when not recorded.
+    private var workingImportZoneText: String? {
+        guard let offset = workingImportOffset else { return nil }
+        let offsetText = DiveTimeZonePicker.utcOffsetText(offset)
+        guard let zoneID = workingImportZoneID, let zone = TimeZone(identifier: zoneID),
+              let name = zone.localizedName(for: .generic, locale: locale) else { return offsetText }
+        return offsetText + " · " + name
+    }
+
+    /// Import Time Zone: the zone the dive's time was read in at import. A recorded zone is a fact and
+    /// reads the time back correctly anywhere, so it is shown read-only (changing it could only
+    /// break the time shown); an older dive without one gets the "Where was this dive imported?"
+    /// picker.
+    @ViewBuilder
+    private var importedInRow: some View {
+        if initialImportOffset != nil {
+            HStack {
+                Text("Import Time Zone", comment: "Dive editor row and page title: the time zone the dive's time was read in when it was downloaded or imported")
+                Spacer()
+                Text(verbatim: workingImportZoneText ?? "")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            importedInPickerRow
+        }
+    }
+
+    private var importedInPickerRow: some View {
+        NavigationLink {
+            DiveTimeZonePicker(diveStart: workingTimestamp,
+                               siteCoordinate: OpenMeteoWeatherService.coordinate(for: dive),
+                               selectedIdentifier: workingImportZoneID) { zone in
+                // The stored start is kept: only how it reads back changes (the picker above
+                // shows the new clock time at once).
+                // A zone whose offset is not storable (only historical local mean times) is ignored.
+                guard let offset = Dive.importOffset(of: zone, at: workingTimestamp) else { return }
+                workingImportOffset = offset
+                workingImportZoneID = zone.identifier
+                importZoneTouched = true
+            }
+            .closeSheetButtonOnMac { dismiss() }
+        } label: {
+            HStack {
+                Text("Import Time Zone", comment: "Dive editor row and page title: the time zone the dive's time was read in when it was downloaded or imported")
+                Spacer()
+                if let text = workingImportZoneText {
+                    Text(verbatim: text)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Not recorded")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 
     private var tagsArray: [String] {
@@ -325,6 +408,9 @@ struct EditMenuStatsView: View {
                     Section {
                         DatePicker("Date & Time", selection: $workingTimestamp, displayedComponents: [.date, .hourAndMinute])
                             .adaptiveDatePickerStyle()
+                            // The dive computer's clock time, as the dive page shows it.
+                            .environment(\.timeZone, workingImportZone)
+                        importedInRow
                     } header: {
                         MenuSectionHeader(title: "Date & Time", icon: "calendar", color: .indigo)
                     }
@@ -708,11 +794,82 @@ struct EditMenuStatsView: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    Button("Save") { saveAskingAboutPhotos() }
                         .bold()
                 }
             }
+            // Both choices save the new zone; they decide only whether the photos follow the dive.
+            // The corrections reach the buttons as the presented value, so they do not depend on
+            // whether the alert clears `pendingPhotoCorrections` before or after an action runs.
+            .alert(Text("Move the photos with the dive?", comment: "Alert title on saving a dive whose Import Time Zone changed: its photos would move on the profile"),
+                   isPresented: Binding(get: { pendingPhotoCorrections != nil },
+                                        set: { if !$0 { pendingPhotoCorrections = nil } }),
+                   presenting: pendingPhotoCorrections) { corrections in
+                Button { save(photoCorrections: corrections) } label: {
+                    Text("Move Photos with the Dive", comment: "Alert button: correct the photos' camera time so they stay at their place on the dive profile")
+                }
+                Button { save() } label: {
+                    Text("Keep Photos' Camera Time", comment: "Alert button: save the new zone and leave the photos' camera time unchanged")
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { corrections in
+                Text(verbatim: photoPromptMessage(for: corrections))
+            }
         }
+    }
+
+    /// The prompt's message, with the dive's time change ("+1h") when every moved photo shifts
+    /// by the same amount (the usual case), else without it.
+    private func photoPromptMessage(for corrections: [UUID: Double]) -> String {
+        let amounts = Set(corrections.values.map { $0.rounded() })
+        if amounts.count == 1, let amount = amounts.first, let text = WallClock.signedDuration(amount, locale: locale) {
+            return String(format: NSLocalizedString("The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                                    bundle: .forAppLanguage(),
+                                                    value: "The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                                    comment: "Import Time Zone change prompt (photos would move): %@ is the change of the dive's time, e.g. +1h"),
+                          text)
+        }
+        return NSLocalizedString("The dive's time changes. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                 bundle: .forAppLanguage(),
+                                 value: "The dive's time changes. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                 comment: "Import Time Zone change prompt when the photos would move by different amounts")
+    }
+
+    /// Saves, first asking whether to keep the photos in place when an Import Time Zone change
+    /// would move them on the profile (their camera time is compared with the dive's new time).
+    private func saveAskingAboutPhotos() {
+        let corrections = photoCorrectionsForZoneChange()
+        if corrections.isEmpty {
+            save()
+        } else {
+            pendingPhotoCorrections = corrections
+        }
+    }
+
+    /// The zone the user picked, resolved at the start being saved (`Dive.importZoneChoice`):
+    /// its offset at that start, which may differ from the one shown when the date was moved
+    /// across the zone's daylight-saving change after picking it. Nil when none was picked.
+    private var pickedImportZone: (offsetSeconds: Int, start: Date)? {
+        guard importZoneTouched, let zoneID = workingImportZoneID, let zone = TimeZone(identifier: zoneID) else { return nil }
+        return dive.importZoneChoice(zone, pickedStart: workingTimestamp, shownOffset: workingImportOffset)
+    }
+
+    /// An edited start, as a date `Dive.applyEditedStart` reads as the clock time the picker
+    /// showed: unchanged unless the dive's offset changed since the editor opened (a zone
+    /// recorded on another device), when the same clock time is re-read in the dive's zone.
+    private func startInDiveZone(_ picked: Date) -> Date {
+        guard dive.importUTCOffsetSeconds != initialImportOffset else { return picked }
+        var shown = Calendar(identifier: .gregorian)
+        shown.timeZone = workingImportZone
+        let clock = shown.dateComponents([.year, .month, .day, .hour, .minute, .second], from: picked)
+        return WallClock.instant(of: clock, in: dive.importTimeZone) ?? picked
+    }
+
+    /// The corrections that keep each photo at its place when the chosen zone replaces the
+    /// dive's offset (its start unchanged; a start time edited too moves the photos as before).
+    private func photoCorrectionsForZoneChange() -> [UUID: Double] {
+        guard let picked = pickedImportZone else { return [:] }
+        return dive.photoCorrections(forImportOffset: picked.offsetSeconds)
     }
 
     /// Accepted duration range in minutes (about 69 days). Rejecting values outside it keeps
@@ -727,7 +884,9 @@ struct EditMenuStatsView: View {
         return minutes
     }
 
-    private func save() {
+    /// - Parameter photoCorrections: camera-clock corrections the user accepted to keep the
+    ///   photos in place after an Import Time Zone change, added to each photo's correction.
+    private func save(photoCorrections: [UUID: Double] = [:]) {
         // An untouched field keeps the stored value at full precision (the text is rounded).
         dive.maxDepth     = prefilledMaxDepth.resolve(workingMaxDepthText) ?? workingMaxDepth
         dive.averageDepth = prefilledAvgDepth.resolve(workingAvgDepthText) ?? workingAvgDepth
@@ -773,20 +932,22 @@ struct EditMenuStatsView: View {
         // Seconds must always be written back exactly as they were recorded by the dive computer.
         // The picker never exposes seconds to the user, so discarding them would silently destroy
         // sub-minute precision that the dive computer captured (e.g. surface-interval calculations).
-        var timestampDidChange = false
-        // The picker offers .hourAndMinute only (seconds are unavailable on macOS) —
-        // graft the original seconds back so they are never lost.
-        let cal = Calendar.current
-        var newComponents = cal.dateComponents([.year, .month, .day, .hour, .minute], from: workingTimestamp)
-        newComponents.second = cal.component(.second, from: dive.timestamp)
-        if let rebuilt = cal.date(from: newComponents) {
-            let origFloor = floor(dive.timestamp.timeIntervalSinceReferenceDate)
-            let newFloor = floor(rebuilt.timeIntervalSinceReferenceDate)
-            if origFloor != newFloor {
-                dive.timestamp = rebuilt
-                timestampDidChange = true
-            }
+        // An Import Time Zone the user picked first: the start time below is read in it.
+        var pickedStart = workingTimestamp
+        if let picked = pickedImportZone {
+            dive.applyImportTimeZone(offsetSeconds: picked.offsetSeconds, identifier: workingImportZoneID,
+                                     photoCorrections: photoCorrections)
+            pickedStart = picked.start
+        } else if workingTimestamp != initialTimestamp {
+            pickedStart = startInDiveZone(workingTimestamp)
+        } else {
+            // An untouched start keeps the dive's current one, which another device may have
+            // corrected meanwhile (Review Older Dive Times' Dive Computer Clock).
+            pickedStart = dive.timestamp
         }
+        // The picker offers .hourAndMinute only (seconds are unavailable on macOS) — the
+        // original seconds are grafted back so they are never lost (`applyEditedStart`).
+        let timestampDidChange = dive.applyEditedStart(pickedStart)
         if timestampDidChange || diverNameDidChange {
             // Flush changes to the persistent store so the background context sees
             // the updated values when it fetches all dives for recalculation.
@@ -2923,6 +3084,45 @@ enum GasBlendInput {
     }
 }
 
+/// A mix as whole O₂ and He percentages: the selection of the Edit Gas mix picker.
+struct StandardGasMix: Hashable {
+    let o2: Int
+    let he: Int
+
+    /// The common mixes the picker offers, in the order shown (FR #146).
+    static let standard: [StandardGasMix] = [
+        StandardGasMix(o2: 21, he: 0),   // Air
+        StandardGasMix(o2: 32, he: 0),
+        StandardGasMix(o2: 36, he: 0),
+        StandardGasMix(o2: 50, he: 0),
+        StandardGasMix(o2: 100, he: 0),  // Oxygen
+        StandardGasMix(o2: 21, he: 35),
+        StandardGasMix(o2: 18, he: 45),
+        StandardGasMix(o2: 15, he: 55),
+        StandardGasMix(o2: 10, he: 70),
+    ]
+
+    /// The mix the picker shows: the one in the O₂ and He fields, or nil while they do not
+    /// hold a valid mix, so choosing any mix (the last valid one included) rewrites them.
+    static func selection(o2Text: String, heText: String) -> StandardGasMix? {
+        guard GasBlendInput.issue(o2Text: o2Text, heText: heText) == nil,
+              let o2 = GasBlendInput.parsedPercent(o2Text),
+              let he = GasBlendInput.parsedPercent(heText) else { return nil }
+        return StandardGasMix(o2: o2, he: he)
+    }
+
+    /// The picker's choices: the current mix first when it is not a standard one, so the
+    /// row always shows the mix being edited.
+    static func pickerChoices(current: StandardGasMix?) -> [StandardGasMix] {
+        guard let current, !standard.contains(current) else { return standard }
+        return [current] + standard
+    }
+
+    var displayName: String {
+        TankData.gasDisplayName(o2Percentage: o2, hePercentage: he)
+    }
+}
+
 /// Popup de modification pour l'onglet Gaz
 struct EditGazView: View {
     @Bindable var dive: Dive
@@ -3134,22 +3334,18 @@ struct EditGazView: View {
         workingCylinderType = template.format ?? ""
     }
 
-    /// Détermine automatiquement le type de gaz selon O₂ et He
-    private var autoGasLabel: String {
-        if workingHe > 0 {
-            if 100 - workingO2 - workingHe <= 0 {
-                return NSLocalizedString("Heliox", bundle: .forAppLanguage(), comment: "Gas type label: oxygen and helium only, no nitrogen")
+    /// The mix picker's selection: the fields' mix, nil while they are invalid. Choosing a mix
+    /// writes both fields, whose onChange takes it as the working mix (as typing it would), so
+    /// an unchanged percentage keeps its stored fraction on save.
+    private var gasMixSelection: Binding<StandardGasMix?> {
+        Binding(
+            get: { StandardGasMix.selection(o2Text: o2Text, heText: heText) },
+            set: { mix in
+                guard let mix else { return }
+                o2Text = GasBlendInput.percentText(mix.o2)
+                heText = GasBlendInput.percentText(mix.he)
             }
-            return NSLocalizedString("Trimix", bundle: .forAppLanguage(), comment: "Gas type label: helium present")
-        } else if workingO2 >= 98 {
-            return NSLocalizedString("Oxygen", bundle: .forAppLanguage(), value: "Oxygen", comment: "Gas type: oxygen (98% O2 or more), e.g. a CCR oxygen supply or an O2 deco gas")
-        } else if workingO2 == 21 {
-            return NSLocalizedString("Air", bundle: .forAppLanguage(), comment: "Gas type label: 21% oxygen")
-        } else if workingO2 > 21 {
-            return NSLocalizedString("Nitrox", bundle: .forAppLanguage(), comment: "Gas type label: oxygen above 21%")
-        } else {
-            return NSLocalizedString("Hypoxic", bundle: .forAppLanguage(), comment: "Gas type label: oxygen below 21%")
-        }
+        )
     }
 
     /// Minimum O₂ % — 1% supports hypoxic diluents used in CCR diving
@@ -3270,8 +3466,17 @@ struct EditGazView: View {
                     }
 
                     Section {
-                        // Auto-calculated type
-                        HStack {
+                        // Standard mixes; the name is worked out from the O₂ and He values,
+                        // so a hand-edited mix shows its own.
+                        Picker(selection: gasMixSelection) {
+                            // While the fields hold no valid mix (the footer says why).
+                            if gasMixSelection.wrappedValue == nil {
+                                Text("—").tag(StandardGasMix?.none)
+                            }
+                            ForEach(StandardGasMix.pickerChoices(current: gasMixSelection.wrappedValue), id: \.self) { mix in
+                                Text(verbatim: mix.displayName).tag(StandardGasMix?.some(mix))
+                            }
+                        } label: {
                             Label {
                                 Text("Gas Type")
                                     .foregroundStyle(.primary)
@@ -3279,12 +3484,8 @@ struct EditGazView: View {
                                 Image(systemName: "bubbles.and.sparkles")
                                     .foregroundStyle(.purple)
                             }
-                            Spacer()
-                            Text(verbatim: autoGasLabel)
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.green)
                         }
+                        .tint(.purple)
 
                         // Oxygen
                         HStack {

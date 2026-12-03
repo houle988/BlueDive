@@ -78,6 +78,8 @@ struct ContentView: View {
         let fileName: String
         /// Import Species (BlueDive XML), chosen before the duplicates were found.
         let createsSpecies: Bool
+        /// Continue Numbering, likewise.
+        let continuesNumbering: Bool
     }
     @State var pendingDuplicateImport: PendingDuplicateImport?
 
@@ -590,6 +592,12 @@ struct ContentView: View {
                     let url = pending.url
                     let data = pending.data
                     let type = pending.fileType
+                    // Settings → File Import's Last Used: the choice made when Import is tapped
+                    // with the switch shown (not when this sheet is cancelled; still recorded if
+                    // the import then stops at the duplicates sheet or the file fails to parse).
+                    if type.offersContinueNumbering {
+                        UserPreferences.shared.continueNumberingLastChoice = importFormatOptions.continueNumbering
+                    }
                     importProgressFileName = pending.url.lastPathComponent
                     pendingImport = nil
                     importDiveFile(from: url, preloadedData: data, formats: importFormatOptions, fileType: type)
@@ -611,16 +619,18 @@ struct ContentView: View {
                         let parsed = pending.parsedDives
                         let fileName = pending.fileName
                         let createsSpecies = pending.createsSpecies
+                        let continuesNumbering = pending.continuesNumbering
                         pendingDuplicateImport = nil
-                        commitParsedDives(parsed, indices: indices, fileName: fileName, createsSpecies: createsSpecies)
+                        commitParsedDives(parsed, indices: indices, fileName: fileName, createsSpecies: createsSpecies, continuesNumbering: continuesNumbering)
                     },
                     onImportAll: {
                         let parsed = pending.parsedDives
                         let indices = Array(pending.parsedDives.indices)
                         let fileName = pending.fileName
                         let createsSpecies = pending.createsSpecies
+                        let continuesNumbering = pending.continuesNumbering
                         pendingDuplicateImport = nil
-                        commitParsedDives(parsed, indices: indices, fileName: fileName, createsSpecies: createsSpecies)
+                        commitParsedDives(parsed, indices: indices, fileName: fileName, createsSpecies: createsSpecies, continuesNumbering: continuesNumbering)
                     },
                     onCancel: {
                         pendingDuplicateImport = nil
@@ -1332,7 +1342,10 @@ struct ContentView: View {
             importPressureUnit: prefs.pressureUnit.rawValue,
             importVolumeUnit: prefs.volumeUnit.rawValue,
             importWeightUnit: weightFormat,
-            sourceImport: "Manual"
+            sourceImport: "Manual",
+            // The start time was picked in this device's zone.
+            importUTCOffsetSeconds: BlueDiveGlobalData.deviceImportOffset(for: date).seconds,
+            importTimeZoneIdentifier: BlueDiveGlobalData.deviceImportOffset(for: date).identifier
         )
         withAnimation {
             modelContext.insert(dive)

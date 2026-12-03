@@ -75,7 +75,8 @@ Packages/DiveComputerKit/
                   BLEAuthorizationProvider (also AuthorizationRequest)
     Session/      DeviceSession (context, open + retries, DEVINFO, foreach, clock sync, teardown on its own thread),
                   DownloadDecision (outcome rules; also ClockSync), SessionTypes (request, events, outcome, errors)
-    Parsing/      DiveParser (also ParseError), SampleAccumulator, FieldReader, AverageDepth
+    Parsing/      DiveParser (also ParseError), DiveClockTime (clock-only parse), ShearwaterDownload, SampleAccumulator,
+                  FieldReader, AverageDepth
     Models/       DiveData (with nested Tank, DecoStop, Location, DiveMode, DecoModel; top-level GasMix,
                   GasUsage, PPO2Reading), ProfileSample (also SampleEvent), DCStatus
     Diagnostics/  DiveComputerLog (also LogLevel, LogEvent, PacketDirection, PacketEvent)
@@ -120,6 +121,7 @@ Packages/DiveComputerKit/
       BLECentral.swift               CBCentralManager owner on bleQueue; scan/retrieve/connect/cancel; state; discovered list publisher
       BLEPeripheralLink.swift        per-connection state machine: GATT selection, packet queue, writes, ioctl read, close
       BLECharacteristicSelector.swift pure two-pass selection + service preference (unit-testable)
+      TerminalIOCredits.swift        Telit Terminal I/O credit accounting (DECISIONS L13; unit-testable)
       BLEPacketQueue.swift           packets/partial buffer + condition waits (pure, unit-testable)
       BLETiming.swift                every timeout/interval constant from the spec
       BLEError.swift                 transport-level errors
@@ -302,7 +304,16 @@ public enum ParseError: Error, Sendable, Equatable { case parserCreationFailed(D
 public enum DiveParser {
   public static let validAtmosphericRange: ClosedRange<Double>      // 0.4...1.2 bar (the app's Dive.validSurfacePressure matches it)
   public static func parse(family: DeviceFamily, modelID: UInt32, data: Data, diveNumber: Int) throws(ParseError) -> DiveData
+  public static func clockTime(family: DeviceFamily, modelID: UInt32, data: Data) throws(ParseError) -> DiveClockTime  // no samples or fields (DECISIONS L14)
+  public static func clockMayBeReadInHostZone(_ family: DeviceFamily) -> Bool   // Uwatec Smart, Halcyon Symbios, DiveSystem iDive
+  public static func clockMissingFromData(family: DeviceFamily, data: Data) -> Bool   // EON Steel file without its download prefix (DECISIONS L16)
 }
+
+// Parsing/ShearwaterDownload.swift
+public enum ShearwaterDownload { public static func decompressed(_ data: Data) -> Data? }   // MacDive's stored stream (DECISIONS L15)
+
+// Parsing/DiveClockTime.swift
+public struct DiveClockTime: Sendable, Equatable { year, month, day, hour, minute, second: Int; reportedUTCOffsetSeconds: Int?; public var components: DateComponents }
 
 // Diagnostics/DiveComputerLog.swift
 public enum LogLevel: Int, Sendable, Comparable { case debug, info, warning, error; public var prefix: String }  // "🔍 DEBUG", "ℹ️ INFO", "⚠️ WARN", "❌ ERROR"

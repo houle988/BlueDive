@@ -243,9 +243,30 @@ struct DiveSequenceSettingsCards: View {
             .padding()
             .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
 
+            VStack(alignment: .leading, spacing: 8) {
+                Stepper(value: $prefs.tripMinimumDives, in: UserPreferences.tripMinimumDivesRange) {
+                    HStack {
+                        Label("Minimum dives per trip", systemImage: "number")
+                        Spacer()
+                        Text(verbatim: Double(prefs.tripMinimumDives).localizedString(decimals: 0))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                SettingDefaultCaption(verbatim: Double(UserPreferences.Defaults.tripMinimumDives).localizedString(decimals: 0))
+            }
+            .padding()
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
             Text("A dive joins the trip of the previous dive when it is no more than this number of days after it. When “New trip when the country changes” is on, a dive in a different country from the trip’s earlier dives starts a new trip; dives without a country never start one.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .padding(.horizontal)
+
+            Text("A group with fewer dives than “Minimum dives per trip” is not shown as a trip.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
         }
         .padding()

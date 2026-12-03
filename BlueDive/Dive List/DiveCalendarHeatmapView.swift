@@ -40,25 +40,13 @@ struct DiveCalendarHeatmapView: View {
 
     private func recomputeAllStats(_ dives: [Dive]) {
         // Build divesByDay once
-        cachedDivesByDay = Dictionary(grouping: dives) { dive in
-            calendar.startOfDay(for: dive.timestamp)
-        }
+        // The days of the dive computer's clock time (`calendarDate`).
+        cachedDivesByDay = DivingDays.byDay(dives, calendar: calendar)
 
-        cachedAvailableYears = Set(dives.map { calendar.component(.year, from: $0.timestamp) }).sorted(by: >)
+        cachedAvailableYears = DivingDays.years(of: dives, calendar: calendar)
 
         // Current streak
-        let days = Set(cachedDivesByDay.keys).sorted().reversed()
-        var streak = 0
-        var expected = calendar.startOfDay(for: .now)
-        for day in days {
-            if day == expected {
-                streak += 1
-                expected = calendar.date(byAdding: .day, value: -1, to: expected)!
-            } else if day < expected {
-                break
-            }
-        }
-        cachedCurrentStreak = streak
+        cachedCurrentStreak = DivingDays.currentStreak(Set(cachedDivesByDay.keys), today: .now, calendar: calendar)
 
         recomputeYearStats(dives)
         statsReady = true
@@ -70,20 +58,20 @@ struct DiveCalendarHeatmapView: View {
             .values.map(\.count).reduce(0, +)
 
         cachedYearDiveMinutes = dives
-            .filter { calendar.component(.year, from: $0.timestamp) == selectedYear }
+            .filter { calendar.component(.year, from: $0.calendarDate) == selectedYear }
             .map(\.duration).reduce(0, +)
 
         // Same site rule as Statistics, Diver Profile and the trips (`siteNameKey`).
         cachedYearUniqueSites = uniqueSiteCount(
-            dives.filter { calendar.component(.year, from: $0.timestamp) == selectedYear }
+            dives.filter { calendar.component(.year, from: $0.calendarDate) == selectedYear }
                  .map(\.siteName)
         )
 
         var monthCounts: [Int: Int] = [:]
         for month in 1...12 {
             monthCounts[month] = dives.filter {
-                calendar.component(.year, from: $0.timestamp) == selectedYear &&
-                calendar.component(.month, from: $0.timestamp) == month
+                calendar.component(.year, from: $0.calendarDate) == selectedYear &&
+                calendar.component(.month, from: $0.calendarDate) == month
             }.count
         }
         cachedMonthDiveCounts = monthCounts

@@ -291,12 +291,13 @@ enum WeightUnit: String, CaseIterable {
 // MARK: - Switch Start Mode
 
 /// How a sheet's switch starts when the sheet opens: Edit Site Details' "Include GPS Coordinates
-/// (Entry & Exit)" (Settings → Dive Profile) and Edit Conditions' "Replace existing weather"
-/// (Settings → Online Services).
+/// (Entry & Exit)" (Settings → Dive Profile), Edit Conditions' "Replace existing weather"
+/// (Settings → Online Services) and the import options' "Continue Numbering" (Settings → File
+/// Import).
 enum SwitchStartMode: String, CaseIterable {
     case off      = "off"
     case on       = "on"
-    /// The state the user last gave the switch in the sheet; off until they have.
+    /// The state the user last gave the switch in the sheet; `firstValue` until they have.
     case lastUsed = "lastUsed"
 
     var label: LocalizedStringKey {
@@ -308,12 +309,12 @@ enum SwitchStartMode: String, CaseIterable {
     }
 
     /// The switch's initial state, given the last choice recorded for it (nil until the user
-    /// first changes the switch).
-    func initialValue(lastChoice: Bool?) -> Bool {
+    /// first changes the switch) and the state Last Used starts in before any choice.
+    func initialValue(lastChoice: Bool?, firstValue: Bool = false) -> Bool {
         switch self {
         case .off:      false
         case .on:       true
-        case .lastUsed: lastChoice ?? false
+        case .lastUsed: lastChoice ?? firstValue
         }
     }
 }
@@ -552,6 +553,13 @@ class UserPreferences {
     }
     static let tripGapDaysRange = 1...30
     static let defaultTripGapDays = 3
+    /// Trips (`TripBuilder`): a group of fewer dives than this is not shown as a trip (My Trips,
+    /// the PDF logbook's Trip field). `Defaults.tripMinimumDives` (every group, as before) by
+    /// default, `tripMinimumDivesRange` in Settings. No App Group write: the widget does not show trips.
+    var tripMinimumDives: Int {
+        didSet { UserDefaults.standard.set(tripMinimumDives, forKey: "tripMinimumDives") }
+    }
+    static let tripMinimumDivesRange = 1...10
     /// When true, a dive whose country differs from the previous dive's starts a new trip (dives
     /// without a country never split one). Off by default, so trips stay grouped by date only.
     var splitTripsOnCountryChange: Bool {
@@ -620,6 +628,32 @@ class UserPreferences {
     var initialReplaceExistingWeather: Bool {
         replaceWeatherMode.initialValue(lastChoice: replaceWeatherLastChoice)
     }
+    /// How the import options' "Continue Numbering" switch starts each time a dive file is
+    /// imported (`initialContinueNumbering`). When the switch is on, the imported dives are
+    /// numbered after their diver's highest dive number instead of keeping the file's numbers
+    /// (BlueDive XML always keeps them). Last Used by default, starting on.
+    /// No App Group write: the widget shows no dive numbers.
+    var continueNumberingMode: SwitchStartMode {
+        didSet { UserDefaults.standard.set(continueNumberingMode.rawValue, forKey: "continueNumberingMode") }
+    }
+    /// The state that switch had when the user last confirmed an import showing it, recorded
+    /// whatever the mode so that choosing Last Used later starts from it. Absent (nil) until
+    /// then, so Last Used starts on (`Defaults.continueNumberingFirstValue`).
+    /// Not observed, for the same reason as `copySiteGPSLastChoice`.
+    @ObservationIgnored var continueNumberingLastChoice: Bool? {
+        didSet {
+            if let continueNumberingLastChoice {
+                UserDefaults.standard.set(continueNumberingLastChoice, forKey: "continueNumberingLastChoice")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "continueNumberingLastChoice")
+            }
+        }
+    }
+    /// The state the import options' "Continue Numbering" switch starts in.
+    var initialContinueNumbering: Bool {
+        continueNumberingMode.initialValue(lastChoice: continueNumberingLastChoice,
+                                           firstValue: Defaults.continueNumberingFirstValue)
+    }
     /// When true, the main dive list shows the profile chart of the selected dive above the
     /// list; a click (macOS) or a tap (iPad) selects a dive, a double-click or Return (macOS) or
     /// a second tap (iPad) opens it. When false, the list has no chart and a click or tap opens
@@ -654,8 +688,12 @@ class UserPreferences {
         static let formatNotesAsMarkdown = false
         static let wideSpeciesImages = true
         static let splitTripsOnCountryChange = false
+        static let tripMinimumDives = 1
         static let copySiteGPSMode: SwitchStartMode = .lastUsed
         static let replaceWeatherMode: SwitchStartMode = .lastUsed
+        static let continueNumberingMode: SwitchStartMode = .lastUsed
+        /// The state Continue Numbering's Last Used starts in, before any import recorded one.
+        static let continueNumberingFirstValue = true
         static let fetchWeatherOnline = false
         static let fetchTaxonomyOnline = false
         /// Empty: the app language.
@@ -692,11 +730,15 @@ class UserPreferences {
         let storedTripGap = UserDefaults.standard.object(forKey: "tripGapDays") as? Int ?? Self.defaultTripGapDays
         self.tripGapDays = min(max(storedTripGap, Self.tripGapDaysRange.lowerBound), Self.tripGapDaysRange.upperBound)
         self.splitTripsOnCountryChange = UserDefaults.standard.object(forKey: "splitTripsOnCountryChange") as? Bool ?? Defaults.splitTripsOnCountryChange
+        let storedTripMinimum = UserDefaults.standard.object(forKey: "tripMinimumDives") as? Int ?? Defaults.tripMinimumDives
+        self.tripMinimumDives = min(max(storedTripMinimum, Self.tripMinimumDivesRange.lowerBound), Self.tripMinimumDivesRange.upperBound)
         self.formatNotesAsMarkdown = UserDefaults.standard.object(forKey: "formatNotesAsMarkdown") as? Bool ?? Defaults.formatNotesAsMarkdown
         self.copySiteGPSMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copySiteGPSMode") ?? "") ?? Defaults.copySiteGPSMode
         self.copySiteGPSLastChoice = UserDefaults.standard.object(forKey: "copySiteGPSLastChoice") as? Bool
         self.replaceWeatherMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "replaceWeatherMode") ?? "") ?? Defaults.replaceWeatherMode
         self.replaceWeatherLastChoice = UserDefaults.standard.object(forKey: "replaceWeatherLastChoice") as? Bool
+        self.continueNumberingMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "continueNumberingMode") ?? "") ?? Defaults.continueNumberingMode
+        self.continueNumberingLastChoice = UserDefaults.standard.object(forKey: "continueNumberingLastChoice") as? Bool
         self.wideSpeciesImages = UserDefaults.standard.object(forKey: "wideSpeciesImages") as? Bool ?? Defaults.wideSpeciesImages
         self.showPhotosOnProfile = UserDefaults.standard.object(forKey: "showPhotosOnProfile") as? Bool ?? Defaults.showPhotosOnProfile
         self.fetchWeatherOnline = UserDefaults.standard.object(forKey: "fetchWeatherOnline") as? Bool ?? Defaults.fetchWeatherOnline
@@ -731,6 +773,7 @@ class UserPreferences {
         searchDiveNotes = Defaults.searchDiveNotes
         tripGapDays = Self.defaultTripGapDays
         splitTripsOnCountryChange = Defaults.splitTripsOnCountryChange
+        tripMinimumDives = Defaults.tripMinimumDives
         formatNotesAsMarkdown = Defaults.formatNotesAsMarkdown
         wideSpeciesImages = Defaults.wideSpeciesImages
         showPhotosOnProfile = Defaults.showPhotosOnProfile
@@ -738,6 +781,8 @@ class UserPreferences {
         copySiteGPSLastChoice = nil
         replaceWeatherMode = Defaults.replaceWeatherMode
         replaceWeatherLastChoice = nil
+        continueNumberingMode = Defaults.continueNumberingMode
+        continueNumberingLastChoice = nil
         fetchWeatherOnline = Defaults.fetchWeatherOnline
         fetchTaxonomyOnline = Defaults.fetchTaxonomyOnline
         taxonomyNameLanguage = Defaults.taxonomyNameLanguage
@@ -801,6 +846,13 @@ struct SettingsView: View {
                             .closeSheetButtonOnMac { dismiss() }
                     } label: {
                         SettingsListRow(title: "Bluetooth Import", icon: "antenna.radiowaves.left.and.right", color: .blue)
+                    }
+
+                    NavigationLink {
+                        FileImportSettingsView()
+                            .closeSheetButtonOnMac { dismiss() }
+                    } label: {
+                        SettingsListRow(title: "File Import", icon: "square.and.arrow.down", color: .teal)
                     }
 
                     NavigationLink {

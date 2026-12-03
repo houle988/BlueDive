@@ -521,8 +521,10 @@ extension DiveDetailView {
             guard let captured = photo.captureDate else {
                 return NSLocalizedString("No capture time in the file: not shown on the profile.", bundle: .forAppLanguage(), value: "No capture time in the file: not shown on the profile.", comment: "Photo viewer note: the image file has no EXIF capture time")
             }
+            // The camera's clock time, read with the photo's recorded offset when it has one.
             let date = captured.addingTimeInterval(photo.clockAdjustmentSeconds)
-                .formatted(.dateTime.day().month().year().hour().minute().second().locale(locale))
+                .formatted(.dateTime.day().month().year().hour().minute().second().locale(locale)
+                    .inTimeZone(WallClock.zone(offsetSeconds: photo.importUTCOffsetSeconds) ?? .autoupdatingCurrent))
             return String(format: NSLocalizedString("Taken on %@, outside this dive: not shown on the profile.", bundle: .forAppLanguage(), value: "Taken on %@, outside this dive: not shown on the profile.", comment: "Photo viewer note: the photo's capture time (date and time) is outside the dive"), date)
         }
     }

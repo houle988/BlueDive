@@ -16,6 +16,9 @@ struct DiveImportContext {
     let filterUnusedTanks: Bool
     /// Symbol of the user's weight unit, stored as the dive's `importWeightUnit`.
     let importWeightUnit: String
+    /// The device's time zone, which DiveComputerKit read the computer's clock time in
+    /// (`DiveParser.localDate`); recorded with each dive as its clock offset.
+    var timeZone: TimeZone = .current
 }
 
 /// Maps a downloaded `DiveData` to the logbook's `Dive`: a new dive (`makeDive`) or a
@@ -986,6 +989,8 @@ enum DiveImportMapper {
             siteLatitude: latitude,
             siteLongitude: longitude,
             surfacePressure: diveData.atmospheric,
+            importUTCOffsetSeconds: Dive.importOffset(of: context.timeZone, at: diveData.datetime),
+            importTimeZoneIdentifier: context.timeZone.identifier,
             profileSamples: profileSamples
         )
 
@@ -1074,6 +1079,14 @@ enum DiveImportMapper {
     /// User-modified fields (notes, rating, buddies, etc.) are preserved.
     static func merge(_ downloaded: DiveData, into dive: Dive, context: DiveImportContext) {
         let diveData = gasMixReferencesByPosition(downloaded)
+        // Clock offset: a re-download never changes `timestamp`, so the dive keeps the offset
+        // it was stored with. A dive saved without one gets this device's only when the
+        // computer's clock time, read here, gives exactly the stored timestamp: then it was
+        // stored with the same offset (a fact, not an estimate).
+        if dive.importUTCOffsetSeconds == nil, diveData.datetime == dive.timestamp {
+            dive.setImportTimeZone(offsetSeconds: Dive.importOffset(of: context.timeZone, at: diveData.datetime),
+                                  identifier: context.timeZone.identifier)
+        }
         // Dive statistics
         dive.maxDepth = diveData.maxDepth
         dive.averageDepth = diveData.avgDepth
