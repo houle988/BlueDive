@@ -22,8 +22,8 @@ struct TripBuilderTests {
     }
 
     /// The trips, oldest first, each as the days of its dives.
-    private func trips(_ dives: [Dive], gap: Int = 3, splitOnCountry: Bool = false) -> [[Int]] {
-        TripBuilder.buildTrips(from: dives, maxGapDays: gap, splitOnCountryChange: splitOnCountry)
+    private func trips(_ dives: [Dive], gap: Int = 3, splitOnCountry: Bool = false, minimumDives: Int = 1) -> [[Int]] {
+        TripBuilder.buildTrips(from: dives, maxGapDays: gap, splitOnCountryChange: splitOnCountry, minimumDives: minimumDives)
             .reversed()
             .map { trip in trip.dives.map { Calendar.current.component(.day, from: $0.timestamp) } }
     }
@@ -146,6 +146,29 @@ struct TripBuilderTests {
     @Test func theGapStillSplitsWithinOneCountry() {
         let dives = [dive(day: 1, country: "Egypt"), dive(day: 10, country: "Egypt")]
         #expect(trips(dives, gap: 3, splitOnCountry: true) == [[1], [10]])
+    }
+
+    // MARK: Minimum dives per trip
+
+    @Test func aMinimumOfOneKeepsEveryGroup() {
+        #expect(trips([dive(day: 1), dive(day: 10), dive(day: 11)], minimumDives: 1) == [[1], [10, 11]])
+    }
+
+    /// A group exactly at the minimum is a trip; one dive fewer is left out.
+    @Test func groupsBelowTheMinimumAreLeftOut() {
+        let dives = [dive(day: 1), dive(day: 10), dive(day: 11), dive(day: 20), dive(day: 21), dive(day: 22)]
+        #expect(trips(dives, minimumDives: 3) == [[20, 21, 22]])
+    }
+
+    /// Grouping comes first, then the minimum: dives chained by the gap count as one group.
+    @Test func theMinimumAppliesAfterGrouping() {
+        let dives = [dive(day: 1), dive(day: 4), dive(day: 7)]
+        #expect(trips(dives, minimumDives: 3) == [[1, 4, 7]])
+        #expect(trips([dive(day: 1), dive(day: 4)], minimumDives: 3).isEmpty)
+    }
+
+    @Test func everyGroupBelowTheMinimumGivesNoTrips() {
+        #expect(trips([dive(day: 1), dive(day: 10), dive(day: 20)], minimumDives: 2).isEmpty)
     }
 
     // MARK: Clock days (import time zone)

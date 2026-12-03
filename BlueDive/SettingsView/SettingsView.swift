@@ -553,6 +553,13 @@ class UserPreferences {
     }
     static let tripGapDaysRange = 1...30
     static let defaultTripGapDays = 3
+    /// Trips (`TripBuilder`): a group of fewer dives than this is not shown as a trip (My Trips,
+    /// the PDF logbook's Trip field). `Defaults.tripMinimumDives` (every group, as before) by
+    /// default, `tripMinimumDivesRange` in Settings. No App Group write: the widget does not show trips.
+    var tripMinimumDives: Int {
+        didSet { UserDefaults.standard.set(tripMinimumDives, forKey: "tripMinimumDives") }
+    }
+    static let tripMinimumDivesRange = 1...10
     /// When true, a dive whose country differs from the previous dive's starts a new trip (dives
     /// without a country never split one). Off by default, so trips stay grouped by date only.
     var splitTripsOnCountryChange: Bool {
@@ -681,6 +688,7 @@ class UserPreferences {
         static let formatNotesAsMarkdown = false
         static let wideSpeciesImages = true
         static let splitTripsOnCountryChange = false
+        static let tripMinimumDives = 1
         static let copySiteGPSMode: SwitchStartMode = .lastUsed
         static let replaceWeatherMode: SwitchStartMode = .lastUsed
         static let continueNumberingMode: SwitchStartMode = .lastUsed
@@ -722,6 +730,8 @@ class UserPreferences {
         let storedTripGap = UserDefaults.standard.object(forKey: "tripGapDays") as? Int ?? Self.defaultTripGapDays
         self.tripGapDays = min(max(storedTripGap, Self.tripGapDaysRange.lowerBound), Self.tripGapDaysRange.upperBound)
         self.splitTripsOnCountryChange = UserDefaults.standard.object(forKey: "splitTripsOnCountryChange") as? Bool ?? Defaults.splitTripsOnCountryChange
+        let storedTripMinimum = UserDefaults.standard.object(forKey: "tripMinimumDives") as? Int ?? Defaults.tripMinimumDives
+        self.tripMinimumDives = min(max(storedTripMinimum, Self.tripMinimumDivesRange.lowerBound), Self.tripMinimumDivesRange.upperBound)
         self.formatNotesAsMarkdown = UserDefaults.standard.object(forKey: "formatNotesAsMarkdown") as? Bool ?? Defaults.formatNotesAsMarkdown
         self.copySiteGPSMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copySiteGPSMode") ?? "") ?? Defaults.copySiteGPSMode
         self.copySiteGPSLastChoice = UserDefaults.standard.object(forKey: "copySiteGPSLastChoice") as? Bool
@@ -763,6 +773,7 @@ class UserPreferences {
         searchDiveNotes = Defaults.searchDiveNotes
         tripGapDays = Self.defaultTripGapDays
         splitTripsOnCountryChange = Defaults.splitTripsOnCountryChange
+        tripMinimumDives = Defaults.tripMinimumDives
         formatNotesAsMarkdown = Defaults.formatNotesAsMarkdown
         wideSpeciesImages = Defaults.wideSpeciesImages
         showPhotosOnProfile = Defaults.showPhotosOnProfile

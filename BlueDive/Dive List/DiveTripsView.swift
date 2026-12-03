@@ -127,14 +127,16 @@ struct TripBuilder {
     @MainActor
     static func buildTrips(from dives: [Dive]) -> [DiveTrip] {
         let prefs = UserPreferences.shared
-        return buildTrips(from: dives, maxGapDays: prefs.tripGapDays, splitOnCountryChange: prefs.splitTripsOnCountryChange)
+        return buildTrips(from: dives, maxGapDays: prefs.tripGapDays, splitOnCountryChange: prefs.splitTripsOnCountryChange, minimumDives: prefs.tripMinimumDives)
     }
 
     /// Groups dives into trips: a dive within `maxGapDays` of the previous one joins its trip.
     /// With `splitOnCountryChange`, a dive whose country differs from the trip's last known
     /// country starts a new trip; a dive without a country never splits one, nor lets the
     /// countries either side of it share a trip. Location is used only to name the trip.
-    static func buildTrips(from dives: [Dive], maxGapDays: Int, splitOnCountryChange: Bool) -> [DiveTrip] {
+    /// Groups of fewer than `minimumDives` dives are left out after grouping: the minimum never
+    /// changes how dives are grouped, so a group is shown whole or not at all.
+    static func buildTrips(from dives: [Dive], maxGapDays: Int, splitOnCountryChange: Bool, minimumDives: Int = 1) -> [DiveTrip] {
         guard !dives.isEmpty else { return [] }
 
         let sorted = dives.sorted { $0.timestamp < $1.timestamp }
@@ -174,7 +176,9 @@ struct TripBuilder {
             trips.append(makeTrip(from: currentGroup))
         }
 
-        return trips.sorted { $0.startDate > $1.startDate } // most recent first
+        return trips
+            .filter { $0.dives.count >= minimumDives }
+            .sorted { $0.startDate > $1.startDate } // most recent first
     }
 
     /// A country for comparison only ("Egypt" and "egypt " are the same), nil when empty.
@@ -261,8 +265,29 @@ struct DiveTripsView: View {
 
     private var filteredDives: [Dive] { DiverFilter.apply(selectedDiver, to: store.liveDives) }
 
+    /// The diver's dives in the trips shown (groups below the minimum are not counted), taken
+    /// from `filteredDives` by identifier: `cachedTrips` may still hold a dive deleted on another
+    /// device until the next build, and only its identifier may be read.
+    private var shownTripDives: [Dive] {
+        let ids = Set(cachedTrips.flatMap { $0.dives.map(\.persistentModelID) })
+        return filteredDives.filter { ids.contains($0.persistentModelID) }
+    }
+
+    /// Why the diver's dives give no trip. With a minimum, every group is below it (Settings →
+    /// Dive Sequence → Trips): say so, not that trips will appear by themselves. Without one,
+    /// this shows only until the trips of newly listed dives are built.
+    private var noTripsDescription: Text {
+        if prefs.tripMinimumDives > 1 {
+            return Text(verbatim: String(
+                format: NSLocalizedString("No trip has at least %lld dives. You can change the minimum in Settings → Dive Sequence → Trips.", bundle: Bundle.forAppLanguage(), value: "No trip has at least %lld dives. You can change the minimum in Settings → Dive Sequence → Trips.", comment: "My Trips empty state when every group of dives is smaller than the Minimum dives per trip setting; %lld is that minimum (2 or more)"),
+                prefs.tripMinimumDives
+            ))
+        }
+        return Text("Your dives will automatically organize into trips here.")
+    }
+
     private var tripsKey: String {
-        "\(store.dives.count):\(selectedDiver):\(tripsVersion):\(prefs.tripGapDays):\(prefs.splitTripsOnCountryChange):\(store.liveDives.reduce(into: 0) { $0 += Int($1.timestamp.timeIntervalSinceReferenceDate) })"
+        "\(store.dives.count):\(selectedDiver):\(tripsVersion):\(prefs.tripGapDays):\(prefs.splitTripsOnCountryChange):\(prefs.tripMinimumDives):\(store.liveDives.reduce(into: 0) { $0 += Int($1.timestamp.timeIntervalSinceReferenceDate) })"
     }
 
     var body: some View {
@@ -291,7 +316,7 @@ struct DiveTripsView: View {
                     ContentUnavailableView(
                         "No Trips",
                         systemImage: "airplane.departure",
-                        description: Text("Your dives will automatically organize into trips here.")
+                        description: noTripsDescription
                     )
                     #if os(macOS)
                     // macOS sizes ContentUnavailableView to its content: fill the sheet so it
@@ -302,7 +327,7 @@ struct DiveTripsView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             // Summary banner
-                            TripsSummaryBanner(trips: cachedTrips, dives: filteredDives)
+                            TripsSummaryBanner(trips: cachedTrips, dives: shownTripDives)
                                 .padding(.horizontal)
                                 .opacity(tripsAppeared ? 1.0 : 0.0)
                                 .offset(y: tripsAppeared ? 0 : 20)
