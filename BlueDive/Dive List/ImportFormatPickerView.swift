@@ -13,6 +13,29 @@ struct ImportFormatOptions {
     /// BlueDive XML: add the file's species missing from the catalogue. Off, the file's
     /// sightings link only to species already in the catalogue (by id, else by name).
     var importSpecies: Bool       = true
+    /// Number the imported dives after their diver's highest dive number instead of keeping the
+    /// file's numbers (`ImportFileType.offersContinueNumbering`). Set from Settings → File Import
+    /// through `withInitialContinueNumbering()` when the sheet opens.
+    var continueNumbering: Bool   = UserPreferences.Defaults.continueNumberingFirstValue
+}
+
+extension ImportFormatOptions {
+    /// These options with Continue Numbering in the state Settings → File Import starts it in.
+    func withInitialContinueNumbering() -> ImportFormatOptions {
+        var options = self
+        options.continueNumbering = UserPreferences.shared.initialContinueNumbering
+        return options
+    }
+
+    /// Takes `other`'s five units and keeps this import's switches (Import Gear, Import Species,
+    /// Continue Numbering), as Apply All does: it sets the units only.
+    mutating func applyUnits(of other: ImportFormatOptions) {
+        distanceFormat = other.distanceFormat
+        temperatureFormat = other.temperatureFormat
+        pressureFormat = other.pressureFormat
+        volumeFormat = other.volumeFormat
+        weightFormat = other.weightFormat
+    }
 }
 
 // MARK: - Auto-detected unit system from XML
@@ -255,6 +278,9 @@ struct ImportFormatPickerView: View {
                     if carriesSpecies {
                         importSpeciesToggle
                     }
+                    if fileType.offersContinueNumbering {
+                        continueNumberingToggle
+                    }
                     actionButtons
                 }
                 .padding(.horizontal)
@@ -441,6 +467,37 @@ struct ImportFormatPickerView: View {
         )
     }
 
+    // MARK: - Continue Numbering Toggle
+
+    private var continueNumberingToggle: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "number")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.indigo)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Continue Numbering")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.primary)
+                Text("Number the dives after the diver's highest dive number instead of keeping the file's numbers")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Toggle("Continue Numbering", isOn: $options.continueNumbering)
+                .labelsHidden()
+                .tint(.indigo)
+                .fullWidthSwitch()
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color.primary.opacity(0.05))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+        )
+    }
+
     // MARK: - Import Species Toggle
 
     private var importSpeciesToggle: some View {
@@ -529,7 +586,7 @@ struct ImportFormatPickerView: View {
                     Spacer(minLength: 0)
                 }
                 Button {
-                    withAnimation(.spring(duration: 0.35)) { options = system.formatOptions }
+                    withAnimation(.spring(duration: 0.35)) { options.applyUnits(of: system.formatOptions) }
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: system.icon)

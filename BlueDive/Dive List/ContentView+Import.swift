@@ -15,6 +15,17 @@ enum ImportFileType {
     case subsurface
 }
 
+extension ImportFileType {
+    /// Whether the import options offer Continue Numbering: the dive formats carrying a dive
+    /// number. BlueDive XML always keeps its numbers (the lossless round-trip and restore format).
+    var offersContinueNumbering: Bool {
+        switch self {
+        case .macDive, .uddf, .subsurface, .garminFIT: true
+        case .blueDive, .gearCSV: false
+        }
+    }
+}
+
 // MARK: - File Import Coordinator
 
 /// Wraps a gear/certification/insurance XML payload delivered via file association.
@@ -268,7 +279,7 @@ extension ContentView {
             // Garmin FIT — SI units are embedded; show the options sheet
             // for confirm/cancel parity with UDDF (no unit pickers, no gear toggle).
             let options = ImportFormatOptions()
-            importFormatOptions = options
+            importFormatOptions = options.withInitialContinueNumbering()
             if let data = rawData {
                 pendingImport = PendingImport(url: url, data: data, formatOptions: options, fileType: .garminFIT)
             }
@@ -277,7 +288,7 @@ extension ContentView {
             // BlueDive XML — units are stored inside the file but we
             // still show the import sheet so the user can toggle gear import.
             let options = ImportFormatOptions()
-            importFormatOptions = options
+            importFormatOptions = options.withInitialContinueNumbering()
             if let data = rawData {
                 pendingImport = PendingImport(url: url, data: data, formatOptions: options, fileType: .blueDive)
             }
@@ -286,7 +297,7 @@ extension ContentView {
             // UDDF — units are always SI (converted to metric by the parser)
             // but we still show the import sheet so the user can toggle gear import.
             let options = ImportFormatOptions()
-            importFormatOptions = options
+            importFormatOptions = options.withInitialContinueNumbering()
             if let data = rawData {
                 pendingImport = PendingImport(url: url, data: data, formatOptions: options, fileType: .uddf)
             }
@@ -296,7 +307,7 @@ extension ContentView {
             // so the user can toggle gear import. Dive computers listed in
             // <settings><divecomputerid> are imported as Gear items when enabled.
             let options = ImportFormatOptions()
-            importFormatOptions = options
+            importFormatOptions = options.withInitialContinueNumbering()
             if let data = rawData {
                 pendingImport = PendingImport(url: url, data: data, formatOptions: options, fileType: .subsurface)
             }
@@ -310,7 +321,7 @@ extension ContentView {
             } else {
                 options = ImportFormatOptions()
             }
-            importFormatOptions = options
+            importFormatOptions = options.withInitialContinueNumbering()
             if let data = rawData {
                 pendingImport = PendingImport(url: url, data: data, formatOptions: options)
             }
@@ -383,7 +394,8 @@ extension ContentView {
                 }
 
                 await MainActor.run {
-                    routeParsedDives(parsedDives, fileName: url.lastPathComponent, createsSpecies: chosenFormats.importSpecies)
+                    routeParsedDives(parsedDives, fileName: url.lastPathComponent, createsSpecies: chosenFormats.importSpecies,
+                                     continuesNumbering: fileType.offersContinueNumbering && chosenFormats.continueNumbering)
                 }
 
             } catch let error as ImportError {
@@ -494,7 +506,8 @@ extension ContentView {
 
     @MainActor
     /// `createsSpecies`: Import Species (BlueDive XML); see `SpeciesImportResolver`.
-    func routeParsedDives(_ parsed: [BlueDiveGlobalData], fileName: String, createsSpecies: Bool = true) {
+    /// `continuesNumbering`: Continue Numbering; see `ImportDiveNumbering`.
+    func routeParsedDives(_ parsed: [BlueDiveGlobalData], fileName: String, createsSpecies: Bool = true, continuesNumbering: Bool = false) {
         guard !parsed.isEmpty else {
             isImporting = false
             importProgressFileName = ""
@@ -504,7 +517,7 @@ extension ContentView {
         }
         let duplicates = findDuplicateMatches(in: parsed)
         if duplicates.isEmpty {
-            commitParsedDives(parsed, indices: Array(parsed.indices), fileName: fileName, createsSpecies: createsSpecies)
+            commitParsedDives(parsed, indices: Array(parsed.indices), fileName: fileName, createsSpecies: createsSpecies, continuesNumbering: continuesNumbering)
         } else {
             isImporting = false
             importProgressFileName = ""
@@ -512,13 +525,14 @@ extension ContentView {
                 parsedDives: parsed,
                 duplicates: duplicates,
                 fileName: fileName,
-                createsSpecies: createsSpecies
+                createsSpecies: createsSpecies,
+                continuesNumbering: continuesNumbering
             )
         }
     }
 
     @MainActor
-    func commitParsedDives(_ parsed: [BlueDiveGlobalData], indices: [Int], fileName: String, createsSpecies: Bool = true) {
+    func commitParsedDives(_ parsed: [BlueDiveGlobalData], indices: [Int], fileName: String, createsSpecies: Bool = true, continuesNumbering: Bool = false) {
         isImporting = true
         importProgressFileName = fileName
         let container = modelContext.container
@@ -556,50 +570,11 @@ extension ContentView {
             // Lazy cache: actual Gear objects from the main context, fetched by UUID on first use.
             var resolvedGearByID: [UUID: Gear] = [:]
 
-            // Pre-resolve diver names for every dive. FIT files carry a device serial but may omit a
-            // UserProfile name; we look up the gear computer by serial to find the associated diver.
-            // Results are cached by serial so a batch from the same device triggers only one DB fetch.
-            var gearNameBySerial: [String: String] = [:]
-            var resolvedDiverNameByIndex: [Int: String] = [:]
-            for idx in indices {
-                guard parsed.indices.contains(idx) else { continue }
-                let embedded = parsed[idx].diver?.trimmingCharacters(in: .whitespaces) ?? ""
-                if !embedded.isEmpty {
-                    resolvedDiverNameByIndex[idx] = embedded
-                } else if let serial = parsed[idx].serial?.trimmingCharacters(in: .whitespaces), !serial.isEmpty {
-                    if let cached = gearNameBySerial[serial] {
-                        resolvedDiverNameByIndex[idx] = cached
-                    } else {
-                        let name = resolveGearDiverName(forSerial: serial, in: modelContext)
-                        gearNameBySerial[serial] = name
-                        resolvedDiverNameByIndex[idx] = name
-                    }
-                } else {
-                    resolvedDiverNameByIndex[idx] = ""
-                }
-            }
-
-            // Find the highest existing dive number per diver so imported dives without one
-            // continue their own diver's sequence independently. Build the set of unique diver
-            // names that need auto-numbering, then query each bucket's max once before the loop.
-            // Dives that already carry a number from the source file are skipped entirely.
-            let diverNamesNeedingNumbers: Set<String> = Set(indices.compactMap { idx -> String? in
-                guard parsed.indices.contains(idx), parsed[idx].diveNumber == nil else { return nil }
-                return resolvedDiverNameByIndex[idx] ?? ""
-            })
-            var nextAutoNumberByDiver: [String: Int] = [:]
-            for diverName in diverNamesNeedingNumbers {
-                let targetName = diverName
-                var diverDescriptor = FetchDescriptor<Dive>(
-                    predicate: #Predicate<Dive> { dive in
-                        dive.diveNumber != nil && dive.diverName == targetName
-                    },
-                    sortBy: [SortDescriptor(\Dive.diveNumber, order: .reverse)]
-                )
-                diverDescriptor.fetchLimit = 1
-                let highest = (try? modelContext.fetch(diverDescriptor).first?.diveNumber) ?? 0
-                nextAutoNumberByDiver[diverName] = highest + 1
-            }
+            // Each dive's diver (resolved at import) and the numbers the import assigns.
+            let numbering = Self.importNumbering(for: parsed, indices: indices,
+                                                 continuesNumbering: continuesNumbering, in: modelContext)
+            let resolvedDiverNameByIndex = numbering.diverNames
+            let assignedNumbers = numbering.numbers
 
             // The catalogue, indexed once for the whole import: a sighting carrying its species
             // (BlueDive XML) is linked to that species, created when missing unless Import Species
@@ -610,14 +585,7 @@ extension ContentView {
             var batch = 0
             for index in indices {
                 guard parsed.indices.contains(index) else { continue }
-                var autoNumber: Int? = nil
-                if parsed[index].diveNumber == nil {
-                    let diverName = resolvedDiverNameByIndex[index] ?? ""
-                    let current = nextAutoNumberByDiver[diverName] ?? 1
-                    autoNumber = current
-                    nextAutoNumberByDiver[diverName] = current + 1
-                }
-                insertParsedDive(parsed[index], assignedDiveNumber: autoNumber, overrideDiverName: resolvedDiverNameByIndex[index], fileName: fileName, speciesResolver: speciesResolver, snapshotByID: &snapshotByID, snapshotByMatchKey: &snapshotByMatchKey, resolvedGearByID: &resolvedGearByID)
+                insertParsedDive(parsed[index], assignedDiveNumber: assignedNumbers[index], overrideDiverName: resolvedDiverNameByIndex[index], fileName: fileName, speciesResolver: speciesResolver, snapshotByID: &snapshotByID, snapshotByMatchKey: &snapshotByMatchKey, resolvedGearByID: &resolvedGearByID)
                 batch += 1
                 importProgressCurrent = batch
                 if batch % 25 == 0 {
@@ -974,6 +942,68 @@ extension ContentView {
         unit.lowercased() == "feet" ? value / 3.28084 : value
     }
 
+    /// The diver of each dive of a file import, by index (the file's diver name, else the diver
+    /// of the gear computer with the dive's serial), and the dive numbers the import assigns
+    /// (`ImportDiveNumbering`): after each diver's highest dive number in `context`. A dive
+    /// absent from `numbers` keeps its file's number.
+    static func importNumbering(for parsed: [BlueDiveGlobalData], indices: [Int],
+                                continuesNumbering: Bool,
+                                in context: ModelContext) -> (diverNames: [Int: String], numbers: [Int: Int]) {
+        // Pre-resolve diver names for every dive. FIT files carry a device serial but may omit a
+        // UserProfile name; we look up the gear computer by serial to find the associated diver.
+        // Results are cached by serial so a batch from the same device triggers only one DB fetch.
+        var gearNameBySerial: [String: String] = [:]
+        var resolvedDiverNameByIndex: [Int: String] = [:]
+        for idx in indices {
+            guard parsed.indices.contains(idx) else { continue }
+            let embedded = parsed[idx].diver?.trimmingCharacters(in: .whitespaces) ?? ""
+            if !embedded.isEmpty {
+                resolvedDiverNameByIndex[idx] = embedded
+            } else if let serial = parsed[idx].serial?.trimmingCharacters(in: .whitespaces), !serial.isEmpty {
+                if let cached = gearNameBySerial[serial] {
+                    resolvedDiverNameByIndex[idx] = cached
+                } else {
+                    let name = resolveGearDiverName(forSerial: serial, in: context)
+                    gearNameBySerial[serial] = name
+                    resolvedDiverNameByIndex[idx] = name
+                }
+            } else {
+                resolvedDiverNameByIndex[idx] = ""
+            }
+        }
+
+        // The dives numbered here: those without a number in the file, and with Continue
+        // Numbering every dive except a BlueDive XML one, which always keeps its number.
+        let numberingInputs: [ImportDiveNumbering.Candidate] = indices.compactMap { idx in
+            guard parsed.indices.contains(idx) else { return nil }
+            let diveData = parsed[idx]
+            return ImportDiveNumbering.Candidate(
+                index: idx,
+                date: diveData.date,
+                fileNumber: diveData.diveNumber,
+                diverName: resolvedDiverNameByIndex[idx] ?? "",
+                keepsFileNumber: !continuesNumbering || diveData.isBlueDiveXMLImport
+            )
+        }
+
+        // Find the highest existing dive number per diver so the numbered dives continue
+        // their own diver's sequence independently. Query each bucket's max once before
+        // the loop.
+        var highestNumberByDiver: [String: Int] = [:]
+        for diverName in ImportDiveNumbering.diversNeedingNumbers(numberingInputs) {
+            let targetName = diverName
+            var diverDescriptor = FetchDescriptor<Dive>(
+                predicate: #Predicate<Dive> { dive in
+                    dive.diveNumber != nil && dive.diverName == targetName
+                },
+                sortBy: [SortDescriptor(\Dive.diveNumber, order: .reverse)]
+            )
+            diverDescriptor.fetchLimit = 1
+            highestNumberByDiver[diverName] = (try? context.fetch(diverDescriptor).first?.diveNumber) ?? 0
+        }
+        return (resolvedDiverNameByIndex, ImportDiveNumbering.assignedNumbers(for: numberingInputs, highestByDiver: highestNumberByDiver))
+    }
+
     // MARK: - MacDive XML Import
     
     /// The `Dive` an imported file's dive becomes, with its dive time, before `insertParsedDive`
@@ -1033,7 +1063,8 @@ extension ContentView {
         
         // Create the dive with all MacDive information
         let newDive = Dive(
-            diveNumber: diveData.diveNumber ?? assignedDiveNumber,
+            // An assigned number replaces the file's (Continue Numbering) or fills a missing one.
+            diveNumber: assignedDiveNumber ?? diveData.diveNumber,
             identifier: diveData.identifier,
             timestamp: diveData.date ?? Date(),
             location: diveData.site?.location ?? "",

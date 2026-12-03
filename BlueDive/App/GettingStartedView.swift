@@ -98,6 +98,8 @@ struct GettingStartedView: View {
             DiveProfileSettingsCards()
         case .bluetooth:
             BluetoothImportSettingsCards()
+        case .fileImport:
+            FileImportSettingsCards()
         case .moreInSettings:
             moreInSettings
         }
@@ -143,6 +145,7 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
     case diveSequence
     case diveProfile
     case bluetooth
+    case fileImport
     case moreInSettings
 
     var id: Int { rawValue }
@@ -158,6 +161,7 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
         case .diveSequence:   "arrow.triangle.2.circlepath"
         case .diveProfile:    "chart.xyaxis.line"
         case .bluetooth:      "antenna.radiowaves.left.and.right"
+        case .fileImport:     "square.and.arrow.down"
         case .moreInSettings: "gear"
         }
     }
@@ -174,6 +178,7 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
         case .diveSequence:   .indigo
         case .diveProfile:    .green
         case .bluetooth:      .blue
+        case .fileImport:     .teal
         case .moreInSettings: .gray
         }
     }
@@ -189,6 +194,7 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
         case .diveSequence:   Text("Dive Numbers & Trips")
         case .diveProfile:    Text("Dive Profile & Notes")
         case .bluetooth:      Text("Bluetooth Import")
+        case .fileImport:     Text("File Import")
         case .moreInSettings: Text("More in Settings")
         }
     }
@@ -213,6 +219,8 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
             Text("Choose what the dive profile shows, how notes are searched and shown, and what copying a site includes.")
         case .bluetooth:
             Text("An option for the dives you download from your dive computer over Bluetooth.")
+        case .fileImport:
+            Text("Choose how the dives you import from a file are numbered.")
         case .moreInSettings:
             Text("These tools and options are in Settings whenever you need them.")
         }
