@@ -87,6 +87,12 @@ Not implemented: trace replay (`DCK_TRACE_DIR`) and an authentication replay for
 
 **Purge revert rule (`DECISIONS.md` L5).** A `[BLE READ] Purge: N unread bytes discarded after …` line followed by a read timeout, near a failure that did not happen in a 2.2 build made before `d09f8a3` (2026-11-14, the purge change; the device answered late and ignored the resend), points at `d09f8a3`: revert that commit alone (with a device test), not the libdivecomputer sync. The first 2.2 beta builds (165) predate the purge change, so a regression seen in every 2.2 build points to the engine cutover (`786a2ce`), not to the purge.
 
+## Simulating a download timeout (Debug builds)
+
+A download that ends in a timeout after some dives keeps those dives without moving the watermark (`DECISIONS.md` L17). A real computer rarely does that on demand (walking away or switching it off ends with a lost connection instead), so Debug builds have a switch: in Xcode, Edit Scheme → Run → Arguments, add `-simulateDownloadTimeoutAfterDives N` (N ≥ 1) and tick it. With any computer, the session then stops after N delivered dives and reports a timeout (`SessionRequest.simulatedTimeoutAfterDives`, compiled only with `DEBUG`; the app reads the argument in `BluetoothScannerView+BLE`, `applyingDebugLaunchArguments`). The log shows `DEBUG: -simulateDownloadTimeoutAfterDives N is on`, then `DEBUG: simulated timeout after N dive(s)` and `Download ended with DC_STATUS_TIMEOUT after N dives`.
+
+**Test:** Download All with a date limit covering at least N + 1 dives: the import alert says "Sync was incomplete" and N dives are imported. Then untick the argument (it applies to every download of that launch) and run a normal download: the dives that did not arrive come in (with no earlier watermark for that computer, the rest of its history too) and the imported ones are skipped as duplicates, which shows the watermark did not move. The clock is not set after a timeout; this is visible only with Sync device clock on. Expected too: no `DeviceFingerprint` record is written (the log says "partial download, watermark kept"), so "Last synced" does not move, and a computer whose first download ends partial is not listed in Known Devices until a download completes (`DECISIONS.md` L17).
+
 ## Device test matrix
 
 "Device" = a real download with the current DiveComputerKit; "golden" = the parser only, against files the old library produced (no transport). Beta results are from build 2.2 (165 and later).

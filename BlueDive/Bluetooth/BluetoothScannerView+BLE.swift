@@ -326,7 +326,7 @@ extension BluetoothScannerView {
             backupSerials: backupComputerSerials(),
             authorization: BLEPairingProvider(deviceName: connectedDeviceName ?? deviceName,
                                               generation: pairingPrompt.generation)
-        )
+        ).applyingDebugLaunchArguments()
         DiveComputerLog.shared.log("Session for \(connectedDeviceName ?? deviceName) \(deviceAddress): model \(String(describing: modelSelection))", level: .info)
         diveCountDuringDownload = 0
         sessionWatermark = nil
@@ -884,5 +884,24 @@ extension BluetoothScannerView {
         peripheralForReassociationPicker = nil
         reassociationCandidates = []
         showingReassociationAlert = false
+    }
+}
+
+private extension SessionRequest {
+    /// Debug builds only: the scheme launch argument `-simulateDownloadTimeoutAfterDives N`
+    /// (N ≥ 1) makes the session end the download as a timeout after N dives, to test the
+    /// partial-download path with any dive computer (`Docs/TESTING.md`). Release builds return
+    /// the request unchanged.
+    func applyingDebugLaunchArguments() -> SessionRequest {
+        #if DEBUG
+        let limit = UserDefaults.standard.integer(forKey: "simulateDownloadTimeoutAfterDives")
+        guard limit > 0 else { return self }
+        var request = self
+        request.simulatedTimeoutAfterDives = limit
+        DiveComputerLog.shared.log("DEBUG: -simulateDownloadTimeoutAfterDives \(limit) is on", level: .warning)
+        return request
+        #else
+        return self
+        #endif
     }
 }
