@@ -458,18 +458,11 @@ extension BluetoothScannerView {
         let showsSkipped = listsCounts && skipped > 0
         let showsCutoff = listsCounts && cutoffFilteredCount > 0
         let showsCutoffExplanation = cutoffFilteredCount > 0 && cutoffAppliedDate != nil
-        // Surfaces the same partial-sync warning the pre-import confirmation alert shows —
-        // needed here specifically because that alert is skipped when the cutoff filters
-        // out every downloaded dive. `skipped == 0` is the gate that keeps this from ALSO
-        // re-showing the warning for the pre-existing, unrelated case where every
-        // downloaded dive turned out to be an exact duplicate: that case always reaches
-        // completion through showingImportConfirmation, which already displayed the
-        // warning once. `cutoffFilteredCount > 0` cannot exclude it on its own, because a
-        // sync can be both partly duplicate and partly cutoff-filtered (e.g. a re-sync
-        // after the fingerprint record was lost). The all-filtered branch, by contrast,
-        // always reports .completed(imported: 0, merged: 0, skipped: 0), so the extra
-        // gate never suppresses the warning where it is genuinely needed.
-        let showsPartialWarning = isPartialSync && cutoffFilteredCount > 0 && imported == 0 && merged == 0 && skipped == 0
+        // The partial-sync warning the pre-import confirmation alert shows, kept on the results:
+        // once the alert is dismissed, nothing else says that older dives on the device were not
+        // read (a protocol error, or a timeout after some dives). `isPartialSync` is set only when
+        // dives were downloaded, so a sync with nothing new never shows it.
+        let showsPartialWarning = isPartialSync
         let showsDetails = showsImported || showsMerged || showsSkipped || showsCutoff || showsCutoffExplanation
             || cutoffStopDate != nil || showsPartialWarning
 
@@ -536,7 +529,7 @@ extension BluetoothScannerView {
                         }
 
                         if showsPartialWarning {
-                            Text(verbatim: NSLocalizedString("Sync was incomplete — one or more older dives on the device could not be read.", bundle: .forAppLanguage(), value: "Sync was incomplete — one or more older dives on the device could not be read.", comment: "Note appended to the import confirmation alert when a BLE sync completed only partially due to a protocol error on the dive computer (e.g. a corrupt dive slot)."))
+                            Text(verbatim: NSLocalizedString("Sync was incomplete — one or more older dives on the device could not be read.", bundle: .forAppLanguage(), value: "Sync was incomplete — one or more older dives on the device could not be read.", comment: "Note appended to the import confirmation alert and shown on the Bluetooth sync results when a BLE sync completed only partially: a protocol error on the dive computer (e.g. a corrupt dive slot) or a timeout after some dives were downloaded."))
                                 .foregroundStyle(.orange)
                         }
                     }

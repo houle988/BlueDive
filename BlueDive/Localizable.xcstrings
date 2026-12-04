@@ -75371,7 +75371,7 @@
       }
     },
     "Sync was incomplete — one or more older dives on the device could not be read." : {
-      "comment" : "Note appended to the import confirmation alert when a BLE sync completed only partially due to a protocol error on the dive computer (e.g. a corrupt dive slot).",
+      "comment" : "Note appended to the import confirmation alert and shown on the Bluetooth sync results when a BLE sync completed only partially: a protocol error on the dive computer (e.g. a corrupt dive slot) or a timeout after some dives were downloaded.",
       "localizations" : {
         "de" : {
           "stringUnit" : {

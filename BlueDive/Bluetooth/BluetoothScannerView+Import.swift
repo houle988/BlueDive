@@ -519,8 +519,14 @@ extension BluetoothScannerView {
 
         guard let fp = sessionWatermark, !fp.isEmpty else {
             // The download returned no new watermark (no new dives, a partial download with
-            // "Download all dives", or no dive at all): the stored one stays as it is.
-            Self.logger.warning("Skipped DeviceFingerprint persist — no new watermark for \(libraryDeviceType) (serial: \(serial))")
+            // "Download all dives", or no dive at all): the stored one stays as it is. After a
+            // partial download this is the intended outcome (a timeout never moves it, so the next
+            // sync retries the dives that did not arrive), so it is logged as information.
+            if isPartialSync {
+                Self.logger.info("Skipped DeviceFingerprint persist — partial download, watermark kept for \(libraryDeviceType) (serial: \(serial))")
+            } else {
+                Self.logger.warning("Skipped DeviceFingerprint persist — no new watermark for \(libraryDeviceType) (serial: \(serial))")
+            }
             return
         }
 
