@@ -76,6 +76,9 @@ struct BluetoothScannerView: View {
         syncState.isActive || (weatherFetchStatus?.isRunning ?? false)
     }
     @State var connectedDeviceName: String?
+    /// While connecting: the wait a dive computer needs before its first command (Halcyon
+    /// Symbios), shown as a filling bar; nil when there is none.
+    @State var devicePreparingInterval: ClosedRange<Date>?
     @State var downloadAllDives: Bool = false
     @AppStorage("filterUnusedTanks") var filterUnusedTanks: Bool = UserPreferences.Defaults.filterUnusedTanks
     @AppStorage("syncDeviceClock") var syncDeviceClock: Bool = true
@@ -196,21 +199,23 @@ struct BluetoothScannerView: View {
         }
     }
 
-    // Keys are lowercased for case-insensitive lookup (some devices report mixed-case serials).
+    // Keys are lowercased for case-insensitive lookup (some devices report mixed-case serials); a
+    // serial typed in decimal is also keyed by its hexadecimal form (`gearComputerSerialKeys`).
     var diverNameBySerial: [String: String] {
         var map: [String: String] = [:]
         var ambiguous = Set<String>()
         for gear in gearComputers {
             guard let rawSerial = gear.serialNumber else { continue }
-            let serial = rawSerial.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let name = gear.diverName.trimmingCharacters(in: .whitespaces)
-            guard !serial.isEmpty, !name.isEmpty else { continue }
-            if ambiguous.contains(serial) { continue }
-            if let existing = map[serial], existing != name {
-                ambiguous.insert(serial)
-                map.removeValue(forKey: serial)
-            } else {
-                map[serial] = name
+            guard !name.isEmpty else { continue }
+            for serial in gearComputerSerialKeys(rawSerial) {
+                if ambiguous.contains(serial) { continue }
+                if let existing = map[serial], existing != name {
+                    ambiguous.insert(serial)
+                    map.removeValue(forKey: serial)
+                } else {
+                    map[serial] = name
+                }
             }
         }
         return map

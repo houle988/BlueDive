@@ -249,6 +249,7 @@ extension BluetoothScannerView {
         } else {
             connectedDeviceName = DeviceCatalog.displayName(forAdvertisedName: deviceName)
         }
+        devicePreparingInterval = nil
         syncState = .connecting(deviceName: connectedDeviceName ?? deviceName)
 
         Self.logger.info("Attempting to connect to \(deviceName)")
@@ -367,9 +368,13 @@ extension BluetoothScannerView {
                 // The session is being cancelled for the wrong unit: ignore what is still queued.
                 if wrongSerial != nil { continue }
                 switch event {
+                case .connecting(.preparingDevice(let until)):
+                    let now = Date()
+                    devicePreparingInterval = until > now ? now...until : nil
                 case .connecting:
                     break
                 case .connected:
+                    devicePreparingInterval = nil
                     connected = true
                     Self.logger.info("Connection established with \(deviceName)")
                     recordOpenedDevice(uuid: deviceAddress, advertisedName: peripheral.name ?? deviceName,

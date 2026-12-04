@@ -317,6 +317,8 @@ Inputs: context (view model), device type C string, serial C string, out size. N
 - Failure: `viewModel.setDetailedError("Download incomplete - DC_STATUS error code: <status>", status)`, completion(false).
 - Success: `viewModel.stoppedAtCutoff = cutoffReached`. If saving and `lastFingerprint` and `deviceSerial` exist: device type = stored-device `supportedModels` name if available else `deviceTypeFromLibDC ?? deviceName`; `viewModel.saveFingerprint(lastFP, deviceType, serial)`; `finalizeDiveNumbering()`; progress `.completed`. Else if `fingerprintMatched || (storedFingerprint != nil && !hasNewDives)` → progress `.noNewDives`. Else `finalizeDiveNumbering()`, `.completed`. completion(true).
 
+*BlueDive addition (not in the former library):* `DC_STATUS_TIMEOUT` with `hasNewDives` → **partial sync** with no watermark: the dives are kept and the stored fingerprint stays, so the next download tries the dives that did not arrive (`DECISIONS.md` L17).
+
 ### 5.4 Clock sync
 Build `dc_datetime_t` from the current date in the Gregorian calendar and `TimeZone.current` (year, month, day, hour, minute, second) with `timezone = secondsFromGMT(for: now)` **in seconds** (an earlier bug divided by 60; libdivecomputer's `dc_datetime_t.timezone` is seconds — DiveSystem/Ratio returned INVALIDARGS for non-UTC zones and Shearwater Teric's UTC path was off by 1/60). Call `dc_device_timesync`. SUCCESS → info; `DC_STATUS_UNSUPPORTED` → info (silent normal case); other → warning. Component extraction failure → warning, skipped.
 

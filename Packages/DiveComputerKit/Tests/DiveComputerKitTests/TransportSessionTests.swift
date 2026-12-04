@@ -380,8 +380,14 @@ struct DownloadDecisionTests {
         #expect(throws: SessionError.downloadFailed(.protocolError)) { try DownloadDecision.decide(facts(.protocolError)).get() }
     }
 
+    /// A timeout after some dives keeps them, and never moves the watermark (DECISIONS.md L17).
+    @Test func timeoutAfterDivesIsPartialWithoutWatermark() throws {
+        let partial = try DownloadDecision.decide(facts(.timeout, new: true, stored: true)).get()
+        #expect(partial.kind == .partial && partial.newestFingerprint == nil && partial.diveCount == 3)
+    }
+
     @Test func failures() {
-        #expect(throws: SessionError.downloadFailed(.timeout)) { try DownloadDecision.decide(facts(.timeout, new: true)).get() }
+        #expect(throws: SessionError.downloadFailed(.timeout)) { try DownloadDecision.decide(facts(.timeout)).get() }
         #expect(throws: SessionError.cancelled) { try DownloadDecision.decide(facts(.cancelled)).get() }
     }
 

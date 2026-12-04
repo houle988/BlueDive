@@ -158,12 +158,31 @@ enum DiverFilter {
 
 // MARK: - Gear Diver Resolution
 
+/// The forms under which a serial number typed in Equipment can match a dive computer's serial,
+/// lowercased: the text as typed, and, when it is a decimal number that fits 32 bits, its
+/// 8-digit hexadecimal form. DiveComputerKit reports a computer's 32-bit serial in hexadecimal
+/// (`%08x`), while some computers and their apps show it in decimal (a Halcyon Symbios shows
+/// 305419896 for 12345678). Both keys are kept, so a hexadecimal serial made only of digits
+/// still matches as typed.
+func gearComputerSerialKeys(_ rawSerial: String) -> [String] {
+    let serial = rawSerial.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard !serial.isEmpty else { return [] }
+    var keys = [serial]
+    // Zero is the placeholder of a computer that reports no serial, never a real one.
+    if serial.allSatisfy(\.isASCII), serial.allSatisfy(\.isNumber), let value = UInt32(serial), value != 0 {
+        let hex = String(format: "%08x", value)
+        if hex != serial { keys.append(hex) }
+    }
+    return keys
+}
+
 private let gearDiverResolverLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "BlueDive", category: "GearDiverResolver")
 
 /// Returns the diver name associated with the gear computer whose serial matches `computerSerial`.
 ///
 /// Looks up gear items of category "Computer" in `context`. Serial comparison is whitespace-trimmed
-/// and case-insensitive to handle firmware padding and user-entry differences. If multiple computers
+/// and case-insensitive to handle firmware padding and user-entry differences, and a serial typed
+/// in decimal also matches its hexadecimal form (`gearComputerSerialKeys`). If multiple computers
 /// share the same serial but disagree on the diver name (ambiguous ownership), falls back to empty
 /// string (unnamed bucket). Also returns empty string when no serial is provided, no match is found,
 /// or the fetch fails.
@@ -171,6 +190,7 @@ func resolveGearDiverName(forSerial computerSerial: String?, in context: ModelCo
     guard let rawSerial = computerSerial else { return "" }
     let serial = rawSerial.trimmingCharacters(in: .whitespaces)
     guard !serial.isEmpty else { return "" }
+    let wanted = serial.lowercased()
 
     let computerCategory = GearCategory.computer.rawValue
     // #Predicate cannot call instance methods, so fetch all computers and filter in-memory
@@ -181,8 +201,7 @@ func resolveGearDiverName(forSerial computerSerial: String?, in context: ModelCo
     do {
         let computers = try context.fetch(FetchDescriptor<Gear>(predicate: predicate))
         let matches = computers.filter {
-            ($0.serialNumber ?? "").trimmingCharacters(in: .whitespaces)
-                .caseInsensitiveCompare(serial) == .orderedSame
+            gearComputerSerialKeys($0.serialNumber ?? "").contains(wanted)
                 && !$0.diverName.trimmingCharacters(in: .whitespaces).isEmpty
         }
         let distinctNames = Set(matches.map { $0.diverName.trimmingCharacters(in: .whitespaces) })

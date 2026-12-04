@@ -65,6 +65,9 @@ public struct DeviceIdentity: Sendable, Equatable {
 
 public enum ConnectStep: Sendable, Equatable {
     case connecting
+    /// The link is up but the device needs time before the first command (Halcyon Symbios,
+    /// `BLETiming.halcyonSymbiosSettle`, `DECISIONS.md` L17); the session waits until `until`.
+    case preparingDevice(until: Date)
     case openingDevice(attempt: Int)
 }
 
@@ -101,6 +104,8 @@ public struct DownloadOutcome: Sendable, Equatable {
         case noNewDives
         /// A protocol error after some dives: those dives are kept; older ones stay
         /// unreachable until a full download (old Mares firmware with corrupt slots).
+        /// A timeout after some dives: those dives are kept and no watermark is written, so
+        /// the next download tries the older ones again (`DECISIONS.md` L17).
         case partial
         /// The device reported a serial in `SessionRequest.backupSerials`: nothing was
         /// downloaded (the clock may have been set, see `clockSync`).
