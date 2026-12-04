@@ -242,18 +242,29 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
         let deadline = start.addingTimeInterval(timeout)
         while true {
             if cancelled { return .cancelled }
-            if let data = takeQueued(maximum: maximum) { return .data(data) }
+            if let data = takeQueued(maximum: maximum) { return delivered(data, since: start) }
             if !connected { return .failed }
             // A cancel during the close (closingAfterCancel) shortens a read already waiting.
             let limit = closingAfterCancel
                 ? min(deadline, start.addingTimeInterval(BLETiming.closeAfterCancelReadLimit)) : deadline
             if poll || !condition.wait(until: limit) {
-                if let data = takeQueued(maximum: maximum) { return .data(data) }
+                if let data = takeQueued(maximum: maximum) { return delivered(data, since: start) }
                 if !connected { return .failed }
                 DiveComputerLog.shared.log("[BLE READ] Timeout after \(limit.timeIntervalSince(start)) s (\(maximum) bytes requested)", level: .debug)
                 return .timeout
             }
         }
+    }
+
+    /// Returns the data of a read, and logs a reply that arrived only after
+    /// `BLETiming.slowReplyThreshold`: a trace then tells a late reply (which a longer read
+    /// timeout gets through) from a lost one (which only a retry does). Call with the lock held.
+    private func delivered(_ data: Data, since start: Date) -> LinkRead {
+        let waited = Date().timeIntervalSince(start)
+        if waited >= BLETiming.slowReplyThreshold {
+            DiveComputerLog.shared.log("[BLE READ] Slow reply: \(String(format: "%.1f", waited)) s (\(data.count) bytes)", level: .info)
+        }
+        return .data(data)
     }
 
     /// The next queued bytes; the first data returned ends the first-read floor. Call with

@@ -19,6 +19,9 @@ enum BLETiming {
     /// this (Aqualung i300C / Pelagic OEMs ignore the first query after a fresh link).
     /// Notifications a purge drops unread do not end it.
     static let firstReadFloor: TimeInterval = 5
+    /// A read that waited at least this long for its data is logged as a slow reply
+    /// (diagnostics only, no behaviour change; `DECISIONS.md` L17).
+    static let slowReplyThreshold: TimeInterval = 3
     /// Waiting for `canSendWriteWithoutResponse`; the write is sent anyway afterwards
     /// (the flag can stay false after connection-parameter renegotiation).
     static let writeWithoutResponseBackpressure: TimeInterval = 0.5
@@ -29,6 +32,11 @@ enum BLETiming {
     /// `dc_device_open` attempts on the same link, with a pause before attempts 2…5.
     static let openAttempts = 5
     static let openRetryDelay: TimeInterval = 3
+    /// Halcyon Symbios: wait after the link comes up before the first command. Every download
+    /// that ran past about 10 s after connecting stalled there (an ACK the device never acted
+    /// on, then its own timeout); started after that moment, a download runs to the end
+    /// (device-tested 2026-12-04 with 11 s; 12 s leaves a margin, `DECISIONS.md` L17).
+    static let halcyonSymbiosSettle: TimeInterval = 12
     /// After `dc_device_close`, letting the protocol exit command reach the device before
     /// the link is cut (Shearwater otherwise stays on "Sending Dive").
     static let closeFlush: TimeInterval = 0.5

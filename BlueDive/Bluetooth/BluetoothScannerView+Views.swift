@@ -36,7 +36,20 @@ extension BluetoothScannerView {
             }
 
             // Progress bar
-            if case .downloading(let current, let total) = syncState {
+            if case .connecting = syncState, let interval = devicePreparingInterval {
+                // The dive computer's own wait before its first command: a bar filling until
+                // the download starts, with the seconds left.
+                ProgressView(timerInterval: interval, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    Text(timerInterval: interval, countsDown: true)
+                        .monospacedDigit()
+                }
+                .progressViewStyle(.linear)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 200)
+            } else if case .downloading(let current, let total) = syncState {
                 VStack(spacing: 4) {
                     if total > 0 {
                         ProgressView(value: Double(current), total: Double(total))
@@ -926,6 +939,9 @@ extension BluetoothScannerView {
                 ? NSLocalizedString("Looking for your dive computer...", bundle: bundle, comment: "Subtitle shown while scanning for a specific known dive computer")
                 : NSLocalizedString("Searching for Bluetooth dive computers...", bundle: bundle, comment: "Subtitle shown while scanning for Bluetooth dive computers")
         case .connecting:
+            if devicePreparingInterval != nil {
+                return NSLocalizedString("Getting the dive computer ready...", bundle: bundle, value: "Getting the dive computer ready...", comment: "Subtitle shown while BlueDive waits a few seconds before downloading from a dive computer that needs time after connecting (Halcyon Symbios), above a bar that fills until the download starts.")
+            }
             return NSLocalizedString("Establishing connection...", bundle: bundle, comment: "Subtitle shown while connecting to a Bluetooth dive computer")
         case .downloading:
             if diveCountDuringDownload > 0 {

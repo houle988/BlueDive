@@ -17,7 +17,8 @@ enum DownloadDecision {
     }
 
     /// The outcome, or the error to report. A protocol error is a success when it
-    /// happened after the cutoff, the fingerprint match or some dives (partial sync).
+    /// happened after the cutoff, the fingerprint match or some dives (partial sync); a
+    /// timeout after some dives is a partial sync with no watermark.
     /// `clockSync` is carried into the outcome unchanged (nil when the clock was not set).
     static func decide(_ f: Facts, clockSync: ClockSyncResult? = nil) -> Result<DownloadOutcome, SessionError> {
         var partial = false
@@ -32,6 +33,12 @@ enum DownloadDecision {
         case .protocolError where f.hasNewDives:
             partial = true
             save = f.useFingerprint   // never write a watermark the user opted out of
+        case .timeout where f.hasNewDives:
+            // A device that stopped answering after some dives (Halcyon Symbios, DECISIONS.md
+            // L17): keep them, but never move the watermark, which would hide the dives that did
+            // not arrive (backends deliver newest first). The next download tries them again.
+            partial = true
+            save = false
         case .protocolError where f.hadStoredFingerprint:
             save = false
         case .cancelled:
