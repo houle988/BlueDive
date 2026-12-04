@@ -32,6 +32,10 @@ final class DeviceSession: @unchecked Sendable {
     private var identity: DeviceIdentity?
     private var storedFingerprint: Data?
     private var lastProgress = Date.distantPast
+    #if DEBUG
+    /// `SessionRequest.simulatedTimeoutAfterDives` stopped the download.
+    private var simulatedTimeoutReached = false
+    #endif
     private var logCount = 1
     private var hasNewDives = false
     private var fingerprintMatched = false
@@ -173,7 +177,13 @@ final class DeviceSession: @unchecked Sendable {
         dc_device_set_events(device, events, eventCallback, unmanaged)
         dc_device_set_cancel(device, cancelCallback, unmanaged)
 
-        let status = DCStatus(dc_device_foreach(device, diveCallback, unmanaged))
+        let foreachStatus = DCStatus(dc_device_foreach(device, diveCallback, unmanaged))
+        #if DEBUG
+        // A simulated timeout ends the download as a real one would (DownloadDecision).
+        let status = simulatedTimeoutReached ? DCStatus.timeout : foreachStatus
+        #else
+        let status = foreachStatus
+        #endif
         // The backup stop only concerns the download step: cleared at once, before a cancel or
         // the close can log anything, so nothing after it is taken for the expected refusal.
         stateLock.withLock { stoppingForBackup = false }
@@ -374,6 +384,13 @@ final class DeviceSession: @unchecked Sendable {
         continuation.yield(.dive(downloaded))
         hasNewDives = true
         logCount += 1
+        #if DEBUG
+        if let limit = request.simulatedTimeoutAfterDives, limit > 0, logCount - 1 >= limit {
+            simulatedTimeoutReached = true
+            DiveComputerLog.shared.log("DEBUG: simulated timeout after \(limit) dive(s)", level: .warning)
+            return 0
+        }
+        #endif
         return 1
     }
 

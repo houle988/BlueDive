@@ -32,6 +32,12 @@ public struct SessionRequest: Sendable {
     public var backupSerials: Set<String>
     /// PIN / access code for devices that require pairing (Pelagic i330R, Apeks DSX).
     public var authorization: (any BLEAuthorizationProvider)?
+    #if DEBUG
+    /// Debug builds only: after this many dives are delivered, the session stops the download
+    /// and reports it as a timeout, to test the partial-download path with any computer
+    /// (app launch argument `-simulateDownloadTimeoutAfterDives N`, `Docs/TESTING.md`).
+    public var simulatedTimeoutAfterDives: Int? = nil
+    #endif
 
     public init(peripheralID: UUID, advertisedName: String? = nil, modelSelection: ModelSelection = .autoDetect,
                 useFingerprint: Bool = true, fingerprintsBySerial: [String: Data] = [:], stopBefore: Date? = nil,
