@@ -107,6 +107,30 @@ struct DiveImportMapperTests {
         #expect(dive.tanks.map(\.o2) == [0.32])
     }
 
+    /// A Halcyon Symbios-style dive: the 8 slots of the gas table, all reported whether enabled or
+    /// not, with the profile on the given slots (the parser reports the starting gas as a switch).
+    private func symbiosDive(breathing slots: [Int]) -> DiveData {
+        var data = DiveData(number: 1, datetime: Date(timeIntervalSince1970: 1_800_000_000),
+                            maxDepth: 20, avgDepth: 12, divetime: 2700, reportedDivetime: 2700, temperature: 14)
+        data.gasMixes = [GasMix(helium: 0, oxygen: 0.30, nitrogen: 0.70, usage: .none)]
+            + Array(repeating: GasMix(helium: 0, oxygen: 0.21, nitrogen: 0.79, usage: .none), count: 7)
+        data.profile = slots.enumerated().map { ProfileSample(time: Double($0.offset * 600), depth: 10, currentGas: $0.element) }
+            + [ProfileSample(time: 2700, depth: 0)]
+        return data
+    }
+
+    @Test func symbiosUnusedGasTableSlotsAreDroppedWhenTheSettingIsOn() {
+        let all = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                            context: context(family: .halcyonSymbios, filterUnusedTanks: false))
+        #expect(all.tanks.count == 8)
+        let used = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios, filterUnusedTanks: true))
+        #expect(used.tanks.map(\.o2) == [0.30])
+        let switched = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0, 2]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                                 context: context(family: .halcyonSymbios, filterUnusedTanks: true))
+        #expect(switched.tanks.map(\.o2) == [0.30, 0.21])
+    }
+
     // MARK: Merge into an edited dive
 
     @Test func mergeKeepsWhatTheUserEnteredAndTheComputerDoesNotProvide() {
