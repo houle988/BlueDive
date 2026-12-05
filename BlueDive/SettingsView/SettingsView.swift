@@ -292,8 +292,8 @@ enum WeightUnit: String, CaseIterable {
 
 /// How a sheet's switch starts when the sheet opens: Edit Site Details' "Include GPS Coordinates
 /// (Entry & Exit)" (Settings → Dive Profile), Edit Conditions' "Replace existing weather"
-/// (Settings → Online Services) and the import options' "Continue Numbering" (Settings → File
-/// Import).
+/// (Settings → Online Services), the import options' "Continue Numbering" (Settings → File
+/// Import) and the Marine Life tab's "Group by Category" (Settings → Appearance & Language).
 enum SwitchStartMode: String, CaseIterable {
     case off      = "off"
     case on       = "on"
@@ -579,6 +579,29 @@ class UserPreferences {
     var wideSpeciesImages: Bool {
         didSet { UserDefaults.standard.set(wideSpeciesImages, forKey: "wideSpeciesImages") }
     }
+    /// How the Marine Life tab's "Group by Category" choice starts each time the tab is opened
+    /// in a window (`initialGroupSpeciesByCategory`). When on, the species are shown in one
+    /// section per category. Display only. Last Used by default, starting off.
+    /// No App Group write: the widget does not show species.
+    var groupSpeciesByCategoryMode: SwitchStartMode {
+        didSet { UserDefaults.standard.set(groupSpeciesByCategoryMode.rawValue, forKey: "groupSpeciesByCategoryMode") }
+    }
+    /// The choice the user last made in the Marine Life filter sheet, recorded whatever the mode so
+    /// that choosing Last Used later starts from it. Absent (nil) until first changed, so Last
+    /// Used starts off. Not observed, for the same reason as `copySiteGPSLastChoice`.
+    @ObservationIgnored var groupSpeciesByCategoryLastChoice: Bool? {
+        didSet {
+            if let groupSpeciesByCategoryLastChoice {
+                UserDefaults.standard.set(groupSpeciesByCategoryLastChoice, forKey: "groupSpeciesByCategoryLastChoice")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "groupSpeciesByCategoryLastChoice")
+            }
+        }
+    }
+    /// Whether the Marine Life tab starts grouped by category.
+    var initialGroupSpeciesByCategory: Bool {
+        groupSpeciesByCategoryMode.initialValue(lastChoice: groupSpeciesByCategoryLastChoice)
+    }
     /// How Edit Site Details' "Include GPS Coordinates (Entry & Exit)" switch starts each time the
     /// sheet opens (`initialCopySiteGPSCoordinates`). When the switch is on, Copy Site Information
     /// also copies the entry/exit coordinates and altitude. Last Used by default.
@@ -687,6 +710,7 @@ class UserPreferences {
         static let searchDiveNotes = false
         static let formatNotesAsMarkdown = false
         static let wideSpeciesImages = true
+        static let groupSpeciesByCategoryMode: SwitchStartMode = .lastUsed
         static let splitTripsOnCountryChange = false
         static let tripMinimumDives = 1
         static let copySiteGPSMode: SwitchStartMode = .lastUsed
@@ -740,6 +764,8 @@ class UserPreferences {
         self.continueNumberingMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "continueNumberingMode") ?? "") ?? Defaults.continueNumberingMode
         self.continueNumberingLastChoice = UserDefaults.standard.object(forKey: "continueNumberingLastChoice") as? Bool
         self.wideSpeciesImages = UserDefaults.standard.object(forKey: "wideSpeciesImages") as? Bool ?? Defaults.wideSpeciesImages
+        self.groupSpeciesByCategoryMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "groupSpeciesByCategoryMode") ?? "") ?? Defaults.groupSpeciesByCategoryMode
+        self.groupSpeciesByCategoryLastChoice = UserDefaults.standard.object(forKey: "groupSpeciesByCategoryLastChoice") as? Bool
         self.showPhotosOnProfile = UserDefaults.standard.object(forKey: "showPhotosOnProfile") as? Bool ?? Defaults.showPhotosOnProfile
         self.fetchWeatherOnline = UserDefaults.standard.object(forKey: "fetchWeatherOnline") as? Bool ?? Defaults.fetchWeatherOnline
         self.fetchTaxonomyOnline = UserDefaults.standard.object(forKey: "fetchTaxonomyOnline") as? Bool ?? Defaults.fetchTaxonomyOnline
@@ -776,6 +802,8 @@ class UserPreferences {
         tripMinimumDives = Defaults.tripMinimumDives
         formatNotesAsMarkdown = Defaults.formatNotesAsMarkdown
         wideSpeciesImages = Defaults.wideSpeciesImages
+        groupSpeciesByCategoryMode = Defaults.groupSpeciesByCategoryMode
+        groupSpeciesByCategoryLastChoice = nil
         showPhotosOnProfile = Defaults.showPhotosOnProfile
         copySiteGPSMode = Defaults.copySiteGPSMode
         copySiteGPSLastChoice = nil

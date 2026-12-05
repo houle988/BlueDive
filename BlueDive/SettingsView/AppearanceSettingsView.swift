@@ -190,6 +190,28 @@ struct AppearanceSettingsCards: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal)
                     .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    // rectangle.3.group, as the switch in Marine Life's filter sheet.
+                    Label("Group by Category", systemImage: "rectangle.3.group")
+                        .font(.subheadline)
+                        .foregroundStyle(.orange)
+                    Picker("Group by Category", selection: $prefs.groupSpeciesByCategoryMode) {
+                        ForEach(SwitchStartMode.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .fullWidthSegmentedPicker()
+                    SettingDefaultCaption(UserPreferences.Defaults.groupSpeciesByCategoryMode.label)
+                }
+                .padding()
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
+                Text("Sets whether Marine Life shows its species in one section per category when the tab opens. Last Used keeps the choice you made the last time in the tab's filters.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding()
             .background(
