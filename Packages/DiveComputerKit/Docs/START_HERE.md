@@ -55,6 +55,7 @@ Golden files, mapper fixtures, BLE traces and dive exports are the owner's and b
   - `golden*/` — one folder per golden set (eight in 2026-11; `GOLDEN_FORMAT.md`), each a `manifest.json` (with `timeZone`) plus one `<serial>_<sha16>.json` per dive. Used through `DCK_GOLDEN_DIR`.
   - `mapper-parity/` — one subfolder per computer with `export.bluedive` (BlueDive XML from the old version, raw data included, now used only as real dives) and `fingerprints.bluedive` (Fingerprint XML with the stored family and model). Used through `BLUEDIVE_PARITY_DIR` by `DiveImportMapperFixtureTests` (re-download changes nothing) and to find `exports/` for the G2 heart rate test.
   - `exports/` — BlueDive XML exports the golden harness reads; `traces/` — `BlueDive_BLE_*.log` files.
+  - `restore/` — a real unzipped backup (`DatabaseRestoreTests`); `photo-reimport/` — the photo re-import test set (`PhotoReimportImportTests`, its `README.txt` and the `make.swift` that built it). Both read through the tester's home (`TESTING.md`).
 - `~/Xcode/libdc-golden-harness/` — the external golden harness: a throwaway macOS Swift package that links the **old** LibDCSwift (`fd5b0db`) and calls its public parser as a black box to produce the goldens (`GOLDEN_FORMAT.md`). It cannot be rebuilt from this repository; goldens are never regenerated with DiveComputerKit.
 
 When investigating a user's file: work on a copy in `/tmp`, never commit it, delete it when done (CLAUDE.md).

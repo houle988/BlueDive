@@ -384,9 +384,10 @@ struct PhotoReimportImportTests {
         #expect(corrections == ["PANA0202.jpg": 0, "PANA0202-1.jpg": 60, "PANA0202-2.jpg": 120])
     }
 
-    /// The manual test set (BlueDive-ReimportTest/README.txt), checked against the README's
-    /// expected results with a copy of one of a tester's dives.
-    nonisolated static let testSet = testerHome.appendingPathComponent("Downloads/BlueDive-ReimportTest")
+    /// The manual test set (`~/BlueDive-Fixtures/photo-reimport/README.txt`: a tester's Lightroom
+    /// exports and variants made from them), checked against the README's expected results with
+    /// a copy of one of a tester's dives. On My Mac, pass the real home (TESTING.md).
+    nonisolated static let testSet = testerHome.appendingPathComponent("BlueDive-Fixtures/photo-reimport")
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: testSet.path)))
     func manualTestSetGivesTheExpectedResults() async throws {

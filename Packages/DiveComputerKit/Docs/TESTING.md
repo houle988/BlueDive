@@ -34,6 +34,15 @@ The commands use Xcode's `BlueDive` scheme: no shared scheme is committed, so Xc
 
 xcodebuild passes `TEST_RUNNER_<NAME>` to the test process as `<NAME>`; in Xcode, set `BLUEDIVE_PARITY_DIR` in the scheme's Test environment instead. Expected layout (`BlueDiveTests/DiveImportMapperFixtureTests.swift`): one subfolder per computer holding `export.bluedive` (BlueDive XML with the dives' raw dive bytes and fingerprints; made by the former LibDCSwift version, now used only as real dives) and `fingerprints.bluedive` (Fingerprint XML; its first `<device>` gives `familyID`, `modelID`, `serial`). Subfolders without `export.bluedive` are ignored. The comparison with the former version's exports (`newDivesMatchTheFormerVersion`) was removed on 2026-12-05 once every user had moved to DiveComputerKit (owner decision); the suite now checks that a re-download merged into the dive it created changes nothing, tank IDs included, on each computer's real dives. It runs serialized; the Shearwater CCR folder (`Petrel 3 CCR`) also checks the dive's tanks against its export, made after the CCR gas fix (DECISIONS.md L10). The same folder's parent also locates the private Scubapro G2 heart rate fixture (`ProfileHeartRateTests`, `exports/g2-heartrate-2026-12-05.xml`). Also useful after a mapper change: `-only-testing:BlueDiveTests/ProfileTimeTests -only-testing:BlueDiveTests/DiveDurationTests -only-testing:BlueDiveTests/ProfileHeartRateTests` (no private data needed except the G2 fixture test).
 
+App tests that read a real file from the tester's home (`testerHome`: `SIMULATOR_HOST_HOME`, else `NSHomeDirectory()`) need the real home passed on **My Mac**: the macOS test host runs in the app's sandbox, whose home is its container, so `DatabaseRestoreTests/cleanStoreFromARealBackup` (`~/BlueDive-Fixtures/restore/BlueDive Backup`) and `PhotoReimportImportTests/manualTestSetGivesTheExpectedResults` (`~/BlueDive-Fixtures/photo-reimport`, see its `README.txt`) are otherwise silently skipped. Add `TEST_RUNNER_SIMULATOR_HOST_HOME=$HOME` to the xcodebuild command (in Xcode, set `SIMULATOR_HOST_HOME` in the scheme's Test environment), e.g.:
+
+```
+TEST_RUNNER_SIMULATOR_HOST_HOME=$HOME xcodebuild test -project BlueDive.xcodeproj -scheme BlueDive -destination 'platform=macOS' \
+  -only-testing:BlueDiveTests/DatabaseRestoreTests -only-testing:BlueDiveTests/PhotoReimportImportTests
+```
+
+The other photo tests, which read `~/Downloads/DiveBlueImages`, find their files without it, as the container links its `Downloads` folder to the real one, but passing it does no harm.
+
 Build both an iOS destination and **My Mac** for any change (CLAUDE.md). If xcodebuild seems to run an old build (a changed test does not behave as edited), `touch` the edited file or clean the build folder and run again.
 
 ## Test inventory

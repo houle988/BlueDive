@@ -42,8 +42,8 @@ final class DiveImportMapperFixtureTests {
 
     /// The Shearwater CCR gas fix (Packages/DiveComputerKit/Docs/DECISIONS.md L10) on a real
     /// dive: the oxygen transmitter is pure oxygen, the diluent stays on its transmitter and the
-    /// bailout gas gets its own tank. Only the tanks are compared (gas, format, pressures, usage
-    /// window; not their IDs), so fields added to the export later do not break the check.
+    /// bailout gas gets its own tank. Only the tanks are compared (gas, type, pressures, usage
+    /// window; not their IDs), so fields added elsewhere in the export do not break the check.
     @Test(.enabled(if: shearwaterCCRFolder.map {
         FileManager.default.fileExists(atPath: $0.appendingPathComponent("export.bluedive").path)
     } ?? false))
