@@ -15,6 +15,17 @@ Permission NOT granted without prior written consent of Steve Houle
 * Use the name "BlueDive", its logo, or associated branding in any product or service
 * Deploy any service or product based on this code, whether commercial or free
 
+Contributions
+
+By submitting a contribution to this project (a pull request, patch, or any other code, documentation, translation or asset), you:
+
+* keep the copyright in your contribution;
+* grant Steve Houle, and anyone he authorizes, a perpetual, worldwide, non-exclusive, royalty-free, irrevocable licence to use, reproduce, modify, distribute (including through the Apple App Store or any other marketplace), sublicense, and relicense your contribution, as part of this project or separately, under this license or any other terms, including a future version of this license or a different one;
+* confirm that the contribution is your own original work, or that you have the right to submit it under these terms, and that it does not knowingly infringe anyone else's rights;
+* agree that you are not entitled to any payment or compensation for it.
+
+This grant does not apply to changes to third-party software that this project incorporates under its own license (see below), which are governed by that software's license.
+
 Third-party dependencies
 
 This project incorporates third-party software that is licensed independently of this license and is not subject to the restrictions above. Specifically:
