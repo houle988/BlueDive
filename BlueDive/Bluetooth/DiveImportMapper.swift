@@ -48,6 +48,8 @@ enum DiveImportMapper {
     // - Deepblu:        Deepblu Cosmiq+
     // - Oceans:         Oceans S1
     // - McLean:         McLean Extreme
+    // - Halcyon:        Halcyon Symbios — reports all 8 slots of its gas table,
+    //                   enabled or not (the parser ignores the enabled flag)
     //
     // NOT AFFECTED (C-level parser already filters unused tanks)
     // ----------------------------------------------------------
@@ -85,6 +87,7 @@ enum DiveImportMapper {
         .deepbluCosmiq,
         .oceansS1,
         .mcleanExtreme,
+        .halcyonSymbios, // Reports all 8 gas table slots, enabled or not
     ]
 
     /// Maximum pressure drop (bar) allowed per profile sample pair before the reading is
