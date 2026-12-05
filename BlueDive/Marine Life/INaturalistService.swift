@@ -499,7 +499,8 @@ enum INaturalistUpdater {
         // or common name that was the previous taxon's.
         let previousTaxonID = species.inatTaxonID
         let relinked = previousTaxonID != nil && previousTaxonID != taxon.id
-        let previousTaxonName = relinked ? species.taxonomy.last?.name : nil
+        let previousClassification = relinked ? species.taxonomy : nil
+        let previousTaxonName = previousClassification?.last?.name
         let previousCommonNames = relinked ? Set(species.inatCommonNames.values.map(SpeciesCatalog.key)) : []
         if relinked, species.featuredImageAttribution != nil {
             species.setFeaturedImage(nil, thumbnail: nil, attribution: nil)
@@ -586,9 +587,11 @@ enum INaturalistUpdater {
             species.commonName = commonName
             SpeciesCatalog.linkUnlinkedSightings(named: [commonName], to: species, in: context)
         }
-        if species.category?.isEmpty ?? true, let category = suggestedCategory(for: taxon.classification) {
-            species.category = category.storedValue
-        }
+        // The category: filled when empty; after a re-link, the previous taxon's suggestion
+        // follows the chosen taxon (a category the user chose is kept).
+        let linkedCategory = category(species.category, previousClassification: previousClassification,
+                                      newClassification: taxon.classification)
+        if linkedCategory != species.category { species.category = linkedCategory }
         if !species.hasFeaturedImage, let photo {
             species.setFeaturedImage(photo.data, thumbnail: photo.thumbnail, attribution: taxon.photoAttribution)
         }
@@ -631,6 +634,22 @@ enum INaturalistUpdater {
         var descriptor = FetchDescriptor<Species>(predicate: #Predicate { $0.persistentModelID == pid })
         descriptor.fetchLimit = 1
         return (try? context.fetch(descriptor))?.first
+    }
+
+    /// The category a species has once linked to a taxon (stored value, nil for none): the
+    /// taxon's suggestion when the species has none, or when its category is the one the
+    /// previous taxon suggested (a wrong link or pick being corrected; nil when the new
+    /// taxon suggests none); otherwise its own (a category the user chose, or a custom one).
+    /// `previousClassification` is nil for a first link.
+    static func category(_ current: String?, previousClassification: [INaturalistService.Rank]?,
+                         newClassification: [INaturalistService.Rank]) -> String? {
+        let suggested = suggestedCategory(for: newClassification)?.storedValue
+        guard let current, !current.isEmpty else { return suggested }
+        if let previousClassification,
+           suggestedCategory(for: previousClassification)?.storedValue == current {
+            return suggested
+        }
+        return current
     }
 
     /// The default category matching a classification, if one does.

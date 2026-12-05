@@ -70,6 +70,9 @@ struct EditSpeciesView: View {
     /// The common name the last lookup wrote in the form: a later lookup replaces it rather
     /// than keeping it as another name (it was never typed).
     @State private var filledCommonName: String?
+    /// The category the last lookup chose in the form: a later pick replaces it, and it is
+    /// cleared with the pick, unless the user chose another category meanwhile.
+    @State private var filledCategory: String?
     /// The scientific name of a taxon picked, then declined with "Don't Link": Save does not
     /// link the species to it automatically either.
     @State private var declinedTaxonName: String?
@@ -180,9 +183,9 @@ struct EditSpeciesView: View {
                         }
                     } label: {
                         if imageData == nil {
-                            Label("Choose Image", systemImage: "photo")
+                            iconColumnLabel(Text("Choose Image"), systemImage: "photo")
                         } else {
-                            Label("Change Image", systemImage: "photo")
+                            iconColumnLabel(Text("Change Image"), systemImage: "photo")
                         }
                     }
                     // Not while a picked image is loading: it would replace what is chosen
@@ -195,7 +198,7 @@ struct EditSpeciesView: View {
                             imageChanged = true
                             imageAttribution = nil
                         } label: {
-                            Label("Remove Image", systemImage: "trash")
+                            iconColumnLabel(Text("Remove Image"), systemImage: "trash")
                         }
                         .listRowButton()
                         .disabled(imageLoads > 0)
@@ -221,13 +224,16 @@ struct EditSpeciesView: View {
                         Button {
                             showLookup = true
                         } label: {
-                            Label("Look Up on iNaturalist", systemImage: "leaf")
+                            iconColumnLabel(Text("Look Up on iNaturalist"), systemImage: "leaf")
                                 .accentLabelOnMac()
                         }
+                        #if os(iOS)
+                        // iOS does not dim the row's tinted label while disabled (macOS's row
+                        // style does): dim it, so it does not look tappable.
+                        .opacity(isLookupDisabled ? 0.4 : 1)
+                        #endif
                         .listRowButton()
-                        // Not while a typed name is another species' (the lookup could move it to
-                        // Other Names and get round the duplicate check).
-                        .disabled(lookupQuery.isEmpty || duplicate != nil)
+                        .disabled(isLookupDisabled)
                         if let pickedTaxon {
                             HStack(spacing: 8) {
                                 Text(verbatim: String(format: NSLocalizedString("Will be linked to %@", bundle: .forAppLanguage(), value: "Will be linked to %@", comment: "New species form: the iNaturalist taxon chosen, linked when the species is saved; %@ is its scientific name"), pickedTaxon.name))
@@ -317,7 +323,7 @@ struct EditSpeciesView: View {
                         Divider()
                         Text("New Category…").tag(Self.newCategoryTag)
                     } label: {
-                        Label("Category", systemImage: "square.grid.2x2")
+                        iconColumnLabel(Text("Category"), systemImage: "square.grid.2x2", iconColor: .orange)
                     }
                     if categorySelection == Self.newCategoryTag {
                         MenuTextField(label: "Category Name", text: $newCategory, icon: "plus", color: .orange)
@@ -433,6 +439,11 @@ struct EditSpeciesView: View {
             .photosPicker(isPresented: $showPhotosPicker, selection: $pickedPhoto, matching: .images, preferredItemEncoding: .current)
             .onChange(of: commonName) { updateDuplicate() }
             .onChange(of: newOtherName) { updateOtherNameConflict() }
+            // The pick removed ("Don't Link", or a retyped scientific name): its category goes
+            // with it.
+            .onChange(of: pickedTaxon?.id) { _, id in
+                if id == nil { clearFilledCategory() }
+            }
             .onChange(of: scientificName) {
                 updateDuplicate()
                 // A scientific name retyped after the lookup no longer names the chosen taxon:
@@ -498,6 +509,28 @@ struct EditSpeciesView: View {
         }
     }
 
+    /// A row label with its icon in the fields' icon column (`MenuTextField`: 24 pt wide, 12 pt
+    /// before the text), so every row's text lines up. The icon takes the row's colour unless
+    /// `iconColor` is given.
+    private func iconColumnLabel(_ title: Text, systemImage: String, iconColor: Color? = nil) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let iconColor {
+                    Image(systemName: systemImage).foregroundStyle(iconColor)
+                } else {
+                    Image(systemName: systemImage)
+                }
+            }
+            .frame(width: 24)
+            .accessibilityHidden(true)
+            title
+        }
+    }
+
+    /// The form's lookup is unavailable with nothing to search, or while a typed name is another
+    /// species' (the lookup could move it to Other Names and get round the duplicate check).
+    private var isLookupDisabled: Bool { lookupQuery.isEmpty || duplicate != nil }
+
     /// What a lookup from the form searches: the scientific name, else the common name.
     private var lookupQuery: String {
         let scientific = scientificName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -535,9 +568,17 @@ struct EditSpeciesView: View {
             commonName = inatName
             filledCommonName = inatName
         }
-        if categorySelection.isEmpty, let category = INaturalistUpdater.suggestedCategory(for: taxon.classification) {
-            categorySelection = category.storedValue
+        if categorySelection.isEmpty || categorySelection == filledCategory {
+            let suggested = INaturalistUpdater.suggestedCategory(for: taxon.classification)?.storedValue
+            categorySelection = suggested ?? ""
+            filledCategory = suggested
         }
+    }
+
+    /// Empties the category the last lookup chose, if the user kept it.
+    private func clearFilledCategory() {
+        if let filledCategory, categorySelection == filledCategory { categorySelection = "" }
+        filledCategory = nil
     }
 
     /// The user's own image (Apple Photos, a file or a dive photo): stored as a copy scaled
