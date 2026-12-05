@@ -2,6 +2,160 @@ import OSLog
 import SwiftData
 import SwiftUI
 
+// MARK: - Date Range Filter
+
+/// The Date range filter of the filter sheet (Dives list, Map, Statistics): the dives whose
+/// clock day (`calendarDate`) is on or after the From day and on or before the To day. Either
+/// end may be open. The days are kept as calendar days (year, month, day), not instants, and
+/// read as local midnights in the device's current zone, as `calendarDate` is: a dive is kept or
+/// left out by the day its dive computer showed, wherever it was imported, and a range set
+/// before the device changes zone still means the same days.
+nonisolated struct DiveDateRange: Sendable, Hashable {
+    /// A calendar day, in the Gregorian calendar (no era), whatever the system calendar.
+    struct Day: Sendable, Hashable {
+        let year: Int
+        let month: Int
+        let day: Int
+    }
+
+    /// The first and last days kept, nil for no limit.
+    let from: Day?
+    let to: Day?
+
+    /// The instants a filter pass compares clock days with: built once per pass.
+    struct Bounds: Sendable {
+        /// The start of the From day, and the start of the day after the To day.
+        let lower: Date?
+        let upper: Date?
+
+        /// Whether a dive on the clock day of `calendarDate` (`Dive.calendarDate`,
+        /// `DiveSummary.calendarDate`) is in the range.
+        func contains(_ calendarDate: Date) -> Bool {
+            if let lower, calendarDate < lower { return false }
+            if let upper, calendarDate >= upper { return false }
+            return true
+        }
+    }
+
+    /// No limit: every dive is kept.
+    init() {
+        from = nil
+        to = nil
+    }
+
+    /// The days of `fromDay` and `toDay` in `calendar`'s zone, so a date picker's time of day
+    /// never changes which dives are kept.
+    init(fromDay: Date?, toDay: Date?, calendar: Calendar = .current) {
+        let gregorian = Self.gregorian(in: calendar.timeZone)
+        func day(_ date: Date?) -> Day? {
+            guard let date else { return nil }
+            let parts = gregorian.dateComponents([.year, .month, .day], from: date)
+            guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+            return Day(year: year, month: month, day: day)
+        }
+        from = day(fromDay)
+        to = day(toDay)
+    }
+
+    var isActive: Bool { from != nil || to != nil }
+
+    /// 1 January 1900 in `calendar`'s zone: dives are not older. The year presets look no
+    /// further back, and a date range's chart starts no earlier.
+    static func earliestDay(in calendar: Calendar) -> Date {
+        gregorian(in: calendar.timeZone).date(from: DateComponents(year: 1900, month: 1, day: 1)) ?? .distantPast
+    }
+
+    /// 1 January 2101 in `calendar`'s zone: a date range's chart ends no later (a dive dated
+    /// past 2100 has a broken date).
+    static func latestEnd(in calendar: Calendar) -> Date {
+        gregorian(in: calendar.timeZone).date(from: DateComponents(year: 2101, month: 1, day: 1)) ?? .distantFuture
+    }
+
+    private static func gregorian(in timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    private static func start(of day: Day?, in calendar: Calendar) -> Date? {
+        guard let day else { return nil }
+        return calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day))
+    }
+
+    /// The start of the From day in `calendar`'s zone.
+    func fromDay(in calendar: Calendar = .current) -> Date? {
+        Self.start(of: from, in: Self.gregorian(in: calendar.timeZone))
+    }
+
+    /// The start of the To day in `calendar`'s zone.
+    func toDay(in calendar: Calendar = .current) -> Date? {
+        Self.start(of: to, in: Self.gregorian(in: calendar.timeZone))
+    }
+
+    /// The start of the day after the To day, the range's exclusive end.
+    func upperBound(in calendar: Calendar = .current) -> Date? {
+        let gregorian = Self.gregorian(in: calendar.timeZone)
+        return Self.start(of: to, in: gregorian).flatMap { gregorian.date(byAdding: .day, value: 1, to: $0) }
+    }
+
+    /// The instants to compare clock days with, in the device's current zone (`calendar`'s).
+    func bounds(in calendar: Calendar = .current) -> Bounds {
+        Bounds(lower: fromDay(in: calendar), upper: upperBound(in: calendar))
+    }
+
+    /// Whether a dive on the clock day of `calendarDate` is in the range (one dive; a filter
+    /// pass builds `bounds()` once).
+    func contains(calendarDate: Date, in calendar: Calendar = .current) -> Bool {
+        bounds(in: calendar).contains(calendarDate)
+    }
+
+    /// The whole of `year` in `calendar` (the system calendar, which may not be Gregorian, as
+    /// `DiveSummary.year` and the filter sheet's year list count years): its first day to its
+    /// last. Nil when the calendar has no such year.
+    ///
+    /// The year list carries no era, so in a calendar with eras (Japanese: Heisei 30 is 2018,
+    /// Reiwa 30 would be 2048) the year is taken in the latest era where it has begun by `now`,
+    /// since 1900 (dives are not older); a year in none of them (a dive dated in the future by
+    /// a wrong clock) is taken in the current era.
+    static func year(_ year: Int, calendar: Calendar = .current, now: Date = Date()) -> DiveDateRange? {
+        let cutoff = earliestDay(in: calendar)
+        let currentEra = calendar.component(.era, from: now)
+        /// The year's interval in `era`, when that era has this year.
+        func interval(inEra era: Int) -> DateInterval? {
+            // 1 January, else 31 December: a Japanese era may begin or end within a year.
+            for (month, day) in [(1, 1), (12, 31)] {
+                guard let date = calendar.date(from: DateComponents(era: era, year: year, month: month, day: day)),
+                      calendar.component(.era, from: date) == era,
+                      calendar.component(.year, from: date) == year else { continue }
+                return calendar.dateInterval(of: .year, for: date)
+            }
+            return nil
+        }
+        var chosen: DateInterval?
+        var fallback: DateInterval?
+        for era in stride(from: currentEra, through: max(0, currentEra - 10), by: -1) {
+            guard let candidate = interval(inEra: era) else { continue }
+            if era == currentEra { fallback = candidate }
+            if candidate.start < cutoff { break }
+            if candidate.start <= now { chosen = candidate; break }
+        }
+        guard let span = chosen ?? fallback,
+              let lastDay = calendar.date(byAdding: .day, value: -1, to: span.end) else { return nil }
+        return DiveDateRange(fromDay: span.start, toDay: lastDay, calendar: calendar)
+    }
+
+    /// The year this range covers exactly (first to last day of one year in `calendar`), nil
+    /// for any other range: the filter sheet shows that year rather than "Custom".
+    func wholeYear(calendar: Calendar = .current) -> Int? {
+        guard let fromDay = fromDay(in: calendar), let toDay = toDay(in: calendar),
+              let interval = calendar.dateInterval(of: .year, for: fromDay),
+              calendar.startOfDay(for: interval.start) == fromDay,
+              let lastDay = calendar.date(byAdding: .day, value: -1, to: interval.end),
+              calendar.startOfDay(for: lastDay) == toDay else { return nil }
+        return calendar.component(.year, from: fromDay)
+    }
+}
+
 // MARK: - Diver Filter
 
 /// Shared utilities for the per-view diver filter.
@@ -86,10 +240,10 @@ enum DiverFilter {
         return gasNames.contains(gas) != negate
     }
 
-    /// Applies the 15-parameter dive filter shared by the Map and Statistics views.
+    /// Applies the dive filter shared by the Map and Statistics views.
     static func applyDiveFilters(
         to dives: [Dive],
-        year: Int?, yearNegate: Bool,
+        dateRange: DiveDateRange,
         gasType: String?, gasTypeNegate: Bool,
         minDepth: Double, maxDepth: Double,
         minRating: Int,
@@ -99,12 +253,9 @@ enum DiverFilter {
         buddy: String?, buddyNegate: Bool,
         marineLife: [String], marineLifeMode: FilterMarineLifeMode
     ) -> [Dive] {
-        dives.filter { dive in
-            if let year = year {
-                let diveYear = Calendar.current.component(.year, from: dive.calendarDate)
-                if yearNegate { if diveYear == year { return false } }
-                else { if diveYear != year { return false } }
-            }
+        let dateBounds = dateRange.bounds()
+        return dives.filter { dive in
+            if dateRange.isActive, !dateBounds.contains(dive.calendarDate) { return false }
             if let gas = gasType,
                !matchesGas(DiveSummary.gasNames(of: dive), gas: gas, negate: gasTypeNegate) {
                 return false

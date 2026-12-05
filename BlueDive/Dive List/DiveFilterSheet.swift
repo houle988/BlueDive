@@ -34,8 +34,7 @@ struct DiveFilterSheet: View {
     let availableMarineLife: [String]
     var showSort: Bool = true
 
-    @Binding var filterYear: Int?
-    @Binding var filterYearNegate: Bool
+    @Binding var filterDateRange: DiveDateRange
     @Binding var filterGasType: String?
     @Binding var filterGasTypeNegate: Bool
     @Binding var filterMinDepth: Double
@@ -57,12 +56,15 @@ struct DiveFilterSheet: View {
     private let prefs = UserPreferences.shared
 
     @State private var marineLifeInput: String = ""
+    /// Custom was picked while the range was a whole year: the menu shows Custom (rather than
+    /// the year) until another choice is made, so picking it is not silently undone.
+    @State private var dateShowsCustom = false
     @State private var minDepthText: String = ""
     @State private var maxDepthText: String = ""
 
     private var activeFilterCount: Int {
         var count = 0
-        if filterYear != nil { count += 1 }
+        if filterDateRange.isActive { count += 1 }
         if filterGasType != nil { count += 1 }
         if filterMinDepth > 0 || filterMaxDepth > 0 { count += 1 }
         if filterMinRating > 0 { count += 1 }
@@ -133,36 +135,15 @@ struct DiveFilterSheet: View {
 
     // MARK: - Choice Filters
 
-    /// Year, Country, Dive type, Tags, Buddies and Gas type: single-choice filters shown as the rows
+    /// Date, Country, Dive type, Tags, Buddies and Gas type: single-choice filters shown as the rows
     /// of one card, like a Settings list — icon and name leading, the current value trailing
-    /// as a menu, with its Include/Exclude control underneath once a value is set. Each row
+    /// as a menu, with its Include/Exclude control underneath once a value is set (Date: its
+    /// From and To days instead). Each row
     /// stays short however many values the logbook holds, and every current choice is
     /// visible at a glance.
     private var choiceFiltersCard: some View {
         VStack(spacing: 0) {
-            FilterChoiceRow(
-                Text("Year"),
-                icon: "calendar",
-                value: filterYear.map { "\($0)" },
-                color: .cyan,
-                selection: Binding(
-                    get: { filterYear },
-                    set: { newValue in
-                        withAnimation {
-                            filterYear = newValue
-                            if newValue == nil { filterYearNegate = false }
-                        }
-                    }
-                ),
-                negate: $filterYearNegate,
-                hasValue: filterYear != nil
-            ) {
-                Text(NSLocalizedString("All", bundle: Bundle.forAppLanguage(), comment: "Filter menu option for selecting all items"))
-                    .tag(Int?.none)
-                ForEach(availableYears, id: \.self) { year in
-                    Text(verbatim: "\(year)").tag(Int?.some(year))
-                }
-            }
+            dateFilterRows
 
             if !availableCountries.isEmpty {
                 Divider()
@@ -667,6 +648,188 @@ struct DiveFilterSheet: View {
         .filterCardStyle()
     }
     
+    // MARK: - Date
+
+    /// The Date menu's choices: no limit, a range of the diver's own, or one year of the
+    /// logbook, which fills From and To with its first and last days.
+    private enum DatePreset: Hashable {
+        case all, custom, year(Int)
+    }
+
+    /// Read from the range itself: a range that is exactly one year shows that year, any other
+    /// "Custom", so the menu and the days never disagree (except Custom picked on a year,
+    /// `dateShowsCustom`, which keeps that year's days for the diver to change).
+    private var datePreset: DatePreset {
+        guard filterDateRange.isActive else { return .all }
+        if !dateShowsCustom, let year = filterDateRange.wholeYear() { return .year(year) }
+        return .custom
+    }
+
+    /// The logbook's years, plus the range's own year when no dive is in it (a year typed as
+    /// From and To), so the menu always holds the current choice.
+    private var dateMenuYears: [Int] {
+        guard case .year(let year) = datePreset, !availableYears.contains(year) else { return availableYears }
+        return (availableYears + [year]).sorted(by: >)
+    }
+
+    private var datePresetLabel: String? {
+        switch datePreset {
+        case .all:            return nil
+        case .custom:         return NSLocalizedString("Custom", bundle: Bundle.forAppLanguage(), value: "Custom", comment: "Date filter: a date range the diver picked (not a whole year)")
+        case .year(let year): return "\(year)"
+        }
+    }
+
+    private var datePresetSelection: Binding<DatePreset> {
+        Binding(
+            get: { datePreset },
+            set: { preset in
+                withAnimation {
+                    dateShowsCustom = preset == .custom
+                    switch preset {
+                    case .all:
+                        filterDateRange = DiveDateRange()
+                    case .year(let year):
+                        if let range = DiveDateRange.year(year) { filterDateRange = range }
+                    case .custom:
+                        // From the start of the current year to today; a range already set
+                        // (a year) is kept for the diver to change.
+                        if !filterDateRange.isActive {
+                            filterDateRange = DiveDateRange(fromDay: defaultDateRangeDay(isFrom: true), toDay: defaultDateRangeDay(isFrom: false))
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    /// The Date row (a menu: All, Custom and the logbook's years), then From and To once a
+    /// range is set: the dives on these days and the days between them, by the dive
+    /// computer's clock day (`DiveDateRange`). Applied as soon as a day is picked, like every
+    /// other filter of the sheet.
+    @ViewBuilder
+    private var dateFilterRows: some View {
+        FilterChoiceRow(
+            Text("Date"),
+            icon: "calendar",
+            value: datePresetLabel,
+            color: .cyan,
+            selection: datePresetSelection
+        ) {
+            Text(NSLocalizedString("All", bundle: Bundle.forAppLanguage(), comment: "Filter menu option for selecting all items"))
+                .tag(DatePreset.all)
+            Text(NSLocalizedString("Custom", bundle: Bundle.forAppLanguage(), value: "Custom", comment: "Date filter: a date range the diver picked (not a whole year)"))
+                .tag(DatePreset.custom)
+            ForEach(dateMenuYears, id: \.self) { year in
+                Text(verbatim: "\(year)").tag(DatePreset.year(year))
+            }
+        }
+
+        if filterDateRange.isActive {
+            // Under the row, aligned with its name, as a choice's Include/Exclude control.
+            VStack(spacing: 10) {
+                dateRangeRow(isFrom: true)
+                dateRangeRow(isFrom: false)
+            }
+            .padding(.leading, 38)
+            .padding(.bottom, 12)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+
+    /// One end of the range: its date picker with a clear button, or "Any" (no limit), which
+    /// sets a first day when tapped: the start of the current year for From, today for To,
+    /// never past the other end.
+    @ViewBuilder
+    private func dateRangeRow(isFrom: Bool) -> some View {
+        let day = isFrom ? filterDateRange.fromDay() : filterDateRange.toDay()
+        HStack {
+            // Visual only: VoiceOver reads the end's name on its date picker or on "Set … date".
+            Group {
+                if isFrom { Text("From") } else { Text("To") }
+            }
+            .font(.subheadline)
+            .accessibilityHidden(true)
+            Spacer()
+            if let day {
+                dateRangePicker(isFrom: isFrom, day: day)
+                Button {
+                    withAnimation { setDateRangeEnd(isFrom: isFrom, to: nil) }
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isFrom ? Text("Clear From date") : Text("Clear To date"))
+            } else {
+                Button {
+                    withAnimation { setDateRangeEnd(isFrom: isFrom, to: defaultDateRangeDay(isFrom: isFrom)) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Any")
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(.cyan)
+                    }
+                    .font(.subheadline)
+                }
+                .borderlessButton()
+                .accessibilityLabel(isFrom ? Text("Set From date") : Text("Set To date"))
+                .accessibilityValue(Text("Any"))
+            }
+        }
+    }
+
+    /// The day picker of one end, limited so From never falls after To. The title is hidden:
+    /// the row shows its own label (macOS would otherwise draw it a second time).
+    @ViewBuilder
+    private func dateRangePicker(isFrom: Bool, day: Date) -> some View {
+        let selection = Binding<Date>(
+            get: { day },
+            set: { setDateRangeEnd(isFrom: isFrom, to: $0) }
+        )
+        if isFrom {
+            // Up to the last instant of the To day, so the whole To day stays selectable.
+            let upper = filterDateRange.upperBound().map { $0.addingTimeInterval(-1) } ?? .distantFuture
+            DatePicker(selection: selection, in: Date.distantPast...upper, displayedComponents: .date) { Text("From") }
+                .adaptiveDatePickerStyle()
+                .labelsHidden()
+        } else {
+            let lower = filterDateRange.fromDay() ?? .distantPast
+            DatePicker(selection: selection, in: lower...Date.distantFuture, displayedComponents: .date) { Text("To") }
+                .adaptiveDatePickerStyle()
+                .labelsHidden()
+        }
+    }
+
+    /// Sets one end, keeping the other; a day past the other end (typed on the Mac) moves the
+    /// other end with it, so the range is never inverted.
+    private func setDateRangeEnd(isFrom: Bool, to newDay: Date?) {
+        let calendar = Calendar.current
+        var from = isFrom ? newDay : filterDateRange.fromDay()
+        var to = isFrom ? filterDateRange.toDay() : newDay
+        if let f = from, let t = to, calendar.startOfDay(for: f) > calendar.startOfDay(for: t) {
+            if isFrom { to = f } else { from = t }
+        }
+        let range = DiveDateRange(fromDay: from, toDay: to, calendar: calendar)
+        if range != filterDateRange { filterDateRange = range }
+    }
+
+    /// The first day a tapped "Any" sets: the start of the current year for From, today for
+    /// To, clamped to the other end.
+    private func defaultDateRangeDay(isFrom: Bool) -> Date {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        if isFrom {
+            let yearStart = calendar.dateInterval(of: .year, for: today)?.start ?? today
+            if let to = filterDateRange.toDay() { return min(yearStart, to) }
+            return yearStart
+        } else {
+            if let from = filterDateRange.fromDay() { return max(today, from) }
+            return today
+        }
+    }
+
     private var ratingFilterSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             FilterSectionHeader(title: "Minimum rating", icon: "star.fill")
@@ -724,8 +887,7 @@ struct DiveFilterSheet: View {
             if activeFilterCount > 0 {
                 Button(role: .destructive) {
                     withAnimation {
-                        filterYear           = nil
-                        filterYearNegate     = false
+                        filterDateRange      = DiveDateRange()
                         filterGasType        = nil
                         filterGasTypeNegate  = false
                         filterMinDepth       = 0

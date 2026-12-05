@@ -483,8 +483,7 @@ struct ContentView: View {
                     availableTags: store.cachedAvailableTags,
                     availableBuddies: store.cachedAvailableBuddies,
                     availableMarineLife: store.cachedAvailableMarineLife,
-                    filterYear: $store.filterYear,
-                    filterYearNegate: $store.filterYearNegate,
+                    filterDateRange: $store.filterDateRange,
                     filterGasType: $store.filterGasType,
                     filterGasTypeNegate: $store.filterGasTypeNegate,
                     filterMinDepth: $store.filterMinDepth,
@@ -804,8 +803,7 @@ struct ContentView: View {
                 store.scheduleSearchRebuild(dives: dives, selectedDiver: selectedDiver)
             }
             .onChange(of: selectedDiver)              { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
-            .onChange(of: store.filterYear)           { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
-            .onChange(of: store.filterYearNegate)     { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
+            .onChange(of: store.filterDateRange)      { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
             .onChange(of: store.filterGasType)        { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
             .onChange(of: store.filterGasTypeNegate)  { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
             .onChange(of: store.filterMinDepth)       { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }

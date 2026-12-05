@@ -42,8 +42,7 @@ struct StatisticsView: View {
 
     // MARK: - Filter State
     @State private var showFilterSheet = false
-    @State private var filterYear: Int? = nil
-    @State private var filterYearNegate: Bool = false
+    @State private var filterDateRange = DiveDateRange()
     @State private var filterGasType: String? = nil
     @State private var filterGasTypeNegate: Bool = false
     @State private var filterMinDepth: Double = 0
@@ -139,7 +138,7 @@ struct StatisticsView: View {
     private var filteredDives: [Dive] {
         DiverFilter.applyDiveFilters(
             to: DiverFilter.apply(selectedDiver, to: store.liveDives),
-            year: filterYear, yearNegate: filterYearNegate,
+            dateRange: filterDateRange,
             gasType: filterGasType, gasTypeNegate: filterGasTypeNegate,
             minDepth: filterMinDepth, maxDepth: filterMaxDepth,
             minRating: filterMinRating,
@@ -194,7 +193,7 @@ struct StatisticsView: View {
 
     private var activeFilterCount: Int {
         var count = 0
-        if filterYear != nil            { count += 1 }
+        if filterDateRange.isActive     { count += 1 }
         if filterGasType != nil         { count += 1 }
         if filterMinDepth > 0 || filterMaxDepth > 0 { count += 1 }
         if filterMinRating > 0          { count += 1 }
@@ -208,7 +207,7 @@ struct StatisticsView: View {
     }
 
     private var filterTaskId: String {
-        "\(store.dives.count):\(selectedDiver):\(filterYear ?? -1):\(filterYearNegate):\(String(describing: filterGasType)):\(filterGasTypeNegate):\(filterMinDepth):\(filterMaxDepth):\(filterMinRating):\(String(describing: filterCountry)):\(filterCountryNegate):\(String(describing: filterDiveType)):\(filterDiveTypeNegate):\(String(describing: filterTag)):\(filterTagNegate):\(String(describing: filterBuddy)):\(filterBuddyNegate):\(filterMarineLife.joined(separator: ",")):\(filterMarineLifeMode):\(locale.identifier):\(statsVersion):\(store.liveDives.reduce(into: 0) { $0 += Int($1.timestamp.timeIntervalSinceReferenceDate) })"
+        "\(store.dives.count):\(selectedDiver):\(String(describing: filterDateRange)):\(String(describing: filterGasType)):\(filterGasTypeNegate):\(filterMinDepth):\(filterMaxDepth):\(filterMinRating):\(String(describing: filterCountry)):\(filterCountryNegate):\(String(describing: filterDiveType)):\(filterDiveTypeNegate):\(String(describing: filterTag)):\(filterTagNegate):\(String(describing: filterBuddy)):\(filterBuddyNegate):\(filterMarineLife.joined(separator: ",")):\(filterMarineLifeMode):\(locale.identifier):\(statsVersion):\(store.liveDives.reduce(into: 0) { $0 += Int($1.timestamp.timeIntervalSinceReferenceDate) })"
     }
 
     private func computeStats(_ dives: [Dive], locale: Locale) async {
@@ -571,8 +570,8 @@ struct StatisticsView: View {
                                 .opacity(appeared ? 1.0 : 0.0)
                                 .offset(y: appeared ? 0 : 20)
 
-                            // 12-week, 12-month or 12-year trends of the CSV export's metrics
-                            StatisticsTrendChart(dives: cachedFilteredDives, year: filterYear, yearNegate: filterYearNegate, refreshID: trendRefreshID, gasValues: gasStatsReady ? cachedGasValues : nil, gasValuesVersion: gasValuesVersion)
+                            // Trends of the CSV export's metrics: the last 12 weeks, months or years, or the Date range
+                            StatisticsTrendChart(dives: cachedFilteredDives, dateRange: filterDateRange, refreshID: trendRefreshID, gasValues: gasStatsReady ? cachedGasValues : nil, gasValuesVersion: gasValuesVersion)
                                 .opacity(appeared ? 1.0 : 0.0)
                                 .offset(y: appeared ? 0 : 20)
 
@@ -744,8 +743,7 @@ struct StatisticsView: View {
                     availableBuddies: availableBuddies(in: diverDives),
                     availableMarineLife: availableMarineLife(in: diverDives),
                     showSort: false,
-                    filterYear: $filterYear,
-                    filterYearNegate: $filterYearNegate,
+                    filterDateRange: $filterDateRange,
                     filterGasType: $filterGasType,
                     filterGasTypeNegate: $filterGasTypeNegate,
                     filterMinDepth: $filterMinDepth,

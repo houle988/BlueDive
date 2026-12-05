@@ -544,7 +544,7 @@ struct ClockOffsetTests {
                                                         from: -18_000, to: -14_400).isEmpty)
     }
 
-    /// The Map and Statistics year filter keeps a dive in its clock day's year: 00:30 on
+    /// The Map and Statistics Date filter keeps a dive in its clock day's year: 00:30 on
     /// 1 January 2031 at UTC+13:00 (31 December 2030 in UTC) is in 2031.
     @Test func theYearFilterUsesTheClockDaysYear() {
         let start = WallClock.utcCalendar.date(from: clock(2030, 12, 31, 11, 30)) ?? .distantPast
@@ -552,7 +552,7 @@ struct ClockOffsetTests {
         let year = Calendar.current.component(.year, from: dive.calendarDate)
         func kept(_ year: Int) -> Int {
             DiverFilter.applyDiveFilters(
-                to: [dive], year: year, yearNegate: false, gasType: nil, gasTypeNegate: false,
+                to: [dive], dateRange: DiveDateRange.year(year) ?? DiveDateRange(), gasType: nil, gasTypeNegate: false,
                 minDepth: 0, maxDepth: 0, minRating: 0, country: nil, countryNegate: false,
                 diveType: nil, diveTypeNegate: false, tag: nil, tagNegate: false,
                 buddy: nil, buddyNegate: false, marineLife: [], marineLifeMode: .any).count
@@ -619,14 +619,14 @@ struct ClockOffsetTests {
     }
 
     /// A zone change saved as a row-field edit (as from another device) can move the dive across
-    /// New Year: the year filter is applied again.
+    /// New Year: the Date filter (a year) is applied again.
     @Test func aZoneChangeMovesTheDiveOutOfTheFilteredYear() throws {
         // 00:30 on 1 January 2031 at UTC+13:00.
         let dive = Dive(timestamp: WallClock.utcCalendar.date(from: clock(2030, 12, 31, 11, 30)) ?? .distantPast,
                         importUTCOffsetSeconds: 46_800)
         let (store, container) = try store(with: [dive])
         withExtendedLifetime(container) {
-            store.filterYear = Calendar.current.component(.year, from: dive.calendarDate)
+            store.filterDateRange = DiveDateRange.year(Calendar.current.component(.year, from: dive.calendarDate)) ?? DiveDateRange()
             store.commit(dive, affects: .list)
             #expect(store.cachedFilteredSummaries.map(\.id) == [dive.id])
             // Read at UTC−10:00 the same moment is 01:30 on 31 December 2030.

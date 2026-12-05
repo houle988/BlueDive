@@ -27,7 +27,7 @@ BlueDive is a modern, actively maintained dive log app designed as a full-featur
 - **Online weather** — Fetch weather and wind conditions from Open-Meteo for one dive or for all dives
 - **Gear management** — Track your equipment, gear groups, tank templates, service history, and attachments (photos, receipts, warranties, service reports)
 - **Dive sequence** — Automatic dive renumbering, surface interval recalculation, and merging of dives
-- **Trips, map & statistics** — Group dives by trip (with a minimum number of dives per trip), browse your dive sites on a map, and visualize your diving history with trends by week, month or year and a calendar heatmap
+- **Trips, map & statistics** — Group dives by trip (with a minimum number of dives per trip), browse your dive sites on a map, and visualize your diving history with trends by week, month or year, or over any date range from the filters (by day, week, month or year), and a calendar heatmap
 - **Certifications & insurance** — Store, import, and export certification records and diving insurance details
 - **Reminders** — Notifications for upcoming gear service, certification and insurance expiry, and dive milestones
 - **Database backup & restore** — Back up your full logbook as a zip archive and restore it on iPhone, iPad, or Mac

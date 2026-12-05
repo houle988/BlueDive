@@ -121,8 +121,7 @@ final class DiveStore {
     // MARK: - Filter / Search / Sort State
     var searchText: String = ""
     var showFilterSheet: Bool = false
-    var filterYear: Int? = nil
-    var filterYearNegate: Bool = false
+    var filterDateRange = DiveDateRange()
     var filterGasType: String? = nil
     var filterGasTypeNegate: Bool = false
     var filterMinDepth: Double = 0
@@ -321,7 +320,7 @@ final class DiveStore {
 
     var activeFilterCount: Int {
         var count = 0
-        if filterYear != nil                        { count += 1 }
+        if filterDateRange.isActive                 { count += 1 }
         if filterGasType != nil                     { count += 1 }
         if filterMinDepth > 0 || filterMaxDepth > 0 { count += 1 }
         if filterMinRating > 0                      { count += 1 }
@@ -338,8 +337,7 @@ final class DiveStore {
     // Resets only the filter criteria — sort order is a durable, persisted preference
     // and is deliberately left untouched here.
     func resetFilters() {
-        filterYear           = nil
-        filterYearNegate     = false
+        filterDateRange      = DiveDateRange()
         filterGasType        = nil
         filterGasTypeNegate  = false
         filterMinDepth       = 0
@@ -720,9 +718,9 @@ final class DiveStore {
             || filterBuddy    != nil
             || filterMinDepth  > 0  || filterMaxDepth   > 0
             || filterMinRating > 0  || !filterMarineLife.isEmpty
-            // The year comes from the clock time (`calendarDate`), which a row-field change of
-            // `importUTCOffsetSeconds` can move across New Year.
-            || filterYear != nil
+            // The date range compares the clock day (`calendarDate`), which a row-field change
+            // of `importUTCOffsetSeconds` can move across a day.
+            || filterDateRange.isActive
     }
 
     // Diver-name sources — see updateDiverSources below.
@@ -1945,6 +1943,7 @@ final class DiveStore {
         // debounced pass.
         let notesQuery = wantedNotesQuery
         let useNotesMatches = !notesQuery.isEmpty && notesQuery == notesMatchQuery
+        let dateBounds = filterDateRange.bounds()
         var result = DiverFilter.apply(selectedDiver, to: dives).filter { dive in
             // Text search
             if !query.isEmpty {
@@ -1965,15 +1964,8 @@ final class DiveStore {
                     || (useNotesMatches && notesMatchPIDs.contains(dive.persistentModelID))
                 if !matches { return false }
             }
-            // Year filter
-            if let year = filterYear {
-                let diveYear = Calendar.current.component(.year, from: dive.calendarDate)
-                if filterYearNegate {
-                    if diveYear == year { return false }
-                } else {
-                    if diveYear != year { return false }
-                }
-            }
+            // Date range filter (clock day)
+            if filterDateRange.isActive, !dateBounds.contains(dive.calendarDate) { return false }
             // Gas filter
             if let gas = filterGasType,
                !DiverFilter.matchesGas(DiveSummary.gasNames(of: dive), gas: gas, negate: filterGasTypeNegate) {

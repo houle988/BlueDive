@@ -53,8 +53,7 @@ struct DiveMapView: View {
 
     // MARK: - Filter State
     @State private var showFilterSheet = false
-    @State private var filterYear: Int? = nil
-    @State private var filterYearNegate: Bool = false
+    @State private var filterDateRange = DiveDateRange()
     @State private var filterGasType: String? = nil
     @State private var filterGasTypeNegate: Bool = false
     @State private var filterMinDepth: Double = 0
@@ -75,7 +74,7 @@ struct DiveMapView: View {
 
     private var activeFilterCount: Int {
         var count = 0
-        if filterYear != nil                         { count += 1 }
+        if filterDateRange.isActive                  { count += 1 }
         if filterGasType != nil                      { count += 1 }
         if filterMinDepth > 0 || filterMaxDepth > 0  { count += 1 }
         if filterMinRating > 0                       { count += 1 }
@@ -261,8 +260,7 @@ struct DiveMapView: View {
         }
         let mode        = coordinateMode
         let diver       = selectedDiver
-        let fYear       = filterYear
-        let fYearNeg    = filterYearNegate
+        let fDateRange  = filterDateRange
         let fGas        = filterGasType
         let fGasNeg     = filterGasTypeNegate
         let fMinDepth   = filterMinDepth
@@ -290,7 +288,7 @@ struct DiveMapView: View {
                     snapshots,
                     coordinateMode: mode,
                     selectedDiver: diver,
-                    filterYear: fYear, filterYearNegate: fYearNeg,
+                    filterDateRange: fDateRange,
                     filterGasType: fGas, filterGasTypeNegate: fGasNeg,
                     filterMinDepth: fMinDepth, filterMaxDepth: fMaxDepth,
                     filterMinRating: fRating,
@@ -378,7 +376,7 @@ struct DiveMapView: View {
         _ snapshots: [DiveSummary],
         coordinateMode: MapCoordinateMode,
         selectedDiver: String,
-        filterYear: Int?, filterYearNegate: Bool,
+        filterDateRange: DiveDateRange,
         filterGasType: String?, filterGasTypeNegate: Bool,
         filterMinDepth: Double, filterMaxDepth: Double,
         filterMinRating: Int,
@@ -391,6 +389,7 @@ struct DiveMapView: View {
         depthFactor: Double
     ) -> [DiveCoordPoint] {
         let marineLifeLowercased = filterMarineLife.map { $0.lowercased() }
+        let dateBounds = filterDateRange.bounds()
         return snapshots.compactMap { snap in
             let lat: Double?
             let lon: Double?
@@ -404,10 +403,7 @@ struct DiveMapView: View {
 
             if !selectedDiver.isEmpty, snap.diverName != selectedDiver { return nil }
 
-            if let year = filterYear {
-                if filterYearNegate { if snap.year == year { return nil } }
-                else                { if snap.year != year { return nil } }
-            }
+            if filterDateRange.isActive, !dateBounds.contains(snap.calendarDate) { return nil }
             if let gas = filterGasType,
                !DiverFilter.matchesGas(snap.gasNames, gas: gas, negate: filterGasTypeNegate) {
                 return nil
@@ -542,8 +538,7 @@ struct DiveMapView: View {
     private var filterObserversA: some View {
         Color.clear
             .onChange(of: selectedDiver)       { _, _ in scheduleFilterAndCluster() }
-            .onChange(of: filterYear)          { _, _ in scheduleFilterAndCluster() }
-            .onChange(of: filterYearNegate)    { _, _ in scheduleFilterAndCluster() }
+            .onChange(of: filterDateRange)     { _, _ in scheduleFilterAndCluster() }
             .onChange(of: filterGasType)       { _, _ in scheduleFilterAndCluster() }
             .onChange(of: filterGasTypeNegate) { _, _ in scheduleFilterAndCluster() }
             .onChange(of: filterMinDepth)      { _, _ in scheduleFilterAndCluster() }
@@ -917,8 +912,7 @@ struct DiveMapView: View {
                     availableBuddies: filterOptions.buddies,
                     availableMarineLife: filterOptions.marineLife,
                     showSort: false,
-                    filterYear: $filterYear,
-                    filterYearNegate: $filterYearNegate,
+                    filterDateRange: $filterDateRange,
                     filterGasType: $filterGasType,
                     filterGasTypeNegate: $filterGasTypeNegate,
                     filterMinDepth: $filterMinDepth,

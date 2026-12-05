@@ -99,13 +99,18 @@ nonisolated enum TrendUnit: Sendable, Hashable {
 
 /// The length of one point of the Trends chart.
 nonisolated enum TrendPeriod: String, CaseIterable, Identifiable, Sendable {
-    case weeks, months, years
+    /// Days are offered only for a date range (the filter sheet's), never for the 12 periods.
+    case days, weeks, months, years
 
     var id: String { rawValue }
+
+    /// The periods of the 12-period chart (no date range).
+    static let twelvePeriodCases: [TrendPeriod] = [.weeks, .months, .years]
 
     /// The calendar component one period spans.
     var component: Calendar.Component {
         switch self {
+        case .days:   return .day
         case .weeks:  return .weekOfYear
         case .months: return .month
         case .years:  return .year
@@ -206,18 +211,90 @@ nonisolated enum TrendBuilder {
         return (0..<12).compactMap { calendar.date(byAdding: component, value: $0, to: start) }
     }
 
-    /// The months (month starts in `calendar`) that overlap `interval`: 12 for a Gregorian,
-    /// Buddhist or Japanese year; 12 or 13 for a lunar or lunisolar year (Islamic, Hebrew…),
-    /// whose year starts mid-month.
-    static func months(covering interval: DateInterval, calendar: Calendar) -> [Date] {
-        guard var month = calendar.date(from: calendar.dateComponents([.year, .month], from: interval.start)) else { return [] }
-        var result: [Date] = []
-        while month < interval.end && result.count < 14 {
-            result.append(month)
-            guard let next = calendar.date(byAdding: .month, value: 1, to: month) else { break }
-            month = next
+    // MARK: Date range
+
+    /// Most points a date range's chart shows per grouping (days, weeks and months; years have
+    /// no limit, as the span never goes before the first dive's year).
+    static let maximumDays = 31
+    static let minimumWeekDays = 14
+    static let maximumWeekDays = 371
+    static let maximumMonths = 60
+
+    /// The span a date range's chart covers, from the start of its first day to the end of its
+    /// last: the range's From, never before the start of the first dive's year in
+    /// `yearCalendar` (the system calendar the Date menu's years are in: a whole year shows all
+    /// its months, and an early From adds no empty years), else the first dive's clock day; to
+    /// the range's To, else the latest dive's clock day, never after today or the latest dive's
+    /// day, whichever is later (a dive dated in the future by a wrong clock still shows). Nil
+    /// when no dive is selected or nothing is left. `firstDiveDay` and `lastDiveDay` are the
+    /// earliest and latest clock days (`calendarDate`) of the dives, the bounds the chart groups
+    /// them in. Never before 1900 nor after 2100 (`DiveDateRange.earliestDay`, `latestEnd`).
+    static func rangeSpan(range: DiveDateRange, firstDiveDay: Date?, lastDiveDay: Date?, today: Date, calendar: Calendar, yearCalendar: Calendar) -> DateInterval? {
+        guard let firstDiveDay, let lastDiveDay else { return nil }
+        let firstDay = calendar.startOfDay(for: firstDiveDay)
+        var start = firstDay
+        if let from = range.fromDay(in: calendar) {
+            let firstYearStart = yearCalendar.dateInterval(of: .year, for: firstDiveDay)?.start ?? firstDay
+            start = max(calendar.startOfDay(for: from), firstYearStart)
+        }
+        let latestDay = calendar.startOfDay(for: lastDiveDay)
+        let lastDay = range.toDay(in: calendar).map { calendar.startOfDay(for: $0) } ?? latestDay
+        let limit = max(calendar.startOfDay(for: today), latestDay)
+        guard let dayAfter = calendar.date(byAdding: .day, value: 1, to: min(lastDay, limit)) else { return nil }
+        // Dives are not older than 1900 nor later than 2100: a dive with a broken date (year 1,
+        // year 9999) never stretches the chart over centuries.
+        start = max(start, DiveDateRange.earliestDay(in: calendar))
+        let end = min(dayAfter, DiveDateRange.latestEnd(in: calendar))
+        guard start < end else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    /// The starts of the periods covering `span` in `calendar` (weeks begin on its
+    /// `firstWeekday`): natural periods, the first one starting at the span's start when it
+    /// begins mid-period. The last one ends at `span.end`.
+    static func periods(_ period: TrendPeriod, covering span: DateInterval, calendar: Calendar) -> [Date] {
+        let component = period.component
+        guard var next = calendar.dateInterval(of: component, for: span.start)?.end else { return [] }
+        var result = [span.start]
+        // Bounded: a span the offered groupings allow never needs more (`rangeSpan` keeps to
+        // 1900–2100, so even years stay far below).
+        while next < span.end && result.count < 1_000 {
+            result.append(next)
+            guard let following = calendar.date(byAdding: component, value: 1, to: next) else { break }
+            next = following
         }
         return result
+    }
+
+    /// The groupings offered for `span`, so the chart stays readable: days up to 31 days,
+    /// weeks from 14 to 371 days, months from 2 months to 60 of them, years from 2 years.
+    /// Every span offers at least one.
+    static func offeredPeriods(for span: DateInterval, calendar: Calendar) -> [TrendPeriod] {
+        let days = calendar.dateComponents([.day], from: span.start, to: span.end).day ?? 0
+        var offered: [TrendPeriod] = []
+        if days <= maximumDays { offered.append(.days) }
+        if days >= minimumWeekDays && days <= maximumWeekDays { offered.append(.weeks) }
+        if let twoMonths = calendar.date(byAdding: .month, value: 2, to: span.start), twoMonths <= span.end,
+           periods(.months, covering: span, calendar: calendar).count <= maximumMonths {
+            offered.append(.months)
+        }
+        if let twoYears = calendar.date(byAdding: .year, value: 2, to: span.start), twoYears <= span.end {
+            offered.append(.years)
+        }
+        return offered
+    }
+
+    /// `preferred` when offered, else the offered grouping closest to it (the larger one when
+    /// two are as close). Nil when nothing is offered.
+    static func closestPeriod(to preferred: TrendPeriod, in offered: [TrendPeriod]) -> TrendPeriod? {
+        if offered.contains(preferred) { return preferred }
+        let order = TrendPeriod.allCases
+        guard let target = order.firstIndex(of: preferred) else { return offered.last }
+        return offered.min { a, b in
+            let da = abs((order.firstIndex(of: a) ?? 0) - target)
+            let db = abs((order.firstIndex(of: b) ?? 0) - target)
+            return da == db ? (order.firstIndex(of: a) ?? 0) > (order.firstIndex(of: b) ?? 0) : da < db
+        }
     }
 }
 
@@ -310,18 +387,18 @@ nonisolated struct TrendAxisScale: Sendable, Equatable {
 
 // MARK: - Trends Chart
 
-/// Statistics → 12-Week / 12-Month / 12-Year Trends: the weekly, monthly or yearly average of
-/// one CSV metric at a time over the dives Statistics shows (diver and filters applied).
-/// Months: the selected year or the last 12 months up to today. Weeks and years: the 12 ending
+/// Statistics → Trends: the daily, weekly, monthly or yearly average of one CSV metric at a
+/// time over the dives Statistics shows (diver and filters applied). Without a date range (the
+/// filter sheet's Date row): the last 12 months up to today, or the 12 weeks or years ending
 /// with the latest dive shown, so a season or a course that is over still fills the chart.
-/// The picker picks the period, the chips the metric.
+/// With one: the range's periods, in the groupings that keep it readable
+/// (`TrendBuilder.offeredPeriods`). The picker picks the period, the chips the metric.
 struct StatisticsTrendChart: View {
     /// The dives Statistics shows (diver and filter sheet applied).
     let dives: [Dive]
-    /// The year filter, nil when none is set.
-    let year: Int?
-    /// "Not this year": the chart then shows the last 12 months, and offers years.
-    let yearNegate: Bool
+    /// The filter sheet's date range: when set, the chart covers it (`TrendBuilder.rangeSpan`)
+    /// instead of the last 12 periods, grouped as the readable groupings allow.
+    let dateRange: DiveDateRange
     /// Changes whenever Statistics recomputes (filters, edits, iCloud changes).
     let refreshID: Int
     /// Each dive's RMV and SAC, calculated off the main thread for the Statistics tiles; nil
@@ -340,6 +417,16 @@ struct StatisticsTrendChart: View {
     @State private var periods: [Date] = []
     /// The period `periods` and `values` were built for: the picker changes before they reload.
     @State private var loadedPeriod: TrendPeriod = .months
+    /// The end of the last period (the chart's end): with a date range the last period stops
+    /// at the range's end, so it is kept rather than derived from the last start.
+    @State private var periodsEnd: Date? = nil
+    /// The groupings offered for the loaded date range.
+    @State private var rangeOffered: [TrendPeriod] = []
+    /// The date range `periods` were built for (empty for the last 12 periods): the header
+    /// hides its days until a changed range is loaded.
+    @State private var loadedRange = DiveDateRange()
+    /// Whether `periods` cover a date range (rather than the last 12 periods).
+    private var loadedInRange: Bool { loadedRange.isActive }
     @State private var values: [TrendPeriodValue] = []
     @State private var hasLoaded = false
     /// The calendar `periods` were built in (`makeChartCalendar`), kept with them so the
@@ -355,19 +442,34 @@ struct StatisticsTrendChart: View {
     /// The selected metric's values per period.
     private var metricValues: [TrendPeriodValue] { values.filter { $0.metric == selectedMetric } }
 
-    /// A year filter leaves a single year to show: years are then not offered.
-    private var offersYears: Bool { year == nil || yearNegate }
+    /// The period picked (saved), whatever the chart can show.
+    private var pickedPeriod: TrendPeriod { TrendPeriod(rawValue: selectedPeriodRaw) ?? .months }
 
-    /// The period shown: the one picked, except years while a year filter is set, which show
-    /// months instead (the picked period is kept for when the filter is cleared).
+    /// Whether the chart covers the filter sheet's date range.
+    private var isRangeMode: Bool { dateRange.isActive }
+
+    /// The period of the 12-period chart: the one picked, except days (picked for a date
+    /// range), which show weeks. The picked period is kept for when a range is set again.
     private var selectedPeriod: TrendPeriod {
-        let period = TrendPeriod(rawValue: selectedPeriodRaw) ?? .months
-        return period == .years && !offersYears ? .months : period
+        pickedPeriod == .days ? .weeks : pickedPeriod
     }
 
     private var periodBinding: Binding<TrendPeriod> {
         Binding(get: { selectedPeriod }, set: { selectedPeriodRaw = $0.rawValue })
     }
+
+    /// With a date range the picker shows the closest offered grouping to the one picked (so
+    /// a tap shows at once, before the chart reloads) and saves a new pick.
+    private var rangePeriodBinding: Binding<TrendPeriod> {
+        Binding(
+            get: { TrendBuilder.closestPeriod(to: pickedPeriod, in: rangeOffered) ?? loadedPeriod },
+            set: { selectedPeriodRaw = $0.rawValue }
+        )
+    }
+
+    /// The period the header describes: the loaded grouping with a date range, else the
+    /// 12-period chart's.
+    private var displayedPeriod: TrendPeriod { isRangeMode ? loadedPeriod : selectedPeriod }
 
     /// One metric at a time: turning a chip on selects it; the selected chip stays on.
     private func binding(for metric: TrendMetric) -> Binding<Bool> {
@@ -403,10 +505,34 @@ struct StatisticsTrendChart: View {
         Date.FormatStyle(locale: locale, calendar: calendar, timeZone: TimeZone.current)
     }
 
-    /// The end of period `index` (the next period's start).
+    /// The end of period `index`: the next period's start, or the chart's end for the last one
+    /// (a date range's last period stops at the range's end).
     private func periodEnd(_ index: Int) -> Date? {
         guard periods.indices.contains(index) else { return nil }
-        return calendar.date(byAdding: loadedPeriod.component, value: 1, to: periods[index])
+        if periods.indices.contains(index + 1) { return periods[index + 1] }
+        return periodsEnd ?? calendar.date(byAdding: loadedPeriod.component, value: 1, to: periods[index])
+    }
+
+    /// "1 – 7 Mar 2026": the days from `first` to `last` in the locale's interval format, or
+    /// one day when they are the same (or `last` is unknown).
+    private func dayRangeText(from first: Date, to last: Date?) -> String {
+        guard let last, last > first else {
+            return first.formatted(dateStyle.day().month(.abbreviated).year())
+        }
+        let style = Date.IntervalFormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: TimeZone.current)
+        return (first..<last).formatted(style)
+    }
+
+    /// Whether a date range cuts period `index` (it does not span its whole month or year).
+    private func isCutPeriod(_ index: Int) -> Bool {
+        guard let end = periodEnd(index),
+              let whole = calendar.dateInterval(of: loadedPeriod.component, for: periods[index]) else { return false }
+        return whole.start != periods[index] || whole.end != end
+    }
+
+    /// The last day of period `index` (the day before its end).
+    private func periodLastDay(_ index: Int) -> Date? {
+        periodEnd(index).flatMap { calendar.date(byAdding: .day, value: -1, to: $0) }
     }
 
     /// The middle of period `index`, where its point is drawn.
@@ -416,12 +542,21 @@ struct StatisticsTrendChart: View {
     }
 
     /// The tooltip and VoiceOver title of period `index`: "November 2026", or
-    /// "Week of 3 November 2026".
+    /// "Week of 3 November 2026"; with a date range, a week's days ("1 – 7 Mar 2026", as its
+    /// first or last week may be cut short), the days of a month or year the range cuts, and a
+    /// day ("Tuesday 3 November 2026").
     private func periodTitle(_ index: Int) -> String {
         guard periods.indices.contains(index) else { return "" }
+        if loadedInRange, loadedPeriod == .months || loadedPeriod == .years, isCutPeriod(index) {
+            return dayRangeText(from: periods[index], to: periodLastDay(index))
+        }
         switch loadedPeriod {
+        case .days:
+            return periods[index].formatted(dateStyle.weekday(.wide).day().month(.wide).year())
         case .months:
             return periods[index].formatted(dateStyle.month(.wide).year())
+        case .weeks where loadedInRange:
+            return dayRangeText(from: periods[index], to: periodLastDay(index))
         case .weeks:
             return String(
                 format: NSLocalizedString("Week of %@", bundle: Bundle.forAppLanguage(), value: "Week of %@", comment: "Trends chart: a week, by the date it begins (e.g. Week of 3 November 2026)"),
@@ -432,18 +567,31 @@ struct StatisticsTrendChart: View {
         }
     }
 
-    /// The x-axis label format: the week's first day, the month, or the year.
+    /// The x-axis label format: the day, the week's first day, the month, or the year; with a
+    /// two-digit year when a date range's days, weeks or months cross a year.
     private var axisLabelStyle: Date.FormatStyle {
+        let crossesYear = loadedInRange && periods.first.flatMap { first in
+            periods.last.map { calendar.component(.year, from: first) != calendar.component(.year, from: $0) }
+        } == true
         switch loadedPeriod {
-        case .weeks:  return dateStyle.day().month(.abbreviated)
-        case .months: return dateStyle.month(.abbreviated)
-        case .years:  return dateStyle.year()
+        case .days, .weeks:
+            return crossesYear ? dateStyle.day().month(.abbreviated).year(.twoDigits) : dateStyle.day().month(.abbreviated)
+        case .months:
+            return crossesYear ? dateStyle.month(.abbreviated).year(.twoDigits) : dateStyle.month(.abbreviated)
+        case .years:
+            return dateStyle.year()
         }
     }
 
-    /// The periods labelled on the x axis: every one, except weeks and years in a narrow window
-    /// (iPhone), where 12 such labels do not fit: every other one, ending with the last one.
+    /// The periods labelled on the x axis. 12 periods: every one, except weeks and years in a
+    /// narrow window (iPhone), where 12 such labels do not fit: every other one. A date range:
+    /// at most 12 labels (6 in a narrow window), evenly spaced. Always ending with the last one.
     private var labelledPeriodIndices: [Int] {
+        if loadedInRange {
+            let maxLabels = wideWindow.isActive ? 12 : 6
+            let stride = max(1, (periods.count + maxLabels - 1) / maxLabels)
+            return periods.indices.filter { (periods.count - 1 - $0) % stride == 0 }
+        }
         guard loadedPeriod != .months && !wideWindow.isActive else { return Array(periods.indices) }
         return periods.indices.filter { (periods.count - 1 - $0) % 2 == 0 }
     }
@@ -454,7 +602,7 @@ struct StatisticsTrendChart: View {
         switch unit {
         case .depth:       return prefs.depthUnit.symbol
         case .time:
-            return NSLocalizedString("unit.time.minutes", bundle: .forAppLanguage(), value: "min", comment: "Duration unit symbol: minutes (12-Week / 12-Month / 12-Year Trends chart)")
+            return NSLocalizedString("unit.time.minutes", bundle: .forAppLanguage(), value: "min", comment: "Duration unit symbol: minutes (Statistics trends chart)")
         case .temperature: return prefs.temperatureUnit.symbol
         case .rmv:
             return prefs.pressureUnit == .psi
@@ -523,6 +671,19 @@ struct StatisticsTrendChart: View {
                     }
                 }
             }
+
+            // The 12 periods are not the only ones: a date range (the filter sheet's Date
+            // row) shows any other span, which the chart alone does not reveal.
+            if !isRangeMode {
+                Label {
+                    Text("For other dates, set the Date in the filters.", comment: "Footnote under the Statistics trends chart: the filter sheet's Date row (a year or custom dates) shows the trends of any other period than the last 12 weeks, months or years.")
+                } icon: {
+                    Image(systemName: "line.3.horizontal.decrease")
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding()
         .background(
@@ -556,7 +717,8 @@ struct StatisticsTrendChart: View {
             // Every point is an average of the dives that have the value (a Max Depth point is
             // the average of the dives' maximum depths, not the period's deepest dive).
             Group {
-                switch selectedPeriod {
+                switch displayedPeriod {
+                case .days:   Text("Daily average of each dive's value")
                 case .weeks:  Text("Weekly average of each dive's value")
                 case .months: Text("Monthly average of each dive's value")
                 case .years:  Text("Yearly average of each dive's value")
@@ -565,17 +727,38 @@ struct StatisticsTrendChart: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            Picker("Period", selection: periodBinding) {
-                Text("Weeks").tag(TrendPeriod.weeks)
-                Text("Months").tag(TrendPeriod.months)
-                if offersYears {
-                    Text("Years").tag(TrendPeriod.years)
+            if isRangeMode {
+                // Only the groupings that keep the range readable (`offeredPeriods`); none
+                // until the range is loaded, or when it holds no dives.
+                if hasLoaded, loadedInRange, !rangeOffered.isEmpty {
+                    Picker("Period", selection: rangePeriodBinding) {
+                        ForEach(rangeOffered) { period in
+                            periodLabel(period).tag(period)
+                        }
+                    }
+                    .fullWidthSegmentedPicker()
+                    .padding(.top, 8)
                 }
+            } else {
+                Picker("Period", selection: periodBinding) {
+                    ForEach(TrendPeriod.twelvePeriodCases) { period in
+                        periodLabel(period).tag(period)
+                    }
+                }
+                .fullWidthSegmentedPicker()
+                .padding(.top, 8)
             }
-            .fullWidthSegmentedPicker()
-            .padding(.top, 8)
         }
         .padding(.horizontal, 4)
+    }
+
+    private func periodLabel(_ period: TrendPeriod) -> Text {
+        switch period {
+        case .days:   return Text("Days")
+        case .weeks:  return Text("Weeks")
+        case .months: return Text("Months")
+        case .years:  return Text("Years")
+        }
     }
 
     /// The chart icon and the selected period's title, in a slot as wide as the longest title.
@@ -585,21 +768,40 @@ struct StatisticsTrendChart: View {
                 .foregroundStyle(.cyan)
                 .accessibilityHidden(true)
             ZStack(alignment: .leading) {
-                ForEach(TrendPeriod.allCases) { period in
-                    title(for: period)
-                        .opacity(period == selectedPeriod ? 1 : 0)
-                        .accessibilityHidden(period != selectedPeriod)
+                if isRangeMode {
+                    ForEach(TrendPeriod.allCases) { period in
+                        rangeTitle(for: period)
+                            .opacity(period == displayedPeriod ? 1 : 0)
+                            .accessibilityHidden(period != displayedPeriod)
+                    }
+                } else {
+                    ForEach(TrendPeriod.twelvePeriodCases) { period in
+                        title(for: period)
+                            .opacity(period == selectedPeriod ? 1 : 0)
+                            .accessibilityHidden(period != selectedPeriod)
+                    }
                 }
             }
             .font(.headline)
         }
     }
 
+    /// The 12-period chart's titles (days are never shown there).
     private func title(for period: TrendPeriod) -> Text {
         switch period {
-        case .weeks:  return Text("12-Week Trends")
-        case .months: return Text("12-Month Trends")
-        case .years:  return Text("12-Year Trends")
+        case .days, .weeks: return Text("12-Week Trends")
+        case .months:       return Text("12-Month Trends")
+        case .years:        return Text("12-Year Trends")
+        }
+    }
+
+    /// A date range's titles.
+    private func rangeTitle(for period: TrendPeriod) -> Text {
+        switch period {
+        case .days:   return Text("Daily Trends")
+        case .weeks:  return Text("Weekly Trends")
+        case .months: return Text("Monthly Trends")
+        case .years:  return Text("Yearly Trends")
         }
     }
 
@@ -615,8 +817,15 @@ struct StatisticsTrendChart: View {
     private var periodRange: some View {
         // Hidden while loading or right after a period switch: the periods are still the
         // previous ones until the new load ends.
-        if hasLoaded, loadedPeriod == selectedPeriod, let first = periods.first, let last = periods.last {
+        if isRangeMode {
+            // A date range: its first and last days, which may cut the first and last periods.
+            if hasLoaded, loadedInRange, loadedRange == dateRange, let first = periods.first, let lastDay = periodLastDay(periods.count - 1) {
+                Text(verbatim: dayRangeText(from: first, to: lastDay))
+            }
+        } else if hasLoaded, !loadedInRange, loadedPeriod == selectedPeriod, let first = periods.first, let last = periods.last {
             switch loadedPeriod {
+            case .days:
+                EmptyView()
             case .months:
                 HStack(spacing: 0) {
                     Text(first, format: dateStyle.month(.abbreviated).year())
@@ -727,12 +936,28 @@ struct StatisticsTrendChart: View {
     // MARK: Loading
 
     private var taskKey: String {
-        "\(refreshID)|\(selectedPeriod.rawValue)|\(gasValuesVersion)|\(gasValues == nil)|\(year ?? -1)|\(yearNegate)|\(prefs.depthUnit.rawValue)|\(prefs.temperatureUnit.rawValue)|\(prefs.pressureUnit.rawValue)"
+        // With a date range the saved pick (not `selectedPeriod`) decides the grouping, and the
+        // range's days decide the periods.
+        let periodKey = isRangeMode
+            ? "range:\(pickedPeriod.rawValue):\(String(describing: dateRange))"
+            : selectedPeriod.rawValue
+        return "\(refreshID)|\(periodKey)|\(gasValuesVersion)|\(gasValues == nil)|\(prefs.depthUnit.rawValue)|\(prefs.temperatureUnit.rawValue)|\(prefs.pressureUnit.rawValue)"
     }
 
-    /// Reads the values of the dives in the 12 periods on the MainActor (yielding every 100
-    /// dives), with the RMV and SAC Statistics already calculated, then builds the averages per
-    /// period off it.
+    /// Shows the empty state ("No dives in this period."), never an endless spinner.
+    private func showNoPeriods(_ period: TrendPeriod, inRange: Bool) {
+        periods = []
+        periodsEnd = nil
+        loadedPeriod = period
+        loadedRange = inRange ? dateRange : DiveDateRange()
+        rangeOffered = []
+        values = []
+        hasLoaded = true
+    }
+
+    /// Reads the values of the dives in the chart's periods (the last 12, or those of the date
+    /// range) on the MainActor (yielding every 100 dives), with the RMV and SAC Statistics
+    /// already calculated, then builds the averages per period off it.
     private func load() async {
         // The RMV and SAC are still being calculated (a new selection): wait for them, as the
         // tiles do, rather than decoding every profile on the main thread.
@@ -741,49 +966,71 @@ struct StatisticsTrendChart: View {
             return
         }
         let calendar = Self.makeChartCalendar()
-        let period = selectedPeriod
-        // The latest dive by its start, then its clock day (`calendarDate` never orders dives).
-        let latest = dives.lazy
-            .filter { !$0.isDeleted && $0.modelContext != nil }
-            .max(by: { $0.timestamp < $1.timestamp })?
-            .calendarDate
-        let chartPeriods: [Date]
-        switch period {
-        case .months:
-            if year != nil && !yearNegate {
-                // The year filter compares years in the system calendar (`DiverFilter`), which
-                // may not be Gregorian (Buddhist 2569, Japanese Reiwa 8…): take that year's span
-                // from the selected dives in the same calendar, then the Gregorian months it covers.
-                guard let latest, let yearInterval = Calendar.current.dateInterval(of: .year, for: latest) else {
-                    periods = []
-                    loadedPeriod = period
-                    values = []
-                    hasLoaded = true
-                    return
-                }
-                chartPeriods = TrendBuilder.months(covering: yearInterval, calendar: calendar)
-            } else {
-                chartPeriods = TrendBuilder.lastTwelveMonths(now: Date(), calendar: calendar)
-            }
-        case .weeks, .years:
-            // The 12 ending with the latest dive shown, so a season, a course or a break from
-            // diving never leaves the chart empty.
-            chartPeriods = TrendBuilder.twelvePeriods(period, endingWith: TrendBuilder.lastPeriodDate(latestDive: latest, now: Date()), calendar: calendar)
+        let inRange = isRangeMode
+        // In one pass: the latest dive by its start, then its clock day (`calendarDate` never
+        // orders dives), which the 12 periods end with; and for a date range the first and last
+        // clock days of the dives, the bounds of the days the chart groups them in (by start, a
+        // dive in another offset could fall on a clock day outside them and be left out).
+        // Each live dive's clock day is worked out here once, and reused to pick the dives of
+        // the periods below.
+        var latestDive: Dive?
+        var firstClockDay: Date?
+        var lastClockDay: Date?
+        var liveDives: [(dive: Dive, day: Date)] = []
+        liveDives.reserveCapacity(dives.count)
+        for dive in dives where !dive.isDeleted && dive.modelContext != nil {
+            let day = dive.calendarDate
+            liveDives.append((dive, day))
+            if latestDive.map({ dive.timestamp > $0.timestamp }) ?? true { latestDive = dive }
+            if firstClockDay.map({ day < $0 }) ?? true { firstClockDay = day }
+            if lastClockDay.map({ day > $0 }) ?? true { lastClockDay = day }
         }
-        guard let start = chartPeriods.first,
-              let end = chartPeriods.last.flatMap({ calendar.date(byAdding: period.component, value: 1, to: $0) }) else {
-            // No periods (the calendar returned none): the empty state, never an endless spinner.
-            periods = []
-            loadedPeriod = period
-            values = []
-            hasLoaded = true
+        let latest = latestDive?.calendarDate
+        let period: TrendPeriod
+        let chartPeriods: [Date]
+        let end: Date
+        var offered: [TrendPeriod] = []
+        if inRange {
+            // The Date menu's years are in the system calendar, as `DiveSummary.year`.
+            guard let span = TrendBuilder.rangeSpan(range: dateRange, firstDiveDay: firstClockDay, lastDiveDay: lastClockDay, today: Date(), calendar: calendar, yearCalendar: Calendar.current) else {
+                showNoPeriods(pickedPeriod, inRange: true)
+                return
+            }
+            offered = TrendBuilder.offeredPeriods(for: span, calendar: calendar)
+            guard let closest = TrendBuilder.closestPeriod(to: pickedPeriod, in: offered) else {
+                showNoPeriods(pickedPeriod, inRange: true)
+                return
+            }
+            period = closest
+            chartPeriods = TrendBuilder.periods(period, covering: span, calendar: calendar)
+            end = span.end
+        } else {
+            period = selectedPeriod
+            switch period {
+            case .months:
+                chartPeriods = TrendBuilder.lastTwelveMonths(now: Date(), calendar: calendar)
+            case .days, .weeks, .years:
+                // The 12 ending with the latest dive shown, so a season, a course or a break from
+                // diving never leaves the chart empty. (`selectedPeriod` is never days.)
+                chartPeriods = TrendBuilder.twelvePeriods(period, endingWith: TrendBuilder.lastPeriodDate(latestDive: latest, now: Date()), calendar: calendar)
+            }
+            guard let last = chartPeriods.last,
+                  let lastEnd = calendar.date(byAdding: period.component, value: 1, to: last) else {
+                // No periods (the calendar returned none).
+                showNoPeriods(period, inRange: false)
+                return
+            }
+            end = lastEnd
+        }
+        guard let start = chartPeriods.first else {
+            showNoPeriods(period, inRange: inRange)
             return
         }
         let pressureUnit = prefs.pressureUnit
         // A dive missing from `gasByDive` (rare: added since, or one the reader could not
         // read) has its RMV and SAC calculated here, on the main thread, as the tiles do.
         // Periods hold the dive computer's clock times (`calendarDate`), as the Calendar does.
-        let inPeriod = dives.filter { !$0.isDeleted && $0.modelContext != nil && $0.calendarDate >= start && $0.calendarDate < end }
+        let inPeriod = liveDives.filter { $0.day >= start && $0.day < end }.map(\.dive)
 
         var rows: [StatisticsCSVRow] = []
         rows.reserveCapacity(inPeriod.count)
@@ -803,7 +1050,10 @@ struct StatisticsTrendChart: View {
         if Task.isCancelled { return }
         self.calendar = calendar
         periods = chartPeriods
+        periodsEnd = end
         loadedPeriod = period
+        loadedRange = inRange ? dateRange : DiveDateRange()
+        rangeOffered = offered
         values = built
         hasLoaded = true
     }
@@ -978,6 +1228,7 @@ private struct TrendChartPlot: View {
             } else {
                 Group {
                     switch content.period {
+                    case .days:   Text("No dives on this day.")
                     case .weeks:  Text("No dives in this week.")
                     case .months: Text("No dives in this month.")
                     case .years:  Text("No dives in this year.")
