@@ -844,7 +844,8 @@ extension DiveProfilePoint {
             currentGas: currentGas,
             setpoint: setpoint,
             tts: tts,
-            rbt: rbt
+            rbt: rbt,
+            heartRate: heartRate
         )
     }
 

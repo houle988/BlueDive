@@ -98,9 +98,11 @@ enum MapperParityFixtures {
     ]
 
     /// Sample attributes the former version did not keep, so its exports have none to
-    /// compare: time to surface and remaining bottom time (`ProfileTimeTests` covers them).
+    /// compare: time to surface and remaining bottom time (`ProfileTimeTests` covers them),
+    /// heart rate (`ProfileHeartRateTests`).
     static let notInFormerExports: Set<String> = [
         "profileSamples/sample@tts", "profileSamples/sample@rbt",
+        "profileSamples/sample@heartRate",
     ]
 
     struct Fixture {

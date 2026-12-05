@@ -915,7 +915,10 @@ struct StatisticsView: View {
                 String(format: NSLocalizedString("Water Temperature (%@)", bundle: bundle, value: "Water Temperature (%@)", comment: "Statistics CSV export column: water temperature; %@ is the temperature unit (°C or °F)"), temperatureSymbol),
                 String(format: NSLocalizedString("RMV (%@)", bundle: bundle, value: "RMV (%@)", comment: "Statistics CSV export column: respiratory minute volume; %@ is the unit (L/min or cu ft/min)"), rmvUnit),
                 String(format: NSLocalizedString("SAC (%@/min)", bundle: bundle, value: "SAC (%@/min)", comment: "Statistics CSV export column: surface air consumption; %@ is the pressure unit (bar or psi)"), pressureUnit.symbol),
-                NSLocalizedString("RMV Estimated", bundle: bundle, value: "RMV Estimated", comment: "Statistics CSV export column: Yes when the RMV was calculated from units other than bar and litres")
+                NSLocalizedString("RMV Estimated", bundle: bundle, value: "RMV Estimated", comment: "Statistics CSV export column: Yes when the RMV was calculated from units other than bar and litres"),
+                NSLocalizedString("Heart Rate Avg (bpm)", bundle: bundle, value: "Heart Rate Avg (bpm)", comment: "Statistics CSV export column: average of the heart rate readings the dive computer reported, in beats per minute; empty when the dive has none"),
+                NSLocalizedString("Heart Rate Min (bpm)", bundle: bundle, value: "Heart Rate Min (bpm)", comment: "Statistics CSV export column: lowest heart rate the dive computer reported, in beats per minute; empty when the dive has none"),
+                NSLocalizedString("Heart Rate Max (bpm)", bundle: bundle, value: "Heart Rate Max (bpm)", comment: "Statistics CSV export column: highest heart rate the dive computer reported, in beats per minute; empty when the dive has none")
             ],
             yes: NSLocalizedString("Yes", bundle: bundle, value: "Yes", comment: "Yes, as an answer or a value (e.g. a toggle label, the Statistics CSV export)"),
             no: NSLocalizedString("No", bundle: bundle, value: "No", comment: "No, as an answer or a value (e.g. the Statistics CSV export)"),
@@ -933,7 +936,9 @@ struct StatisticsView: View {
             }
             // Re-checked after every yield: iCloud can delete a dive meanwhile.
             guard !dive.isDeleted, dive.modelContext != nil else { continue }
-            rows.append(StatisticsCSVRow.read(from: dive, pressureUnit: pressureUnit))
+            var row = StatisticsCSVRow.read(from: dive, pressureUnit: pressureUnit)
+            row.heartRate = Dive.heartRateSummary(of: dive.profileSamples)
+            rows.append(row)
         }
         csvProgressCurrent = dives.count
         if Task.isCancelled { return nil }

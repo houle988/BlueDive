@@ -246,7 +246,9 @@ struct PDFDiveLogbook {
         let infoWidth = contentWidth * 0.38
         let siteDetailWidth = contentWidth - infoWidth - infoGap
         let siteDetailX = margin + infoWidth + infoGap
-        let topSectionMinH = max(fieldGridHeight(fieldCount: 8, columns: 2),
+        // Dive Information has 8 fields, 9 with a heart rate (see drawDiveInfo).
+        let diveInfoFieldCount = Dive.heartRateSummary(of: dive.profileSamples) == nil ? 8 : 9
+        let topSectionMinH = max(fieldGridHeight(fieldCount: diveInfoFieldCount, columns: 2),
                                  fieldGridHeight(fieldCount: 18, columns: 3))
         let infoY = drawDiveInfo(ctx: ctx, dive: dive, allDives: allDives, x: margin, y: y, width: infoWidth, tempUnit: tempUnit, minHeight: topSectionMinH)
         let siteDetailY = drawSiteDetails(ctx: ctx, dive: dive, x: siteDetailX, y: y, width: siteDetailWidth, minHeight: topSectionMinH)
@@ -492,7 +494,7 @@ struct PDFDiveLogbook {
             return "—"
         }()
 
-        let fields: [Field] = [
+        var fields: [Field] = [
             (NSLocalizedString("Date", bundle: loc, comment: ""),        dateStr,       accentCyan),
             (NSLocalizedString("Time", bundle: loc, comment: ""),        timeStr,       accentCyan),
             (NSLocalizedString("Max Temp", bundle: loc, comment: ""),    dive.displayMaxTemperature.map { "\(Int($0.rounded()))\(tempUnit.symbol)" } ?? "—", accentRed),
@@ -502,6 +504,16 @@ struct PDFDiveLogbook {
             (NSLocalizedString("Dive Type", bundle: loc, comment: ""),   dive.primaryDiveType ?? "—", accentPurple),
             (NSLocalizedString("Trip", bundle: loc, comment: ""),        tripStr,       accentTeal),
         ]
+        // Heart rate the dive computer reported (a heart rate belt), as on the dive page: the
+        // average of its readings, then the lowest and highest. Only for dives that have one.
+        if let heartRate = Dive.heartRateSummary(of: dive.profileSamples) {
+            fields.append((NSLocalizedString("Heart Rate", bundle: loc, value: "Heart Rate", comment: "PDF logbook Dive Information field: heart rate the dive computer reported"),
+                           String(format: NSLocalizedString("%@ bpm (%@–%@)", bundle: loc, value: "%@ bpm (%@–%@)", comment: "Overview stats tile and PDF Dive Information value: the average heart rate the dive computer reported, in beats per minute, then the lowest and highest readings in parentheses, e.g. '108 bpm (90–127)'"),
+                                  heartRate.average.localizedString(decimals: 0),
+                                  heartRate.minimum.localizedString(decimals: 0),
+                                  heartRate.maximum.localizedString(decimals: 0)),
+                           accentPink))
+        }
 
         return drawFieldGrid(ctx: ctx, title: NSLocalizedString("DIVE INFORMATION", bundle: loc, comment: ""), titleColor: accentCyan,
                              fields: fields, columns: 2, x: x, y: y, width: width, minHeight: minHeight)

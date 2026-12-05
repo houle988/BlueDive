@@ -235,6 +235,11 @@ Data priority (first available source wins; "Raw" = agreeing raw data, see above
                                                                (0 is a reading; Uwatec's leading placeholder
                                                                99s are dropped). Not written when MacDive's
                                                                XML samples are kept.
+    Heart rate per sample (a heart rate belt)                  Raw only (MacDive's XML has none), as BlueDive's
+                                                               Bluetooth import stores it: only on the samples
+                                                               where the computer reported it, above 0 and at
+                                                               most 250 bpm (0 is no belt). Not written when
+                                                               MacDive's XML samples are kept.
     CCR setpoint per sample                                    Raw only (MacDive's XML has none), as BlueDive's
                                                                Bluetooth import stores it: Shearwater, DiveSystem,
                                                                McLean and TecDiving report it in every loop sample
@@ -1234,7 +1239,8 @@ _LIBDC_EVENT_MAP = {
 # Gas switches come from DC_SAMPLE_GASMIX; SAMPLE_EVENT_GASCHANGE/GASCHANGE2 are deprecated.
 
 _DC_SAMPLE_TIME, _DC_SAMPLE_DEPTH, _DC_SAMPLE_PRESSURE, _DC_SAMPLE_TEMPERATURE = 0, 1, 2, 3
-_DC_SAMPLE_EVENT, _DC_SAMPLE_RBT, _DC_SAMPLE_SETPOINT, _DC_SAMPLE_PPO2 = 4, 5, 9, 10
+_DC_SAMPLE_EVENT, _DC_SAMPLE_RBT, _DC_SAMPLE_HEARTBEAT = 4, 5, 6
+_DC_SAMPLE_SETPOINT, _DC_SAMPLE_PPO2 = 9, 10
 _DC_SAMPLE_DECO, _DC_SAMPLE_GASMIX = 12, 13
 _DC_FIELD_DIVETIME, _DC_FIELD_MAXDEPTH = 0, 1
 _DC_FIELD_GASMIX_COUNT, _DC_FIELD_GASMIX, _DC_FIELD_DIVEMODE = 3, 4, 12
@@ -1908,6 +1914,11 @@ class LibDC:
                     # Remaining bottom time (minutes), kept only on the record where the
                     # computer reported it (the app's reportedRBT). 0 is a real reading.
                     cur["rbt"] = v.rbt
+                elif stype == _DC_SAMPLE_HEARTBEAT:
+                    # Heart rate (bpm), kept only on the record where the computer reported it
+                    # (the app's reportedHeartbeat). 0 (Uwatec, Sporasub: no belt) is dropped
+                    # when the sample is written (heart_rate_value).
+                    cur["heartbeat"] = v.heartbeat
                 elif stype == _DC_SAMPLE_SETPOINT:
                     # Recorded while on open circuit, but applied only back on the loop.
                     state["reported"] = v.setpoint
@@ -2446,6 +2457,14 @@ def merge_xml_pressures(raw_samples, xml_samples, window=2.0):
     return filled, len(pairs), total
 
 
+def heart_rate_value(bpm):
+    """A heart rate as BlueDive stores it (DiveProfilePoint.validHeartRate): above 0 and at most
+    250 bpm, else none (0 is no belt on Uwatec and Sporasub computers)."""
+    if bpm is None or not (0 < bpm <= 250):
+        return None
+    return float(bpm)
+
+
 def _secs_to_minutes(secs):
     """Seconds as minutes: a whole number when exact, else the full fraction (never rounded)."""
     return secs // 60 if secs % 60 == 0 else secs / 60
@@ -2479,6 +2498,8 @@ def raw_profile_samples(decoded, cvt_depth, cvt_temp, cvt_press, mapping, series
             # bottom time in minutes, as the app's Bluetooth import stores them.
             "tts":         _secs_to_minutes(s["tts_secs"]) if s.get("tts_secs") else None,
             "rbt":         s.get("rbt"),
+            # Heart rate (bpm) reported on this record, as the app's Bluetooth import stores it.
+            "heart_rate":  heart_rate_value(s.get("heartbeat")),
         }
         # Mandatory deco obligation, as the app's Bluetooth import stores it: ceiling in the
         # output distance unit, remaining stop time in minutes, and a decoStop event. A
@@ -3365,6 +3386,9 @@ def profile_samples_xml_lines(samples, indent=4):
             attrs.append(f'tts="{s["tts"]!r}"')
         if s.get("rbt") is not None:
             attrs.append(f'rbt="{s["rbt"]!r}"')
+        # bpm, written in full as the app's exporter writes it (String(Double), e.g. "104.0").
+        if s.get("heart_rate") is not None:
+            attrs.append(f'heartRate="{s["heart_rate"]!r}"')
         attrs.append(f'events="{",".join(s.get("events", []))}"')
         lines.append(f'{inner_pad}<sample {" ".join(attrs)}/>')
     lines.append(f'{pad}</profileSamples>')
@@ -4341,6 +4365,12 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
         elif decoded is not None and _keep_xml and any(
                 s.get("tts") is not None or s.get("rbt") is not None for s in raw_samples):
             _dive_log.append("  tts / rbt  : in raw data but not imported (MacDive XML samples kept)")
+        _n_hr = sum(1 for s in samples if s.get("heart_rate") is not None)
+        if _n_hr:
+            _dive_log.append(f"  heart rate : {_n_hr}/{len(samples)} samples with a heart rate (raw data)")
+        elif decoded is not None and _keep_xml and any(
+                s.get("heart_rate") is not None for s in raw_samples):
+            _dive_log.append("  heart rate : in raw data but not imported (MacDive XML samples kept)")
         # Mandatory decompression stops reported by the computer (Gas tab list). Depth in
         # metres, time in seconds, type 2 = DC_DECO_DECOSTOP.
         if _deco_stops:

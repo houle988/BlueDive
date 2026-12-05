@@ -78,6 +78,17 @@ struct SampleAccumulatorTests {
         #expect(a.rbt == 0)
     }
 
+    /// Heart rate carries forward in `heartbeat` (parity), but `reportedHeartbeat` holds only
+    /// the interval's own reading.
+    @Test func reportedHeartbeatIsPerInterval() {
+        let a = run([.time(milliseconds: 0), .heartbeat(92),
+                     .time(milliseconds: 4_000), .heartbeat(95),
+                     .time(milliseconds: 8_000)])
+        #expect(a.profile.map(\.reportedHeartbeat) == [92, 95, nil])
+        #expect(a.profile.map(\.heartbeat) == [92, 95, 95])
+        #expect(a.heartbeat == 95)
+    }
+
     /// Uwatec: the 99s libdivecomputer sends before the computer's first RBT are not
     /// readings; a later 99 is.
     @Test func uwatecDefaultRBTIsDroppedUntilTheFirstReading() {

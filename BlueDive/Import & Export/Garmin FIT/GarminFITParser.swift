@@ -465,7 +465,10 @@ final class GarminFITParser: MesgListener, @unchecked Sendable {
                     // Time to surface and air time remaining (the air-integrated RBT): FIT
                     // stores seconds, the profile minutes. A record without them stays nil.
                     tts: record.getTimeToSurface().map { Double($0) / 60.0 },
-                    rbt: record.getAirTimeRemaining().map { Double($0) / 60.0 }
+                    rbt: record.getAirTimeRemaining().map { Double($0) / 60.0 },
+                    // Heart rate (bpm) as the watch recorded it (wrist sensor or a paired chest
+                    // strap); a record without one stays nil. FIT records carry no heading.
+                    heartRate: record.getHeartRate().map { Double($0) }
                 ))
             }
 

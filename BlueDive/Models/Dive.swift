@@ -58,8 +58,9 @@ struct DiveProfilePoint: Codable, Identifiable, Hashable, Sendable {
     let setpoint: Double? // CCR setpoint in bar in effect at this point, as reported by the dive computer; nil for OC/legacy
     let tts: Double? // Time to surface reported by the dive computer at this sample, in minutes; nil when not reported
     let rbt: Double? // Remaining bottom time reported by the dive computer at this sample, in minutes; nil when not reported
+    let heartRate: Double? // Heart rate reported at this sample (a heart rate belt or sensor), in beats per minute; nil when not reported at this sample
 
-    init(id: UUID = UUID(), time: Double, depth: Double, temperature: Double? = nil, tankPressure: Double? = nil, tankPressures: [Int: Double]? = nil, ndl: Double? = nil, ceilingDepth: Double? = nil, ceilingTime: Double? = nil, cns: Double? = nil, ppo2: Double? = nil, sensorPPO2: [Int: Double]? = nil, events: [DiveProfileEvent] = [], currentGas: Int? = nil, setpoint: Double? = nil, tts: Double? = nil, rbt: Double? = nil) {
+    init(id: UUID = UUID(), time: Double, depth: Double, temperature: Double? = nil, tankPressure: Double? = nil, tankPressures: [Int: Double]? = nil, ndl: Double? = nil, ceilingDepth: Double? = nil, ceilingTime: Double? = nil, cns: Double? = nil, ppo2: Double? = nil, sensorPPO2: [Int: Double]? = nil, events: [DiveProfileEvent] = [], currentGas: Int? = nil, setpoint: Double? = nil, tts: Double? = nil, rbt: Double? = nil, heartRate: Double? = nil) {
         self.id = id
         self.time = time
         self.depth = depth
@@ -79,6 +80,7 @@ struct DiveProfilePoint: Codable, Identifiable, Hashable, Sendable {
         self.setpoint = Self.validSetpoint(setpoint)
         self.tts = Self.validTTS(tts)
         self.rbt = Self.validRBT(rbt)
+        self.heartRate = Self.validHeartRate(heartRate)
     }
 
     // Custom decoder so that profiles serialized before the events field was added
@@ -106,6 +108,8 @@ struct DiveProfilePoint: Codable, Identifiable, Hashable, Sendable {
         // Absent from profiles stored before TTS and RBT were kept.
         tts = Self.validTTS(try container.decodeIfPresent(Double.self, forKey: .tts))
         rbt = Self.validRBT(try container.decodeIfPresent(Double.self, forKey: .rbt))
+        // Absent from profiles stored before heart rate was kept.
+        heartRate = Self.validHeartRate(try container.decodeIfPresent(Double.self, forKey: .heartRate))
     }
 }
 
@@ -138,6 +142,17 @@ extension DiveProfilePoint {
         return value
     }
 
+    /// The highest heart rate stored, in beats per minute.
+    static let maximumHeartRate: Double = 250
+
+    /// A heart rate as BlueDive stores it: above 0 and at most `maximumHeartRate` bpm.
+    /// 0 is no reading (Uwatec and Sporasub computers record 0 when no belt is paired), and
+    /// anything above the limit is not a human heart rate.
+    static func validHeartRate(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0, value <= maximumHeartRate else { return nil }
+        return value
+    }
+
     /// Whole minutes a stored TTS or RBT is shown as (Samples tab, chart tooltip): rounded up,
     /// as dive computers show TTS, so a time reported in seconds (Garmin, Subsurface) is never
     /// shown as 0 or as less than reported (37 s → 1, 61 s → 2). Whole minutes (Shearwater and
@@ -145,6 +160,124 @@ extension DiveProfilePoint {
     /// its seconds.
     static func displayedMinutes(_ minutes: Double) -> Double {
         minutes.rounded(.up)
+    }
+}
+
+// MARK: - Heart Rate
+
+/// One heart rate reading of the profile: only what the chart and its tooltip need.
+nonisolated struct HeartRateReading: Identifiable, Sendable, Equatable {
+    /// The sample's id.
+    let id: UUID
+    /// Minutes from the start of the dive.
+    let time: Double
+    /// Beats per minute.
+    let value: Double
+}
+
+/// The heart rate line of a dive (`Dive.heartRateTrace(of:)`), built once per profile and shared
+/// by the chart line and its tooltip, so both show the same readings.
+nonisolated struct HeartRateTrace: Sendable {
+    /// The readings, in runs the chart joins with a line; a run of one reading is drawn as a dot.
+    let runs: [[HeartRateReading]]
+    /// Half the dive's usual sample interval (minutes): how far from a lone reading (a dot) the
+    /// tooltip still shows it, since the cursor rarely lands exactly on its time.
+    let loneReadingReach: Double
+    /// Lowest to highest reading (bpm); nil when the dive has none.
+    let range: ClosedRange<Double>?
+
+    static let empty = HeartRateTrace(runs: [], loneReadingReach: 0, range: nil)
+
+    /// The heart rate the chart shows at `time` (minutes): the latest reading at or before
+    /// `time` within the run that spans it, or a lone reading within `loneReadingReach` of it;
+    /// nil before the first reading, after the last, and in a gap between runs.
+    func value(at time: Double) -> Double? {
+        for run in runs {
+            guard let first = run.first, let last = run.last else { continue }
+            if run.count == 1 {
+                if abs(time - first.time) <= loneReadingReach { return first.value }
+                continue
+            }
+            guard first.time <= time, time <= last.time else { continue }
+            // Binary search for the last reading at or before `time` (runs are in time order).
+            var low = 0
+            var high = run.count - 1
+            while low < high {
+                let middle = (low + high + 1) / 2
+                if run[middle].time <= time { low = middle } else { high = middle - 1 }
+            }
+            return run[low].value
+        }
+        return nil
+    }
+}
+
+/// Heart rate figures computed from the readings the dive computer reported (never estimated).
+nonisolated struct HeartRateSummary: Equatable, Sendable {
+    let minimum: Double
+    let average: Double
+    let maximum: Double
+}
+
+extension Dive {
+    /// The dive's usual time between two samples (the median), in minutes; nil with fewer than
+    /// two samples at different times.
+    nonisolated static func medianSampleInterval(of samples: [DiveProfilePoint]) -> Double? {
+        var intervals: [Double] = []
+        intervals.reserveCapacity(samples.count)
+        for (previous, next) in zip(samples, samples.dropFirst()) where next.time > previous.time {
+            intervals.append(next.time - previous.time)
+        }
+        guard !intervals.isEmpty else { return nil }
+        intervals.sort()
+        return intervals[intervals.count / 2]
+    }
+
+    /// The heart rate line of the dive (`HeartRateTrace`): the readings, split into runs a chart
+    /// joins with a line. A run ends where more than 1 minute, or 3 times the dive's usual
+    /// sample interval when that is longer (computers that log every 30 s or more), passes between two
+    /// readings (a strap that stopped reporting, the surface interval inside a merged dive), so
+    /// no line is drawn across a stretch where nothing was recorded; readings closer together
+    /// stay joined, even with samples without a reading between them.
+    nonisolated static func heartRateTrace(of samples: [DiveProfilePoint]) -> HeartRateTrace {
+        // The median sample interval, computed once for the gap and the lone-reading reach.
+        let median = medianSampleInterval(of: samples) ?? 0
+        let gap = max(1, 3 * median)
+        var runs: [[HeartRateReading]] = []
+        var current: [HeartRateReading] = []
+        for sample in samples {
+            guard let value = sample.heartRate else { continue }
+            if let last = current.last, sample.time - last.time > gap {
+                runs.append(current)
+                current = []
+            }
+            current.append(HeartRateReading(id: sample.id, time: sample.time, value: value))
+        }
+        if !current.isEmpty { runs.append(current) }
+        let values = runs.joined().map(\.value)
+        let range = values.min().flatMap { low in values.max().map { low...$0 } }
+        return HeartRateTrace(runs: runs, loneReadingReach: median / 2, range: range)
+    }
+
+    /// Lowest, average and highest heart rate among the samples that reported one, in bpm; nil
+    /// when no sample reported a heart rate. The average is the plain mean of the recorded
+    /// readings, not weighted by time (owner decision 2026-12-05): it is what the computer
+    /// recorded, checkable against the Samples tab, and equals the time average for the
+    /// regular sampling most computers use.
+    nonisolated static func heartRateSummary(of samples: [DiveProfilePoint]) -> HeartRateSummary? {
+        var lowest = Double.greatestFiniteMagnitude
+        var highest = -Double.greatestFiniteMagnitude
+        var total = 0.0
+        var count = 0
+        for sample in samples {
+            guard let value = sample.heartRate else { continue }
+            lowest = min(lowest, value)
+            highest = max(highest, value)
+            total += value
+            count += 1
+        }
+        guard count > 0 else { return nil }
+        return HeartRateSummary(minimum: lowest, average: total / Double(count), maximum: highest)
     }
 }
 

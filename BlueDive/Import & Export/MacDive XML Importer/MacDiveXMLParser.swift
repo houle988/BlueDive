@@ -235,8 +235,9 @@ struct BlueDiveSamplesData: Sendable {
                                    // nil when not reported
     let tts: Double?               // reported time to surface at this sample, minutes; nil when not reported
     let rbt: Double?               // reported remaining bottom time at this sample, minutes; nil when not reported
+    let heartRate: Double?         // reported heart rate at this sample, bpm; nil when not reported at this sample
 
-    init(time: Double, depth: Double, pressure: Double? = nil, tankPressures: [Int: Double]? = nil, temperature: Double? = nil, ppo2: Double? = nil, sensorPPO2: [Int: Double]? = nil, ndt: Int? = nil, ceilingDepth: Double? = nil, ceilingTime: Double? = nil, cns: Double? = nil, events: [DiveProfileEvent] = [], currentGas: Int? = nil, setpoint: Double? = nil, tts: Double? = nil, rbt: Double? = nil) {
+    init(time: Double, depth: Double, pressure: Double? = nil, tankPressures: [Int: Double]? = nil, temperature: Double? = nil, ppo2: Double? = nil, sensorPPO2: [Int: Double]? = nil, ndt: Int? = nil, ceilingDepth: Double? = nil, ceilingTime: Double? = nil, cns: Double? = nil, events: [DiveProfileEvent] = [], currentGas: Int? = nil, setpoint: Double? = nil, tts: Double? = nil, rbt: Double? = nil, heartRate: Double? = nil) {
         self.time = time
         self.depth = depth
         self.pressure = pressure
@@ -253,6 +254,7 @@ struct BlueDiveSamplesData: Sendable {
         self.setpoint = setpoint
         self.tts = tts
         self.rbt = rbt
+        self.heartRate = heartRate
     }
 }
 

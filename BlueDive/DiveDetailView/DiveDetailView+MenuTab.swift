@@ -1313,6 +1313,21 @@ extension DiveDetailView {
                 )
             }
 
+            // Heart rate the dive computer reported (a heart rate belt): the average of its
+            // readings, then the lowest and highest, on one line so the card keeps the grid's
+            // height. Only for dives that have one.
+            if let heartRate = Dive.heartRateSummary(of: dive.profileSamples) {
+                DetailCard(
+                    title: "HEART RATE",
+                    value: String(format: NSLocalizedString("%@ bpm (%@–%@)", bundle: Bundle.forAppLanguage(), value: "%@ bpm (%@–%@)", comment: "Overview stats tile and PDF Dive Information value: the average heart rate the dive computer reported, in beats per minute, then the lowest and highest readings in parentheses, e.g. '108 bpm (90–127)'"),
+                                  heartRate.average.localizedString(decimals: 0),
+                                  heartRate.minimum.localizedString(decimals: 0),
+                                  heartRate.maximum.localizedString(decimals: 0)),
+                    icon: "heart.fill",
+                    color: .pink
+                )
+            }
+
             DetailCard(
                 title: "REPETITIVE",
                 localizedValue: dive.isRepetitiveDive ? "Yes" : "No",

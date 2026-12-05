@@ -574,6 +574,10 @@ enum BlueDiveUDDFExporter {
                     // RBT: profile stores minutes, UDDF needs seconds. UDDF has no TTS element.
                     lines.append("            <remainingbottomtime>\(formatDouble(rbt * 60))</remainingbottomtime>")
                 }
+                // Heart rate (bpm), only on the samples that reported one, as stored.
+                if let heartRate = sample.heartRate {
+                    lines.append("            <heartrate>\(formatDouble(heartRate))</heartrate>")
+                }
                 // Export dive-level CNS on the last waypoint (accumulated value)
                 if index == lastIndex, let cns = diveCNS, cns > 0 {
                     lines.append("            <cns>\(formatDouble(cns))</cns>")

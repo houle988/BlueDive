@@ -192,17 +192,20 @@ extension DiveDetailView {
         return (indices.sorted(), hasSetpoint)
     }
 
-    /// Whether any sample has a time to surface (TTS column) or a remaining bottom time
-    /// (RBT column) reported by the dive computer, found in one pass over the dive.
-    private var sampleTimeColumns: (hasTTS: Bool, hasRBT: Bool) {
+    /// Whether any sample has a time to surface (TTS column), a remaining bottom time (RBT
+    /// column) or a heart rate (HR column) reported by the dive computer, found in one pass
+    /// over the dive.
+    private var sampleOptionalColumns: (hasTTS: Bool, hasRBT: Bool, hasHeartRate: Bool) {
         var hasTTS = false
         var hasRBT = false
+        var hasHeartRate = false
         for sample in dive.profileSamples {
             if sample.tts != nil { hasTTS = true }
             if sample.rbt != nil { hasRBT = true }
-            if hasTTS && hasRBT { break }
+            if sample.heartRate != nil { hasHeartRate = true }
+            if hasTTS && hasRBT && hasHeartRate { break }
         }
-        return (hasTTS, hasRBT)
+        return (hasTTS, hasRBT, hasHeartRate)
     }
 
     /// Rows shown before "Show all" is tapped. Keeps the tab short so the page stays easy
@@ -246,8 +249,8 @@ extension DiveDetailView {
         let hasSensorPPO2 = !sensorIndices.isEmpty
         // CCR setpoint column, only for dives whose computer reported a setpoint.
         let hasSetpoint = ccrColumns.hasSetpoint
-        // TTS and RBT columns, only for dives whose computer reported them.
-        let timeColumns = sampleTimeColumns
+        // TTS, RBT and heart rate columns, only for dives whose computer reported them.
+        let optionalColumns = sampleOptionalColumns
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
@@ -285,11 +288,14 @@ extension DiveDetailView {
                         sampleHeader(Text("NDL"), .ndl, alignment: .trailing)
                         sampleHeader(Text("Ceiling"), .ceiling, alignment: .trailing)
                         sampleHeader(Text("Stop"), .stop, alignment: .trailing)
-                        if timeColumns.hasTTS {
+                        if optionalColumns.hasTTS {
                             sampleHeader(Text("TTS", comment: "Samples table column header: time to surface (minutes)"), .tts, alignment: .trailing)
                         }
-                        if timeColumns.hasRBT {
+                        if optionalColumns.hasRBT {
                             sampleHeader(Text("RBT", comment: "Samples table column header: remaining bottom time (minutes)"), .rbt, alignment: .trailing)
+                        }
+                        if optionalColumns.hasHeartRate {
+                            sampleHeader(Text("HR", comment: "Samples table column header: heart rate (beats per minute)"), .heartRate, alignment: .trailing)
                         }
                         sampleHeader(Text("Gas"), .gas, alignment: .trailing)
                         sampleHeader(Text("Events"), .events, alignment: .leading)
@@ -396,7 +402,7 @@ extension DiveDetailView {
                                 } else {
                                     Text("—").font(.caption).foregroundStyle(.secondary).frame(width: sampleColumnWidth(.stop), alignment: .trailing)
                                 }
-                                if timeColumns.hasTTS {
+                                if optionalColumns.hasTTS {
                                     if let tts = sample.tts {
                                         Text(verbatim: DiveProfilePoint.displayedMinutes(tts).localizedString(decimals: 0))
                                             .font(.caption).foregroundStyle(.pink)
@@ -405,13 +411,22 @@ extension DiveDetailView {
                                         Text("—").font(.caption).foregroundStyle(.secondary).frame(width: sampleColumnWidth(.tts), alignment: .trailing)
                                     }
                                 }
-                                if timeColumns.hasRBT {
+                                if optionalColumns.hasRBT {
                                     if let rbt = sample.rbt {
                                         Text(verbatim: DiveProfilePoint.displayedMinutes(rbt).localizedString(decimals: 0))
                                             .font(.caption).foregroundStyle(.green)
                                             .frame(width: sampleColumnWidth(.rbt), alignment: .trailing)
                                     } else {
                                         Text("—").font(.caption).foregroundStyle(.secondary).frame(width: sampleColumnWidth(.rbt), alignment: .trailing)
+                                    }
+                                }
+                                if optionalColumns.hasHeartRate {
+                                    if let heartRate = sample.heartRate {
+                                        Text(verbatim: heartRate.localizedString(decimals: 0))
+                                            .font(.caption).foregroundStyle(.pink)
+                                            .frame(width: sampleColumnWidth(.heartRate), alignment: .trailing)
+                                    } else {
+                                        Text("—").font(.caption).foregroundStyle(.secondary).frame(width: sampleColumnWidth(.heartRate), alignment: .trailing)
                                     }
                                 }
                                 if let gas = sample.currentGas, gas >= 0, gas < dive.tanks.count {
@@ -469,7 +484,7 @@ extension DiveDetailView {
 extension DiveDetailView {
     /// Columns of the samples table whose width adapts to their header title.
     enum SampleColumn: Hashable {
-        case time, depth, temperature, pressure, ppo2, setpoint, cns, ndl, ceiling, stop, tts, rbt, gas, events
+        case time, depth, temperature, pressure, ppo2, setpoint, cns, ndl, ceiling, stop, tts, rbt, heartRate, gas, events
         case tank(Int)
         case sensor(Int)
 
@@ -479,7 +494,7 @@ extension DiveDetailView {
             case .time, .pressure, .tank:                                  return 50
             case .depth, .temperature, .ndl, .ceiling, .stop, .tts, .rbt:  return 45
             case .ppo2, .sensor, .setpoint:                               return 42
-            case .cns:                                                    return 40
+            case .cns, .heartRate:                                        return 40
             case .gas:                                                    return 35
             // Fixed rather than sized to its content: rows are built lazily, so a row built
             // later with a long event list must not widen the table and misalign it with the

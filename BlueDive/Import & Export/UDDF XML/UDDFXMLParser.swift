@@ -161,6 +161,7 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
     private var setpointInEffect: Double? { onOpenCircuit ? nil : lastReportedSetpoint }
     private var tempWaypointNDT: Int?
     private var tempWaypointRBT: Double?
+    private var tempWaypointHeartRate: Double?
     private var tempWaypointCNS: Double?
 
     // Context flags
@@ -762,6 +763,10 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
             if isInWaypoint, let seconds = Double(text), seconds.isFinite, seconds >= 0 {
                 tempWaypointRBT = seconds / 60
             }
+        case "heartrate":
+            // Beats per minute, on this waypoint only (UDDF writes every value per waypoint).
+            // Stored through DiveProfilePoint's rule (0 is no reading).
+            if isInWaypoint { tempWaypointHeartRate = Double(text) }
 
         case "waypoint":
             if isInWaypoint {
@@ -781,7 +786,8 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
                         ndt: tempWaypointNDT,
                         cns: tempWaypointCNS,
                         setpoint: setpointInEffect,
-                        rbt: tempWaypointRBT
+                        rbt: tempWaypointRBT,
+                        heartRate: tempWaypointHeartRate
                     ))
                 }
                 // Track max CNS across all waypoints
@@ -1073,6 +1079,7 @@ final class UDDFXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
         tempWaypointPPO2 = nil
         tempWaypointNDT = nil
         tempWaypointRBT = nil
+        tempWaypointHeartRate = nil
         tempWaypointCNS = nil
     }
 

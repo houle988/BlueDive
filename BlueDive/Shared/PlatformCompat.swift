@@ -790,9 +790,9 @@ extension View {
 // MARK: - Wrapping Chip Layout
 
 /// Lays out chips left to right and wraps onto a new line when the next chip would not
-/// fit the proposed width (macOS filter sheet, and the dive profile legend's per-sensor and
-/// per-tank entries on both platforms). Lines are separated by `spacing`, like the chips
-/// within a line.
+/// fit the proposed width (macOS filter sheet, the dive profile legend's per-sensor and
+/// per-tank entries, and the dive chart's line chips, centred and balanced, on both
+/// platforms). Lines are separated by `spacing`, like the chips within a line.
 struct WrappingChipLayout: Layout {
     var spacing: CGFloat
     /// Whether the layout takes the whole proposed width (the default), or only its widest line,
@@ -801,10 +801,14 @@ struct WrappingChipLayout: Layout {
     /// Whether each line is centred in the layout's width (the dive profile's stacked legend on
     /// macOS and iPad), rather than starting at its leading edge (the default).
     var centersLines = false
+    /// Whether the lines are evened out: as few lines as the width allows, each as close to the
+    /// same width as the chips permit (e.g. 4 + 4 rather than 7 + 1; the dive chart's chips).
+    /// Off by default (greedy lines).
+    var balancesLines = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
-        let rows = arrangeRows(maxWidth: maxWidth, subviews: subviews)
+        let rows = lines(maxWidth: maxWidth, subviews: subviews)
         let width = rows.map(\.width).max() ?? 0
         let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
         // Fill a finite proposed width; with no width limit (nil or infinite proposal),
@@ -816,7 +820,7 @@ struct WrappingChipLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
-        for row in arrangeRows(maxWidth: bounds.width, subviews: subviews) {
+        for row in lines(maxWidth: bounds.width, subviews: subviews) {
             var x = centersLines ? bounds.minX + max(bounds.width - row.width, 0) / 2 : bounds.minX
             for (index, size) in zip(row.indices, row.sizes) {
                 subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
@@ -834,14 +838,40 @@ struct WrappingChipLayout: Layout {
         var height: CGFloat = 0
     }
 
+    /// The lines for `maxWidth`: greedy, or with `balancesLines` the narrowest width that still
+    /// gives as few lines (found by halving the interval between the widest chip and `maxWidth`),
+    /// so the chips spread evenly over those lines.
+    private func lines(maxWidth: CGFloat, subviews: Subviews) -> [Row] {
+        // Each chip's ideal size, measured once: it does not depend on the trial widths below.
+        let idealSizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let greedy = arrangeRows(maxWidth: maxWidth, subviews: subviews, idealSizes: idealSizes)
+        guard balancesLines, greedy.count > 1, maxWidth.isFinite else { return greedy }
+        let widestChip = greedy.flatMap(\.sizes).map(\.width).max() ?? 0
+        var low = widestChip
+        var high = maxWidth
+        var best = greedy
+        // Half a point is finer than any visible difference.
+        while high - low > 0.5 {
+            let middle = (low + high) / 2
+            let candidate = arrangeRows(maxWidth: middle, subviews: subviews, idealSizes: idealSizes)
+            if candidate.count <= greedy.count {
+                best = candidate
+                high = middle
+            } else {
+                low = middle
+            }
+        }
+        return best
+    }
+
     /// Greedy line breaking: each chip at its ideal size. A chip wider than the whole line
     /// is measured again at the line width, so its label wraps inside the chip (and the line
     /// gets that taller height) instead of overlapping the next line.
-    private func arrangeRows(maxWidth: CGFloat, subviews: Subviews) -> [Row] {
+    private func arrangeRows(maxWidth: CGFloat, subviews: Subviews, idealSizes: [CGSize]) -> [Row] {
         var rows: [Row] = []
         var current = Row()
         for index in subviews.indices {
-            var size = subviews[index].sizeThatFits(.unspecified)
+            var size = idealSizes[index]
             if size.width > maxWidth {
                 size = subviews[index].sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
                 size.width = min(size.width, maxWidth)
@@ -932,7 +962,8 @@ struct ProportionalHStack: Layout {
 // MARK: - One-Line List Rows (wide-window layouts)
 
 /// Whether a view uses the wide-window layouts (one-line rows with a column header, the chart's
-/// one-row chips and one-line legend, the dive list's profile preview): always on macOS; on iPad
+/// one-line legend, the dive list's profile preview; not the chart's chips, which flow in
+/// `WrappingChipLayout` everywhere): always on macOS; on iPad
 /// in a wide window (regular width) at a text size below the accessibility sizes, where the
 /// one-line rows' fixed columns would cut the text off. iPhone, and iPad in Slide Over, a narrow
 /// Split View or a narrow window, keep the stacked layouts. Declare it once in a view

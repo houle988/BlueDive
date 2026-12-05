@@ -157,6 +157,8 @@ struct GarminFITParserTests {
             try record.setDepth(min(Float64(second) / 10, 20))
             try record.setTemperature(20)
             try record.setNdlTime(900)
+            // Heart rate on the first half of the dive only (a strap that stopped reporting).
+            if second < switchAt { try record.setHeartRate(UInt8(90 + second / 10)) }
             mesgs.append(record)
         }
 
@@ -232,6 +234,15 @@ struct GarminFITParserTests {
     }
 
     // MARK: Dive
+
+    /// A record's heart rate is kept as recorded; a record without one has none.
+    @Test func heartRateIsKeptOnTheRecordsThatHaveOne() throws {
+        let dive = try Self.parseOne(try Self.makeDiveFile())
+        let withRate = dive.samples.filter { $0.time < Double(Self.switchAt) }
+        #expect(!withRate.isEmpty)
+        #expect(withRate.allSatisfy { $0.heartRate == 90 + ($0.time / 10).rounded(.down) })
+        #expect(dive.samples.filter { $0.time >= Double(Self.switchAt) }.allSatisfy { $0.heartRate == nil })
+    }
 
     @Test func parsesTheDiveSummaryAndDevice() throws {
         let dive = try Self.parseOne(try Self.makeDiveFile())

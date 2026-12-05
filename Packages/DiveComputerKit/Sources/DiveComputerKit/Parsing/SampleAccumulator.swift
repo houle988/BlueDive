@@ -27,8 +27,8 @@ enum SampleInput: Sendable, Equatable {
 /// libdivecomputer sends a `time` sample, then the samples of that interval. A profile
 /// point is written when the *next* `time` arrives (and once more by `finish()`), so
 /// each point carries its own interval's values. Values carry forward between intervals,
-/// except the per-interval ones (`pressures`, voted and per-sensor PPO₂, `reportedRBT`, and
-/// the setpoint for computers that report it every sample).
+/// except the per-interval ones (`pressures`, voted and per-sensor PPO₂, `reportedRBT`,
+/// `reportedHeartbeat`, and the setpoint for computers that report it every sample).
 final class SampleAccumulator {
 
     /// `DC_SENSOR_NONE` / `DC_GASMIX_UNKNOWN`.
@@ -55,6 +55,7 @@ final class SampleAccumulator {
     private var currentPPO2: [Int: Double] = [:]
     private var currentSetpoint: Double?
     private var currentRBT: UInt32?
+    private var currentHeartbeat: UInt32?
     private var onOpenCircuit = false
     private var currentGas: Int?
     private var lastRealGas: UInt32?
@@ -117,6 +118,7 @@ final class SampleAccumulator {
 
         case .heartbeat(let value):
             heartbeat = value
+            currentHeartbeat = value
 
         case .bearing(let value):
             bearing = value
@@ -189,6 +191,7 @@ final class SampleAccumulator {
         currentPPO2 = [:]
         currentVotedPPO2 = nil
         currentRBT = nil
+        currentHeartbeat = nil
         if setpointPerSample { currentSetpoint = nil }
         maxTime = max(maxTime, time)
         if let temperature {
@@ -219,6 +222,7 @@ final class SampleAccumulator {
             rbt: rbt,
             reportedRBT: currentRBT,
             heartbeat: heartbeat,
+            reportedHeartbeat: currentHeartbeat,
             bearing: bearing,
             setpoint: currentSetpoint
         )

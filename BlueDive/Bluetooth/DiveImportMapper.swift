@@ -332,7 +332,8 @@ enum DiveImportMapper {
                 ceilingTime: point.ceilingTime, cns: point.cns, ppo2: point.ppo2,
                 sensorPPO2: point.sensorPPO2, events: point.events,
                 currentGas: gasMixToTankIndex[gasIdx], setpoint: point.setpoint,
-                tts: point.tts, rbt: point.rbt
+                tts: point.tts, rbt: point.rbt,
+                heartRate: point.heartRate
             )
         }
     }
@@ -415,6 +416,11 @@ enum DiveImportMapper {
             let tts: Double? = group.points.last?.tts.map { Double($0) / 60.0 }
             let rbt: Double? = group.points.last?.reportedRBT.map { Double($0) }
 
+            // Heart rate (bpm) reported in this interval only, never the value DiveComputerKit
+            // carries forward. Stored through DiveProfilePoint's rule (0 bpm is no belt).
+            // Bearing is not kept (DECISIONS.md L18: units differ between families).
+            let heartRate: Double? = group.points.compactMap(\.reportedHeartbeat).last.map { Double($0) }
+
             result.append(DiveProfilePoint(
                 time: base.time / 60.0, // DiveComputerKit uses seconds, BlueDive uses minutes
                 depth: base.depth,
@@ -440,7 +446,8 @@ enum DiveImportMapper {
                 currentGas: currentGas,
                 setpoint: setpoint,
                 tts: tts,
-                rbt: rbt
+                rbt: rbt,
+                heartRate: heartRate
             ))
         }
 
