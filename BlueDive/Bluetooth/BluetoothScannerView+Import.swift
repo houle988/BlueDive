@@ -166,9 +166,9 @@ extension BluetoothScannerView {
                     weatherCandidates.append((dive, true))
                 }
 
-                // Update previous dive end time for the next iteration
-                // End of the dive: the computer's dive time when it reports one, else the last sample (seconds)
-                previousDiveEndTime = diveData.datetime.addingTimeInterval(diveData.reportedDivetime ?? diveData.divetime)
+                // Update previous dive end time for the next iteration: the computer's dive time
+                // when it reports one, else the last sample (DiveImportMapper.endTime).
+                previousDiveEndTime = DiveImportMapper.endTime(of: diveData)
 
                 importProgress = Double(index + 1) / Double(total)
             }

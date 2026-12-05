@@ -3,7 +3,7 @@ import DiveComputerKit
 import Testing
 @testable import BlueDive
 
-/// `DiveImportMapper` paths the parity fixtures (DiveImportMapperParityTests) do not reach:
+/// `DiveImportMapper` paths the real-dive fixtures (DiveImportMapperFixtureTests) do not reach:
 /// the computer-name fallbacks, the "Filter unused tanks" setting, and a merge into a dive
 /// the user has edited.
 @MainActor
@@ -14,6 +14,44 @@ struct DiveImportMapperTests {
                          weightUnit: String = "lb") -> DiveImportContext {
         DiveImportContext(deviceFamily: family, catalogComputerName: catalogName, connectedDeviceName: connectedName,
                           computerSerial: "00001234", filterUnusedTanks: filterUnusedTanks, importWeightUnit: weightUnit)
+    }
+
+    // MARK: Surface interval within one download
+
+    /// A dive's end for the next dive of the same download: the computer's dive time when it
+    /// reports one, else the last sample's.
+    @Test func aDownloadedDiveEndsAtTheComputersDiveTimeElseTheLastSample() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let reported = DiveData(number: 1, datetime: start, maxDepth: 18, avgDepth: 11, divetime: 2460,
+                                reportedDivetime: 2400, temperature: 12)
+        let unreported = DiveData(number: 1, datetime: start, maxDepth: 18, avgDepth: 11, divetime: 2460, temperature: 12)
+        #expect(DiveImportMapper.endTime(of: reported) == start.addingTimeInterval(2400))
+        #expect(DiveImportMapper.endTime(of: unreported) == start.addingTimeInterval(2460))
+    }
+
+    /// The surface interval from the previous dive of the download: whole minutes (seconds
+    /// dropped), days when over 24 h, and a repetitive dive below 24 h only.
+    @Test func theSurfaceIntervalComesFromThePreviousDiveOfTheDownload() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func dive(previousEnd: Date?) -> Dive {
+            let data = DiveData(number: 1, datetime: start, maxDepth: 18, avgDepth: 11, divetime: 2400, temperature: 12)
+            return DiveImportMapper.makeDive(from: data, diveNumber: 2, previousDiveEndTime: previousEnd,
+                                             diverName: "", context: context())
+        }
+        let shortGap = dive(previousEnd: start.addingTimeInterval(-(96 * 60 + 59)))   // 1 h 36 min 59 s
+        #expect(shortGap.surfaceInterval == "1h 36m")
+        #expect(shortGap.isRepetitiveDive)
+        let justUnderADay = dive(previousEnd: start.addingTimeInterval(-(1439 * 60)))
+        #expect(justUnderADay.surfaceInterval == "23h 59m")
+        #expect(justUnderADay.isRepetitiveDive)
+        let overADay = dive(previousEnd: start.addingTimeInterval(-(1440 * 60 + 5 * 60)))
+        #expect(overADay.surfaceInterval == "1d 0h 05m")
+        #expect(!overADay.isRepetitiveDive)
+        // No previous dive in the download, or one that ends after this start: no interval.
+        let first = dive(previousEnd: nil)
+        #expect(first.surfaceInterval == "0h 00m" && !first.isRepetitiveDive)
+        let overlapping = dive(previousEnd: start.addingTimeInterval(60))
+        #expect(overlapping.surfaceInterval == "0h 00m" && !overlapping.isRepetitiveDive)
     }
 
     /// An i300C-style dive: three configured gas mixes, only the first breathed, no tank data.

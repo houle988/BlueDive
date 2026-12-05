@@ -821,6 +821,13 @@ enum DiveImportMapper {
 
     // MARK: - Convert to BlueDive Dive
 
+    /// When a downloaded dive ended, for the next dive of the same download's surface interval:
+    /// its start plus the computer's dive time when it reports one, else the last sample's time
+    /// (CLAUDE.md "Dive Duration", surface intervals within one Bluetooth download).
+    static func endTime(of downloaded: DiveData) -> Date {
+        downloaded.datetime.addingTimeInterval(downloaded.reportedDivetime ?? downloaded.divetime)
+    }
+
     /// A new logbook dive from a downloaded dive.
     static func makeDive(from downloaded: DiveData, diveNumber: Int, previousDiveEndTime: Date?, diverName: String,
                          context: DiveImportContext) -> Dive {

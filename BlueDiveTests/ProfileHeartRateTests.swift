@@ -241,7 +241,7 @@ struct ProfileHeartRateTests {
 
     /// A Scubapro G2 dive recorded with a heart rate belt, exported by BlueDive 2.3 with its raw
     /// dive computer bytes. Skipped when the file is absent. Checks aggregates only. Found next
-    /// to the mapper parity fixtures when `BLUEDIVE_PARITY_DIR` is set (the macOS test host is
+    /// to the mapper fixtures (`DiveImportMapperFixtureTests`) when `BLUEDIVE_PARITY_DIR` is set (the macOS test host is
     /// sandboxed, so its home is not the tester's), else in the tester's home.
     nonisolated static let g2Export: URL = {
         let fixtures = ProcessInfo.processInfo.environment["BLUEDIVE_PARITY_DIR"].flatMap { $0.isEmpty ? nil : $0 }

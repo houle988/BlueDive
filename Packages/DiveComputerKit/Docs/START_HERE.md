@@ -7,7 +7,7 @@ For a session with no prior context. Written 2026-11-19; the code is the truth w
 - **Post-cutover.** DiveComputerKit replaced LibDCSwift in BlueDive on 2026-11-06 (`786a2ce` "feat: replace LibDCSwift with the in-house DiveComputerKit package", `4c04b03` docs/licence), hardened on 2026-11-07 (`48e03d9`). The app links no LibDCSwift code or package.
 - **libdivecomputer** is upstream `54d077e` (2026-11-26), version 0.10.0, copied unchanged with no local C patches (synced 2026-11-28; `../Sources/CLibDiveComputer/UPSTREAM.md`).
 - **Latest transport change:** `purge` discards unread input once the device is quiet (`d09f8a3`, 2026-11-14; `DECISIONS.md` L5). Revert rule in `TESTING.md`, "Reading a BLE diagnostic log".
-- **Parity:** all eight golden sets pass (re-run 2026-11-28, `GOLDEN_FORMAT.md`); the mapper parity tests were unchanged at the `54d077e` sync.
+- **Parity:** all eight golden sets pass (re-run 2026-11-28, `GOLDEN_FORMAT.md`); the mapper parity tests were unchanged at the `54d077e` sync (their comparison with the former LibDCSwift version was removed on 2026-12-05; the mapper tests are `DiveImportMapperTests` and `DiveImportMapperFixtureTests`).
 - **Not built from the plan:** trace replay, `BluetoothSyncController`, the sync script, the parser log context (`ARCHITECTURE.md`, "As built").
 
 ## Reading order
@@ -53,7 +53,7 @@ Golden files, mapper fixtures, BLE traces and dive exports are the owner's and b
 
 - `~/BlueDive-Fixtures/` — test data:
   - `golden*/` — one folder per golden set (eight in 2026-11; `GOLDEN_FORMAT.md`), each a `manifest.json` (with `timeZone`) plus one `<serial>_<sha16>.json` per dive. Used through `DCK_GOLDEN_DIR`.
-  - `mapper-parity/` — one subfolder per computer with `export.bluedive` (BlueDive XML from the old version, raw data included) and `fingerprints.bluedive` (Fingerprint XML with the stored family and model). Used through `BLUEDIVE_PARITY_DIR`.
+  - `mapper-parity/` — one subfolder per computer with `export.bluedive` (BlueDive XML from the old version, raw data included, now used only as real dives) and `fingerprints.bluedive` (Fingerprint XML with the stored family and model). Used through `BLUEDIVE_PARITY_DIR` by `DiveImportMapperFixtureTests` (re-download changes nothing) and to find `exports/` for the G2 heart rate test.
   - `exports/` — BlueDive XML exports the golden harness reads; `traces/` — `BlueDive_BLE_*.log` files.
 - `~/Xcode/libdc-golden-harness/` — the external golden harness: a throwaway macOS Swift package that links the **old** LibDCSwift (`fd5b0db`) and calls its public parser as a black box to produce the goldens (`GOLDEN_FORMAT.md`). It cannot be rebuilt from this repository; goldens are never regenerated with DiveComputerKit.
 
@@ -64,5 +64,5 @@ When investigating a user's file: work on a copy in `/tmp`, never commit it, del
 - Run the tests → `TESTING.md`, "Running the tests".
 - Update libdivecomputer → `UPSTREAM.md`, "Sync procedure".
 - Read a tester's BLE log → `TESTING.md`, "Reading a BLE diagnostic log".
-- Change how a downloaded dive becomes a `Dive` → `MAPPER.md`, then the mapper parity tests.
+- Change how a downloaded dive becomes a `Dive` → `MAPPER.md`, then the mapper tests (`DiveImportMapperTests`, `DiveImportMapperFixtureTests`).
 - Add a dive computer (new model, model from a sync, or new family) → `ADDING_A_DIVE_COMPUTER.md`.

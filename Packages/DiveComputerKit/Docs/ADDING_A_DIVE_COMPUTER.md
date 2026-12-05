@@ -45,7 +45,7 @@ Every case ends with "Definition of done" below. Rules that apply throughout (`S
 6. **App surfaces to check** (nothing to change for most models):
    - `ModelPickerSheet` (`BluetoothScannerComponents.swift`) groups by the name's first word, or the first two for `["Deep Six", "Heinrichs Weikamp"]`: a new two-word vendor must be added there.
    - "Filter unused tanks" (`DiveImportMapper.familiesNeedingSwiftTankFilter`) is per family; a new model of a listed family is covered.
-7. **Tests**: `swift test` in the package (all suites; `CatalogConsistencyTests` and `NameResolutionTests` are the catalog checks: every model has a BLE descriptor, every BLE descriptor of a supported family is in the catalog, legacy models/UUIDs kept, unique names, legacy resolutions unchanged). Then the golden and mapper parity runs and both app builds ("Definition of done").
+7. **Tests**: `swift test` in the package (all suites; `CatalogConsistencyTests` and `NameResolutionTests` are the catalog checks: every model has a BLE descriptor, every BLE descriptor of a supported family is in the catalog, legacy models/UUIDs kept, unique names, legacy resolutions unchanged). Then the golden parity and mapper test runs and both app builds ("Definition of done").
 
 ## B. New model from a libdivecomputer sync
 
@@ -53,7 +53,7 @@ Every case ends with "Definition of done" below. Rules that apply throughout (`S
 2. Step 5 (review the C diff): list the new descriptor rows and filter changes in `descriptor.c`, plus any new `DC_FAMILY_*` (case C), `DC_IOCTL_*`, sample, field or event types, and iostream behaviour (`purge`, `sleep`, timeouts) the new backend relies on.
 3. Run `swift test`: `CatalogConsistencyTests.everyBLEDescriptorIsInCatalog` (the tripwire) fails once per new BLE descriptor of a supported family and names it (`"<vendor> <product> (<family>, 0x<model>) is missing from DeviceCatalog"`). A new BLE descriptor of an **unsupported** family is skipped by the tripwire: decide with the owner whether it is case C.
 4. Apply case A to each named descriptor (catalog row, name resolution, service UUID, icon).
-5. Record the upstream commit that added each model in UPSTREAM.md's "Changes since the previous snapshot" table, and finish the sync procedure (steps 6–11: builds, golden parity, mapper parity, UPSTREAM.md, backup-computer check, device smoke test). The sync is its own commit (`chore: sync libdivecomputer to <short sha>`); the catalog rows can be part of it or follow in a separate `feat:` commit, as the owner prefers.
+5. Record the upstream commit that added each model in UPSTREAM.md's "Changes since the previous snapshot" table, and finish the sync procedure (steps 6–11: builds, golden parity, mapper tests, UPSTREAM.md, backup-computer check, device smoke test). The sync is its own commit (`chore: sync libdivecomputer to <short sha>`); the catalog rows can be part of it or follow in a separate `feat:` commit, as the owner prefers.
 
 ## C. New family
 
@@ -74,7 +74,7 @@ Decide with the owner first: a family is a protocol, with its own transport beha
 7. **App mapper rules** (`BlueDive/Bluetooth/DiveImportMapper.swift`, `MAPPER.md`):
    - `familiesNeedingSwiftTankFilter`: add the family when its parser reports every configured gas slot (or no `DC_FIELD_TANK`) even when unused, so "Filter unused tanks" removes the phantom tanks. Then update the Settings caption that lists those brands (`BlueDive/SettingsView/BluetoothSettingsView.swift`, the text under "Filter unused tanks"; a changed key needs the translation workflow) and `DiveImportMapperTests.theFilterAppliesOnlyToFamiliesWhoseParserKeepsUnusedMixes`.
    - Gas/tank inference when a tank's mix is `DC_GASMIX_UNKNOWN`: `resolveGasMix` has Shearwater (tank N = mix N), Halcyon (oxygen tank by composition, no profile-order tier) and a profile-order tier for the others; `buildTanksFromComputerTanks` has the Shearwater pressure-guided inference (`inferShearwaterGasMixToTank`). Decide which tier fits the new family's tank/mix numbering and add a `DiveImportMapperTests` case with made-up data.
-8. **Every other `DeviceFamily` use** (grep `DeviceFamily` and `\.<case>\b` in `BlueDive/` and `Sources/` to refresh this list). As of 2026-11-20, beyond the above: `BLENameResolver.oceanicModel` (Oceanic/Pelagic only), `DiveParser.parse` (Uwatec, Shearwater), `DeviceSession.openDevice` (falls back to the name's family when a stored/forced one fails to open: generic), `DeviceFingerprint.family` and `FingerprintImportFlow` / `FingerprintXMLExporter` / `FingerprintXMLParser` (raw value as a string: generic), `StoredDevice` (Codable: see step 1), `BluetoothScannerView+Import.swift` (fingerprint identity: generic), `DiveImportMapperParityTests` (reads `familyID` from the fixtures: generic). No `switch` over `DeviceFamily` exists in the app; the package's only exhaustive one is `dcFamily`.
+8. **Every other `DeviceFamily` use** (grep `DeviceFamily` and `\.<case>\b` in `BlueDive/` and `Sources/` to refresh this list). As of 2026-11-20, beyond the above: `BLENameResolver.oceanicModel` (Oceanic/Pelagic only), `DiveParser.parse` (Uwatec, Shearwater), `DeviceSession.openDevice` (falls back to the name's family when a stored/forced one fails to open: generic), `DeviceFingerprint.family` and `FingerprintImportFlow` / `FingerprintXMLExporter` / `FingerprintXMLParser` (raw value as a string: generic), `StoredDevice` (Codable: see step 1), `BluetoothScannerView+Import.swift` (fingerprint identity: generic), `DiveImportMapperFixtureTests` (reads `familyID` from the fixtures: generic). No `switch` over `DeviceFamily` exists in the app; the package's only exhaustive one is `dcFamily`.
 
 ## Validating without owning the unit
 
@@ -92,7 +92,7 @@ The owner's units are a Perdix 2, a Perdix 3, a Peregrine and an i300C (`TESTING
 
 - [ ] The app builds for an iOS destination and **My Mac** (CLAUDE.md).
 - [ ] `swift test` in `Packages/DiveComputerKit` passes (catalog, name resolution, parser rules).
-- [ ] Golden parity passes for every set (`DCK_GOLDEN_DIR`, `TESTING.md`) and mapper parity plus `DiveImportMapperTests` pass (`BLUEDIVE_PARITY_DIR`).
+- [ ] Golden parity passes for every set (`DCK_GOLDEN_DIR`, `TESTING.md`) and `DiveImportMapperTests` plus the mapper fixture tests (`DiveImportMapperFixtureTests`) pass (`BLUEDIVE_PARITY_DIR`).
 - [ ] The catalog name is final (persisted); a sibling sharing a model number is listed after the existing one.
 - [ ] Icon imageset added, or the brand fallback checked (new vendor: brand keyword and `ModelPickerSheet` grouping).
 - [ ] Changed user-facing strings translated (`Scripts/xcstrings.py`, CLAUDE.md).

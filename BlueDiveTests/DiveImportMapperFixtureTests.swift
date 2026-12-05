@@ -4,77 +4,67 @@ import SwiftData
 import Testing
 @testable import BlueDive
 
-/// `DiveImportMapper` against dives the former LibDCSwift version downloaded over Bluetooth.
+/// `DiveImportMapper` on real dives downloaded over Bluetooth.
 ///
-/// Each fixture folder holds a BlueDive XML export made by that version (`export.bluedive`,
-/// raw dive-computer bytes included) and its Fingerprint XML (`fingerprints.bluedive`, the
-/// stored family and model). Every dive's raw bytes go through `DiveParser` and
-/// `DiveImportMapper.makeDive`; the result, exported again as BlueDive XML, must match the old
-/// export in every value the dive computer provides. The folders are private dive data
-/// (Packages/DiveComputerKit/Docs/DECISIONS.md, Q3): set `BLUEDIVE_PARITY_DIR` (with
-/// xcodebuild, `TEST_RUNNER_BLUEDIVE_PARITY_DIR`) to the folder that contains them.
+/// Each fixture folder holds a BlueDive XML export with the dives' raw dive-computer bytes
+/// (`export.bluedive`) and the computer's Fingerprint XML (`fingerprints.bluedive`, the stored
+/// family and model). The raw bytes are only used as real dives: every dive goes through
+/// `DiveParser` and `DiveImportMapper.makeDive`, and a re-download merged into it must change
+/// nothing. (These exports were made by the former LibDCSwift version; the comparison with that
+/// version's output was removed once every user had moved to DiveComputerKit.) The folders are
+/// private dive data (Packages/DiveComputerKit/Docs/DECISIONS.md, Q3): set `BLUEDIVE_PARITY_DIR`
+/// (with xcodebuild, `TEST_RUNNER_BLUEDIVE_PARITY_DIR`) to the folder that contains them.
 @MainActor
-@Suite(.enabled(if: MapperParityFixtures.directory != nil, "Set BLUEDIVE_PARITY_DIR to run the mapper parity tests"),
+@Suite(.enabled(if: MapperFixtures.directory != nil, "Set BLUEDIVE_PARITY_DIR to run the mapper fixture tests"),
        .serialized)
-final class DiveImportMapperParityTests {
-
-    /// The exports were made in this zone, and the parser and the exporter both use local
-    /// time, so each test sets it and puts the previous one back. Other suites running at the
-    /// same time could see it: the suite only runs when `BLUEDIVE_PARITY_DIR` is set.
-    private let previousTimeZone = NSTimeZone.default
-
-    init() {
-        NSTimeZone.default = TimeZone(identifier: "America/Toronto")!
-    }
-
-    deinit {
-        NSTimeZone.default = previousTimeZone
-    }
-
-    @Test(arguments: MapperParityFixtures.computers)
-    func newDivesMatchTheFormerVersion(_ folder: URL) throws {
-        let fixture = try MapperParityFixtures.load(folder)
-        var previousDiveEndTime: Date?
-        var compared = 0
-        for (index, old) in fixture.dives.enumerated() {
-            let diveData = try fixture.diveData(old)
-            let dive = DiveImportMapper.makeDive(from: diveData, diveNumber: 1, previousDiveEndTime: previousDiveEndTime,
-                                                 diverName: "", context: fixture.context)
-            let produced = try MapperParityFixtures.diveElement(BlueDiveXMLExporter.generateXML(for: dive))
-            // The first dive's surface interval was computed against the logbook's previous dive.
-            let ignored = MapperParityFixtures.notFromTheMapper.union(MapperParityFixtures.notInFormerExports)
-            let skip = index == 0 ? ignored.union(["surfaceInterval", "repetitiveDive"]) : ignored
-            if let difference = MapperParityFixtures.firstDifference(old, produced, ignoring: skip,
-                                                                     accepting: MapperParityFixtures.newSinceFormerExports) {
-                Issue.record("\(folder.lastPathComponent) \(old.value("date") ?? ""): \(difference)")
-            }
-            previousDiveEndTime = diveData.datetime.addingTimeInterval(diveData.reportedDivetime ?? diveData.divetime)
-            compared += 1
-        }
-        #expect(compared == fixture.dives.count && compared > 0)
-    }
+final class DiveImportMapperFixtureTests {
 
     /// A re-download merged into the dive it created changes nothing, tank IDs included.
-    @Test(arguments: MapperParityFixtures.computers)
+    @Test(arguments: MapperFixtures.computers)
     func mergingTheSameDownloadChangesNothing(_ folder: URL) throws {
-        let fixture = try MapperParityFixtures.load(folder)
+        let fixture = try MapperFixtures.load(folder)
         for old in fixture.dives {
             let diveData = try fixture.diveData(old)
             let dive = DiveImportMapper.makeDive(from: diveData, diveNumber: 1, previousDiveEndTime: nil,
                                                  diverName: "", context: fixture.context)
-            let before = try MapperParityFixtures.diveElement(BlueDiveXMLExporter.generateXML(for: dive))
+            let before = try MapperFixtures.diveElement(BlueDiveXMLExporter.generateXML(for: dive))
             DiveImportMapper.merge(diveData, into: dive, context: fixture.context)
-            let after = try MapperParityFixtures.diveElement(BlueDiveXMLExporter.generateXML(for: dive))
-            if let difference = MapperParityFixtures.firstDifference(before, after, ignoring: []) {
+            let after = try MapperFixtures.diveElement(BlueDiveXMLExporter.generateXML(for: dive))
+            if let difference = MapperFixtures.firstDifference(before, after) {
                 Issue.record("\(folder.lastPathComponent) \(old.value("date") ?? ""): \(difference)")
             }
+        }
+    }
+
+    /// The fixture folder of a tester's Shearwater CCR dive (O₂ and diluent transmitters, an
+    /// open-circuit bailout), exported by the mapper after the Shearwater CCR gas fix.
+    nonisolated static let shearwaterCCRFolder = MapperFixtures.directory?.appendingPathComponent("Petrel 3 CCR")
+
+    /// The Shearwater CCR gas fix (Packages/DiveComputerKit/Docs/DECISIONS.md L10) on a real
+    /// dive: the oxygen transmitter is pure oxygen, the diluent stays on its transmitter and the
+    /// bailout gas gets its own tank. Only the tanks are compared (gas, format, pressures, usage
+    /// window; not their IDs), so fields added to the export later do not break the check.
+    @Test(.enabled(if: shearwaterCCRFolder.map {
+        FileManager.default.fileExists(atPath: $0.appendingPathComponent("export.bluedive").path)
+    } ?? false))
+    func theShearwaterCCRDiveKeepsItsTanks() throws {
+        let fixture = try MapperFixtures.load(try #require(Self.shearwaterCCRFolder))
+        func tanks(_ dive: XMLElementTree) -> [String: String] {
+            dive.flattened().filter { $0.key.hasPrefix("tanks[") && !$0.key.hasSuffix("/id[1]") }
+        }
+        for old in fixture.dives {
+            let dive = DiveImportMapper.makeDive(from: try fixture.diveData(old), diveNumber: 1,
+                                                 previousDiveEndTime: nil, diverName: "", context: fixture.context)
+            let produced = try MapperFixtures.diveElement(BlueDiveXMLExporter.generateXML(for: dive))
+            #expect(!tanks(old).isEmpty)
+            #expect(tanks(produced) == tanks(old))
         }
     }
 }
 
 // MARK: - Fixtures
 
-enum MapperParityFixtures {
+enum MapperFixtures {
 
     static var directory: URL? {
         guard let path = ProcessInfo.processInfo.environment["BLUEDIVE_PARITY_DIR"], !path.isEmpty else { return nil }
@@ -88,22 +78,6 @@ enum MapperParityFixtures {
             .map { directory.appendingPathComponent($0, isDirectory: true) }
             .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("export.bluedive").path) }
     }
-
-    /// Values set outside `DiveImportMapper`, as element paths relative to `<dive>`: the IDs
-    /// (new on every import) and the dive number and diver (set by the import flow). Everything
-    /// else is compared. The fixture dives were never edited and had no weather fetched; a
-    /// fixture with edited dives would need the edited fields listed here.
-    static let notFromTheMapper: Set<String> = [
-        "id", "tanks/tank/id", "diveNumber", "diver",
-    ]
-
-    /// Sample attributes the former version did not keep, so its exports have none to
-    /// compare: time to surface and remaining bottom time (`ProfileTimeTests` covers them),
-    /// heart rate (`ProfileHeartRateTests`).
-    static let notInFormerExports: Set<String> = [
-        "profileSamples/sample@tts", "profileSamples/sample@rbt",
-        "profileSamples/sample@heartRate",
-    ]
 
     struct Fixture {
         let dives: [XMLElementTree]
@@ -156,25 +130,11 @@ enum MapperParityFixtures {
         return dive
     }
 
-    /// Values the former version never wrote, now filled from the computer: a tank's format
-    /// from its diluent/oxygen flag. Accepted only where the former export had none, so any
-    /// other change to a tank format is still reported.
-    static func newSinceFormerExports(path: String, expected: String?, actual: String?) -> Bool {
-        path == "tanks/tank/tankType" && (expected ?? "").isEmpty && ["Diluent", "O2"].contains(actual ?? "")
-    }
-
-    /// The first differing value, as "path: expected … got …"; nil when equal. `accepting`
-    /// lets a caller allow a known difference (path without indices, expected, actual).
-    static func firstDifference(_ expected: XMLElementTree, _ actual: XMLElementTree, ignoring: Set<String>,
-                                accepting: (String, String?, String?) -> Bool = { _, _, _ in false }) -> String? {
+    /// The first differing value, as "path: expected … got …"; nil when equal.
+    static func firstDifference(_ expected: XMLElementTree, _ actual: XMLElementTree) -> String? {
         let a = expected.flattened(), b = actual.flattened()
         for key in Set(a.keys).union(b.keys).sorted() {
-            // Drops the "[n]" indices only, so an attribute keeps its "@name" ("a[1]/b[2]@c" → "a/b@c").
-            let path = key.replacingOccurrences(of: #"\[\d+\]"#, with: "", options: .regularExpression)
-            if ignoring.contains(path) || ignoring.contains(where: { path.hasPrefix($0 + "/") || path.hasPrefix($0 + "@") }) {
-                continue
-            }
-            if a[key] != b[key], !accepting(path, a[key], b[key]) {
+            if a[key] != b[key] {
                 return "\(key): expected \(a[key].map { "\"\($0.prefix(80))\"" } ?? "nothing"), got \(b[key].map { "\"\($0.prefix(80))\"" } ?? "nothing")"
             }
         }
@@ -233,7 +193,7 @@ final class XMLElementTree {
         let parser = XMLParser(data: data)
         parser.delegate = builder
         guard parser.parse(), let root = builder.root else {
-            throw MapperParityFixtures.FixtureError.badFixture(parser.parserError?.localizedDescription ?? "XML")
+            throw MapperFixtures.FixtureError.badFixture(parser.parserError?.localizedDescription ?? "XML")
         }
         return root
     }
