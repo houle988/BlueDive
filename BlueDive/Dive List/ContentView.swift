@@ -53,6 +53,7 @@ struct ContentView: View {
     @State var showFileExporter = false
     @State var exportContentType: UTType = .xml
     @State private var showMergeDivesSheet = false
+    @State private var showBulkEditSheet = false
     @State private var showFingerprintDebug = false
     /// Bundles everything the import-format picker needs in a single optional.
     /// The sheet is driven by this value so SwiftUI always has the data ready
@@ -557,6 +558,10 @@ struct ContentView: View {
                     mergeDives(diveA, with: diveB)
                 }
                 .standardSheetPresentation()
+            }
+            .sheet(isPresented: $showBulkEditSheet) {
+                BulkEditDivesSheet()
+                    .standardSheetPresentation()
             }
             .sheet(item: $diveToMove) { dive in
                 MoveDiverSheet(dive: dive)
@@ -1162,6 +1167,9 @@ struct ContentView: View {
             if store.dives.count >= 2 {
                 Button(action: { showMergeDivesSheet = true }) {
                     Label("Merge Dives", systemImage: "arrow.triangle.merge")
+                }
+                Button(action: { showBulkEditSheet = true }) {
+                    Label("Edit Multiple Dives", systemImage: "square.and.pencil")
                 }
             }
         } label: {

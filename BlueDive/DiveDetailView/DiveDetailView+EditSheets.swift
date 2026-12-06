@@ -171,34 +171,21 @@ struct EditMenuStatsView: View {
     }
 
     private var tagsArray: [String] {
-        workingTags
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        DiveNameList.split(workingTags)
     }
 
     private var buddiesArray: [String] {
-        workingBuddies
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        DiveNameList.split(workingBuddies)
     }
 
     private var diveTypesArray: [String] {
-        workingTypes
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && $0 != "None" }
+        DiveNameList.split(workingTypes).filter { $0 != "None" }
     }
 
     private func addTag(_ tag: String) {
-        let trimmed = tag.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-
-        var tags = tagsArray
         // A tag already on the dive with different capitals ("reef" vs "Reef") is not added again.
-        if !tags.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            tags.append(trimmed)
+        let tags = DiveNameList.adding([tag], to: tagsArray)
+        if tags.count != tagsArray.count {
             workingTags = tags.joined(separator: ", ")
         }
     }
@@ -210,13 +197,9 @@ struct EditMenuStatsView: View {
     }
 
     private func addBuddy(_ buddy: String) {
-        let trimmed = buddy.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-
-        var buddies = buddiesArray
         // A buddy already on the dive with different capitals is not added again.
-        if !buddies.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            buddies.append(trimmed)
+        let buddies = DiveNameList.adding([buddy], to: buddiesArray)
+        if buddies.count != buddiesArray.count {
             workingBuddies = buddies.joined(separator: ", ")
         }
     }
@@ -228,13 +211,11 @@ struct EditMenuStatsView: View {
     }
 
     private func addDiveType(_ type: String) {
-        let trimmed = type.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed != "None" else { return }
+        guard !DiveNameList.isNoneType(type) else { return }
 
-        var types = diveTypesArray
         // A dive type already on the dive with different capitals is not added again.
-        if !types.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            types.append(trimmed)
+        let types = DiveNameList.adding([type], to: diveTypesArray)
+        if types.count != diveTypesArray.count {
             workingTypes = types.joined(separator: ", ")
         }
     }
@@ -548,7 +529,9 @@ struct EditMenuStatsView: View {
                             }
                         }
                     } header: {
-                        MenuSectionHeader(title: "Weight", icon: "scalemass", color: .gray)
+                        // "Weights" (the diver's ballast: Lestage, Lastre…), not the shared "Weight"
+                        // key that gear weight and units also use.
+                        MenuSectionHeader(title: "Weights", icon: "scalemass", color: .gray)
                     } footer: {
                         Text("Unit (\(dive.storedWeightUnit.symbol)) matches the original import format and cannot be changed.")
                             .font(.caption2)
@@ -1919,6 +1902,23 @@ struct EditSiteDetailsView: View {
         (10, "Extreme")
     ]
 
+    /// A `difficultyScale` label as localized text, through literal keys so Xcode extracts each
+    /// one (a label passed as a runtime key would not be).
+    static func difficultyText(_ label: String) -> Text {
+        switch label {
+        case "Very Easy":            return Text("Very Easy")
+        case "Easy":                 return Text("Easy")
+        case "Easy-Moderate":        return Text("Easy-Moderate")
+        case "Moderate":             return Text("Moderate")
+        case "Moderate-Challenging": return Text("Moderate-Challenging")
+        case "Challenging":          return Text("Challenging")
+        case "Very Challenging":     return Text("Very Challenging")
+        case "Expert":               return Text("Expert")
+        case "Extreme":              return Text("Extreme")
+        default:                     return Text(verbatim: label)
+        }
+    }
+
     private var workingDifficultyLevel: Int {
         // Try parsing as number first, then match by label
         if let n = Int(workingDifficulty), (1...10).contains(n) { return n }
@@ -2234,7 +2234,8 @@ struct EditSiteDetailsView: View {
                     #endif
                 }
                 .disabled(liveSelectedSite == nil)
-                .foregroundStyle(.orange)
+                // iOS does not dim an explicit colour while disabled: grey until a site is chosen.
+                .foregroundStyle(liveSelectedSite == nil ? Color.secondary : Color.orange)
                 .listRowButton()
             } header: {
                 MenuSectionHeader(title: "Copy from Existing Site", icon: "doc.on.doc", color: .orange)
@@ -2268,7 +2269,7 @@ struct EditSiteDetailsView: View {
                         Picker(selection: $workingDifficulty) {
                             Text("—").tag("")
                             ForEach(Self.difficultyScale, id: \.level) { item in
-                                Text("\(item.level) — \(Text(LocalizedStringKey(item.label)))").tag(String(item.level))
+                                Text("\(item.level) — \(Self.difficultyText(item.label))").tag(String(item.level))
                             }
                         } label: {
                             HStack(spacing: 12) {
