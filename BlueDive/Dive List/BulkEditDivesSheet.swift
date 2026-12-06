@@ -3,7 +3,8 @@ import SwiftData
 import CoreLocation
 
 /// Edit Multiple Dives (Dives tab → … menu): pick dives among those the list shows (its diver,
-/// search and filters apply), then the fields to change on all of them. Each field starts as
+/// search and filters apply; page 1 has its own search, as Merge Dives, through the shared
+/// `DivePicker` pieces), then the fields to change on all of them. Each field starts as
 /// "keep each dive's value" and is written only when turned on (`BulkDiveEdit`).
 struct BulkEditDivesSheet: View {
     @Environment(DiveStore.self) private var store
@@ -16,11 +17,21 @@ struct BulkEditDivesSheet: View {
     /// The selection as it was when Next was tapped: page 2 edits exactly these dives, even if
     /// the list changes meanwhile (a sync, a deletion).
     @State private var confirmedIDs: [UUID] = []
+    @State private var searchText = ""
+    @State private var searchCache = DivePickerSearchCache<DiveSummary>()
 
     /// The dives the list shows, in its order.
     private var summaries: [DiveSummary] { store.cachedFilteredSummaries }
 
-    /// The selected dives still listed, in list order.
+    /// The listed dives the search matches. Dives it hides stay selected.
+    private var shownSummaries: [DiveSummary] {
+        searchCache.shown(summaries, query: searchText.trimmingCharacters(in: .whitespaces)) { search, summary in
+            DivePicker.matches(search, siteName: summary.siteName, location: summary.location,
+                               country: summary.siteCountry, diveNumber: summary.diveNumber)
+        }
+    }
+
+    /// The selected dives still listed, in list order, including those the search hides.
     private var selectedIDs: [UUID] {
         summaries.lazy.filter { selection.contains($0.id) }.map(\.id)
     }
@@ -36,15 +47,15 @@ struct BulkEditDivesSheet: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         #endif
                 } else {
-                    groupedList {
-                        selectionSection
-                        Section {
-                            ForEach(summaries) { summary in
-                                diveRow(summary)
-                            }
+                    ScrollView {
+                        // Searched once per redraw, for both cards.
+                        let shown = shownSummaries
+                        VStack(spacing: 20) {
+                            selectionCard(shown: shown)
+                            divesCard(shown: shown)
                         }
+                        .padding()
                     }
-                    .scrollContentBackground(.hidden)
                 }
             }
             // Shorter than the menu item ("Edit Multiple Dives"): that title is cut off between
@@ -70,101 +81,101 @@ struct BulkEditDivesSheet: View {
         }
     }
 
-    private var selectionSection: some View {
-        Section {
-            HStack(spacing: 16) {
+    private func selectionCard(shown: [DiveSummary]) -> some View {
+        let selectedCount = selectedIDs.count
+        // Selected dives the search hides: Next edits them too, so the card says how many.
+        let hiddenCount = selectedCount - shown.lazy.filter { selection.contains($0.id) }.count
+        return DivePickerCard(title: "Selection", systemImage: "checkmark.circle") {
+            // Aligned on the first line, so the button stays level with the count when the
+            // hidden-by-the-search line appears under it.
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
                 // One button, so both labels fit on one line in every language: Select None once
-                // every listed dive is selected, else Select All.
-                if allSelected {
+                // every dive shown is selected, else Select All. Both act on the dives the search
+                // shows.
+                if !shown.isEmpty && shown.allSatisfy({ selection.contains($0.id) }) {
                     Button("Select None") {
-                        selection = []
+                        selection.subtract(shown.map(\.id))
                     }
                     .buttonStyle(.borderless)
                 } else {
                     Button("Select All") {
-                        selection = Set(summaries.map(\.id))
+                        selection.formUnion(shown.map(\.id))
                     }
                     .buttonStyle(.borderless)
+                    .disabled(shown.isEmpty)
                 }
                 Spacer()
-                Text(verbatim: Self.diveCountText(selectedIDs.count))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(verbatim: DivePicker.diveCountText(selectedCount))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if hiddenCount > 0 {
+                        Text(verbatim: Self.hiddenCountText(hiddenCount))
+                            .font(.caption)
+                            .foregroundStyle(Color.readableOrange)
+                    }
+                }
             }
-        } footer: {
+            .padding(.horizontal, 4)
+
             Text("The dives shown in the list. Use the list's diver and filters to narrow them.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
         }
     }
 
-    /// Whether every listed dive is selected.
-    private var allSelected: Bool {
-        !summaries.isEmpty && summaries.allSatisfy { selection.contains($0.id) }
+    /// "1 hidden by the search", "12 hidden by the search" (with the region's thousands separator).
+    static func hiddenCountText(_ count: Int) -> String {
+        if count == 1 {
+            return NSLocalizedString("1 hidden by the search", bundle: .forAppLanguage(), value: "1 hidden by the search",
+                                     comment: "Edit Multiple Dives: one selected dive the search field hides (it is still edited)")
+        }
+        return String(format: NSLocalizedString("%@ hidden by the search", bundle: .forAppLanguage(), value: "%@ hidden by the search",
+                                                comment: "Edit Multiple Dives: number of selected dives the search field hides (they are still edited)"),
+                      Double(count).localizedString(decimals: 0))
     }
 
-    /// "1 dive", "1,234 dives" (with the region's thousands separator).
-    static func diveCountText(_ count: Int) -> String {
-        switch count {
-        case 0:
-            return NSLocalizedString("0 dives", bundle: .forAppLanguage(), value: "0 dives", comment: "Zero dive count.")
-        case 1:
-            return NSLocalizedString("1 dive", bundle: .forAppLanguage(), value: "1 dive", comment: "Single dive count")
-        default:
-            return String(format: NSLocalizedString("%@ dives", bundle: .forAppLanguage(), value: "%@ dives", comment: "Plural dive count goal label"),
-                          Double(count).localizedString(decimals: 0))
+    private func divesCard(shown: [DiveSummary]) -> some View {
+        DivePickerCard(title: "Dives", systemImage: "list.bullet",
+                       caption: DivePicker.diveCountText(shown.count)) {
+            // Also while text is typed, so a search can still be cleared if the list shrinks.
+            if summaries.count > 5 || !searchText.isEmpty {
+                DivePickerSearchField(text: $searchText)
+            }
+
+            if shown.isEmpty {
+                DivePickerNoMatches()
+            } else {
+                LazyVStack(spacing: 6) {
+                    ForEach(shown) { summary in
+                        diveRow(summary)
+                    }
+                }
+            }
         }
     }
 
     private func diveRow(_ summary: DiveSummary) -> some View {
         let isSelected = selection.contains(summary.id)
-        return Button {
-            if isSelected {
-                selection.remove(summary.id)
-            } else {
-                selection.insert(summary.id)
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(isSelected ? Color.cyan : Color.secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        if let number = summary.diveNumber {
-                            Text(verbatim: "#" + Double(number).localizedString(decimals: 0))
-                                .font(.system(.caption, design: .monospaced))
-                                .fontWeight(.bold)
-                                .foregroundStyle(Color.readableCyan)
-                        }
-                        Text(verbatim: summary.siteName)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                    }
-                    Text(verbatim: rowDetail(summary))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        return DivePickerRow(
+            country: summary.siteCountry,
+            diveNumber: summary.diveNumber,
+            siteName: summary.siteName,
+            place: DivePicker.place(location: summary.location, country: summary.siteCountry),
+            start: summary.formattedStart(locale: locale),
+            duration: summary.shortFormattedDuration,
+            marker: .flag,
+            isSelected: isSelected
+        ) {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                if isSelected {
+                    selection.remove(summary.id)
+                } else {
+                    selection.insert(summary.id)
                 }
-                Spacer(minLength: 0)
             }
-            .contentShape(Rectangle())
-            // One VoiceOver element per row (number, site, date, place), which is announced as
-            // selected when checked.
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
-        .foregroundStyle(.primary)
-        .listRowButton()
-    }
-
-    /// The start date and time (in the dive's clock time), then the location and country.
-    private func rowDetail(_ summary: DiveSummary) -> String {
-        let place = [summary.location, summary.siteCountry ?? ""]
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
-        let start = summary.formattedStart(locale: locale)
-        return place.isEmpty ? start : "\(start) · \(place)"
     }
 }
 
@@ -501,7 +512,7 @@ private struct BulkEditFieldsPage: View {
                 progressCard(progress)
             }
         }
-        .navigationTitle(Text(verbatim: BulkEditDivesSheet.diveCountText(diveIDs.count)))
+        .navigationTitle(Text(verbatim: DivePicker.diveCountText(diveIDs.count)))
         // The dives are being checked or written: no going back or swiping the sheet away.
         .navigationBarBackButtonHidden(progress != nil)
         .interactiveDismissDisabled(progress != nil)

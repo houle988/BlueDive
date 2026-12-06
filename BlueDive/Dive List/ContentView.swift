@@ -1165,6 +1165,7 @@ struct ContentView: View {
                 }
             }
             if store.dives.count >= 2 {
+                Divider()
                 Button(action: { showMergeDivesSheet = true }) {
                     Label("Merge Dives", systemImage: "arrow.triangle.merge")
                 }

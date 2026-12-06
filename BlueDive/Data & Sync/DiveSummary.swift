@@ -205,6 +205,12 @@ extension DiveSummary {
     /// The dive list row's start date and time in `locale`, read in the dive computer's clock
     /// time (`importTimeZone`).
     func formattedStart(locale: Locale) -> String {
-        timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(importTimeZone))
+        Self.startText(timestamp, in: importTimeZone, locale: locale)
+    }
+
+    /// A dive start as the dive list rows show it, in `locale`, read in the dive's clock time
+    /// (`zone`); for callers holding a `Dive` (Merge Dives) rather than a summary.
+    static func startText(_ timestamp: Date, in zone: TimeZone, locale: Locale) -> String {
+        timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(zone))
     }
 }

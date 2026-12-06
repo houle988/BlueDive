@@ -33,14 +33,12 @@ struct MergeDivesSheet: View {
     @State private var selectedDiveB: Dive?
     @State private var showConfirmation = false
     @State private var searchText = ""
+    @State private var searchCache = DivePickerSearchCache<Dive>()
 
     private var filteredDives: [Dive] {
-        if searchText.isEmpty { return dives }
-        let query = searchText.lowercased()
-        return dives.filter {
-            $0.siteName.lowercased().contains(query) ||
-            $0.location.lowercased().contains(query) ||
-            ($0.diveNumber.map { "\($0)".contains(query) } ?? false)
+        searchCache.shown(dives, query: searchText.trimmingCharacters(in: .whitespaces)) { search, dive in
+            DivePicker.matches(search, siteName: dive.siteName, location: dive.location,
+                               country: dive.siteCountry, diveNumber: dive.diveNumber)
         }
     }
 
@@ -66,9 +64,9 @@ struct MergeDivesSheet: View {
         let summary = String(
             format: format,
             earlier.siteName,
-            earlier.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(earlier.importTimeZone)),
+            DiveSummary.startText(earlier.timestamp, in: earlier.importTimeZone, locale: locale),
             later.siteName,
-            later.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(later.importTimeZone))
+            DiveSummary.startText(later.timestamp, in: later.importTimeZone, locale: locale)
         )
         // Disclose that combined stats span the surface interval: the merged profile keeps
         // the surface interval between the two dives, so duration, average depth and SAC are
@@ -159,18 +157,7 @@ struct MergeDivesSheet: View {
     // MARK: - Selection Section
 
     private var mergeSelectionSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle")
-                    .font(.title3)
-                    .foregroundStyle(.cyan)
-                    .accessibilityHidden(true)
-                Text("Selection")
-                    .font(.headline)
-                    .fontWeight(.semibold)
-            }
-            .padding(.horizontal, 4)
-
+        DivePickerCard(title: "Selection", systemImage: "checkmark.circle") {
             HStack(spacing: 12) {
                 mergeSlotCard(number: "1", dive: selectedDiveA, placeholder: "First dive")
                 mergeSlotCard(number: "2", dive: selectedDiveB, placeholder: "Second dive")
@@ -183,195 +170,48 @@ struct MergeDivesSheet: View {
                     .foregroundStyle(.orange)
             }
         }
-        .padding()
-        .background(Color.platformTertiaryBackground)
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
     }
 
     // MARK: - Dive List Section
 
     private var mergeDiveListSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "list.bullet")
-                    .font(.title3)
-                    .foregroundStyle(.cyan)
-                    .accessibilityHidden(true)
-                Text("Dives")
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                Spacer()
-                Text(verbatim: filteredDives.count == 0
-                    ? NSLocalizedString("0 dives", bundle: .forAppLanguage(), comment: "Zero dive count.")
-                    : filteredDives.count == 1
-                    ? NSLocalizedString("1 dive", bundle: .forAppLanguage(), comment: "Single dive count")
-                    : String(format: NSLocalizedString("%lld dives", bundle: .forAppLanguage(), comment: "Multiple dives count"), filteredDives.count))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        // Searched once per redraw, for the count and the rows.
+        let shown = filteredDives
+        return DivePickerCard(title: "Dives", systemImage: "list.bullet",
+                              caption: DivePicker.diveCountText(shown.count)) {
+            // Also while text is typed, so a search can still be cleared if the list shrinks.
+            if dives.count > 5 || !searchText.isEmpty {
+                DivePickerSearchField(text: $searchText)
             }
-            .padding(.horizontal, 4)
 
-            mergeSearchField
-
-            mergeDiveRows
-        }
-        .padding()
-        .background(Color.platformTertiaryBackground)
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
-    }
-
-    // MARK: - Search Field
-
-    @ViewBuilder
-    private var mergeSearchField: some View {
-        if dives.count > 5 {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField("Search dives…", text: $searchText)
-                    .textFieldStyle(.plain)
+            if shown.isEmpty {
+                DivePickerNoMatches()
+            } else {
+                LazyVStack(spacing: 6) {
+                    ForEach(shown) { dive in
+                        mergeDiveRow(dive: dive)
+                    }
+                }
             }
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.platformSecondaryBackground)
-            )
         }
     }
 
     // MARK: - Dive Rows
 
-    @ViewBuilder
-    private var mergeDiveRows: some View {
-        if filteredDives.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 36))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-                Text("No matching dives")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 30)
-        } else {
-            LazyVStack(spacing: 6) {
-                ForEach(filteredDives) { dive in
-                    mergeDiveRow(dive: dive)
-                }
-            }
-        }
-    }
-
     private func mergeDiveRow(dive: Dive) -> some View {
         let isSelectedA = selectedDiveA?.id == dive.id
         let isSelectedB = selectedDiveB?.id == dive.id
-        let isSelected = isSelectedA || isSelectedB
-
-        let resolved = CountryLookup.resolve(dive.siteCountry)
-
-        return HStack(spacing: 12) {
-            // Country flag / selection indicator
-            ZStack {
-                Circle()
-                    .fill(isSelected ? Color.cyan.opacity(0.15) : resolved.color.opacity(0.15))
-                    .frame(width: 44, height: 44)
-                if isSelectedA {
-                    Text("1")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(.cyan)
-                } else if isSelectedB {
-                    Text("2")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundStyle(.cyan)
-                } else {
-                    Text(resolved.flag)
-                        .font(.system(size: 24))
-                }
-            }
-
-            // Dive info
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    if let num = dive.diveNumber {
-                        Text(verbatim: "#\(num)")
-                            .font(.system(.caption, design: .monospaced))
-                            .fontWeight(.bold)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.cyan.opacity(0.2))
-                            .foregroundStyle(Color.readableCyan)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .layoutPriority(1)
-                    }
-
-                    Text(dive.siteName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isSelected ? .cyan : .primary)
-                        .lineLimit(1)
-                }
-
-                HStack(spacing: 5) {
-                    if !dive.location.isEmpty && dive.location != "Inconnu" && dive.location != NSLocalizedString("Unknown", bundle: Bundle.forAppLanguage(), comment: "") {
-                        if let country = dive.siteCountry, !country.isEmpty {
-                            Text("\(dive.location), \(country)")
-                                .lineLimit(1)
-                        } else {
-                            Text(dive.location)
-                                .lineLimit(1)
-                        }
-                    } else if let country = dive.siteCountry, !country.isEmpty {
-                        Text(country)
-                            .lineLimit(1)
-                    }
-                    Text("•")
-                    Text(verbatim: dive.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(dive.importTimeZone)))
-                    Text("•")
-                    // Same "0h 42m" format as the dive list rows.
-                    Text(verbatim: dive.shortFormattedDuration)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            }
-
-            Spacer()
-
-            // Selection checkmark
-            if isSelected {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(.cyan)
-                    .transition(.scale.combined(with: .opacity))
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(12)
-        .background(
-            isSelected
-                ? Color.cyan.opacity(0.15)
-                : Color.platformSecondaryBackground
-        )
-        .cornerRadius(12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isSelected ? Color.cyan : Color.clear, lineWidth: 2)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                toggleSelection(dive)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        // onTapGesture isn't reliably fired by VoiceOver's activate
-        // gesture; this makes double-tap toggle the selection.
-        .accessibilityAction {
+        return DivePickerRow(
+            country: dive.siteCountry,
+            diveNumber: dive.diveNumber,
+            siteName: dive.siteName,
+            place: DivePicker.place(location: dive.location, country: dive.siteCountry),
+            start: DiveSummary.startText(dive.timestamp, in: dive.importTimeZone, locale: locale),
+            // Same "0h 42m" format as the dive list rows.
+            duration: dive.shortFormattedDuration,
+            marker: isSelectedA ? .number(1) : isSelectedB ? .number(2) : .flag,
+            isSelected: isSelectedA || isSelectedB
+        ) {
             withAnimation(.easeInOut(duration: 0.2)) {
                 toggleSelection(dive)
             }
@@ -403,7 +243,7 @@ struct MergeDivesSheet: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                Text(verbatim: dive.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(dive.importTimeZone)))
+                Text(verbatim: DiveSummary.startText(dive.timestamp, in: dive.importTimeZone, locale: locale))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
