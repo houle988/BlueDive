@@ -384,7 +384,9 @@ struct PDFDiveLogbook {
 
         // Dive number badge (right-aligned)
         let diveNum = dive.diveNumber ?? (allDives.count - (allDives.firstIndex(where: { $0.id == dive.id }) ?? 0))
-        let badgeText = String(format: NSLocalizedString("DIVE #%lld", bundle: loc, comment: ""), diveNum)
+        let badgeText = String(format: NSLocalizedString("DIVE #%@", bundle: loc, value: "DIVE #%@",
+                                                         comment: "PDF logbook: dive number badge; the number has the region's grouping separator"),
+                               Double(diveNum).localizedString(decimals: 0))
 
         let badgeAttrs: [NSAttributedString.Key: Any] = [
             .font: boldFont(size: 11),

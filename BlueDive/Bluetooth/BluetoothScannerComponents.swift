@@ -483,8 +483,8 @@ struct SyncedDiveRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if let number = dive.diveNumber {
-                        // Same form as the dive list: a dive number is an identifier, not a count.
-                        Text(verbatim: "#\(number)")
+                        // Same form as the dive list, with the region's grouping separator.
+                        Text(verbatim: "#" + Double(number).localizedString(decimals: 0))
                             .font(.headline)
                             .foregroundStyle(.cyan)
                     }

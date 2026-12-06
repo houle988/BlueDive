@@ -1534,7 +1534,7 @@ extension DiveDetailView {
                 Text("Dive #")
                     .font(.caption)
                     .foregroundStyle(.gray)
-                Text(verbatim: "\(dive.diveNumber ?? diveNumber)")
+                Text(verbatim: Double(dive.diveNumber ?? diveNumber).localizedString(decimals: 0))
                     .font(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)

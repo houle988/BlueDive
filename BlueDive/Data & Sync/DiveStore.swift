@@ -1944,6 +1944,8 @@ final class DiveStore {
         let notesQuery = wantedNotesQuery
         let useNotesMatches = !notesQuery.isEmpty && notesQuery == notesMatchQuery
         let dateBounds = filterDateRange.bounds()
+        // Read once for all the dives (a dive number typed as shown, e.g. "#1,234").
+        let numberSearch = query.isEmpty ? nil : DiveSearch(query)
         var result = DiverFilter.apply(selectedDiver, to: dives).filter { dive in
             // Text search
             if !query.isEmpty {
@@ -1960,7 +1962,7 @@ final class DiveStore {
                     || (dive.siteCountry?.lowercased().contains(query) ?? false)
                     || diveTypesWords.contains(where: { $0.contains(query) })
                     || tagWords.contains(where: { $0.contains(query) })
-                    || (dive.diveNumber.map { String($0) }?.contains(query) ?? false)
+                    || (numberSearch?.matchesNumber(dive.diveNumber) ?? false)
                     || (useNotesMatches && notesMatchPIDs.contains(dive.persistentModelID))
                 if !matches { return false }
             }

@@ -835,10 +835,12 @@ struct DiveCopySearchField: View {
         // Trimmed, so a leading or trailing space still finds the dive.
         let query = searchText.trimmingCharacters(in: .whitespaces)
         guard selection == nil, !query.isEmpty else { return [] }
+        // Read once for all the dives (a dive number typed as shown, e.g. "#1,234").
+        let search = DiveSearch(query)
         return candidates.filter { summary in
-            let number = summary.diveNumber.map(String.init) ?? ""
-            let haystack = [summary.siteName, summary.location, summary.siteCountry ?? "", number].joined(separator: " ")
+            let haystack = [summary.siteName, summary.location, summary.siteCountry ?? ""].joined(separator: " ")
             return haystack.localizedCaseInsensitiveContains(query)
+                || search.matchesNumber(summary.diveNumber)
         }
     }
 

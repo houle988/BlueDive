@@ -116,6 +116,11 @@ struct DiveRowView: View {
     private var wideRow: some View {
         HStack(spacing: DiveListColumns.spacing) {
             numberBadge
+                // One line: a number with a grouping separator ("#10,000") at the largest text
+                // sizes shrinks a little to fit the fixed column instead of wrapping. The
+                // stacked row (iPhone) keeps its own layout.
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(width: DiveListColumns.number, alignment: .leading)
 
             flagCircle(diameter: DiveListColumns.flag, fontSize: 18)
@@ -169,7 +174,7 @@ struct DiveRowView: View {
     }
 
     private var numberBadge: some View {
-        Text(verbatim: "#\(summary.diveNumber ?? diveNumber)")
+        Text(verbatim: "#" + Double(summary.diveNumber ?? diveNumber).localizedString(decimals: 0))
             .font(.system(.caption, design: .monospaced))
             .fontWeight(.bold)
             .padding(.horizontal, 6)
