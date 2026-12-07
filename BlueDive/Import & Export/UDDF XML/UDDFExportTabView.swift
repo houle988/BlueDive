@@ -186,16 +186,7 @@ struct UDDFExportTabView: View {
 
     private func saveAsFile() {
         guard let data = uddfString.data(using: .utf8) else { return }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let datePart = formatter.string(from: dive.timestamp)
-        let sitePart = dive.siteName.isEmpty ? dive.location : dive.siteName
-        // Sanitise the site name for use in a filename
-        let safeSite = sitePart
-            .components(separatedBy: .init(charactersIn: "/\\:*?\"<>|"))
-            .joined(separator: "-")
-            .trimmingCharacters(in: .whitespaces)
-        let fileName = "BlueDive_\(datePart)_\(safeSite).uddf"
+        let fileName = DiveExportFileName.make(for: dive, extension: "uddf")
 
         #if os(macOS)
         let panel = NSSavePanel()

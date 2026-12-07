@@ -2,6 +2,9 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 import CoreLocation
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - Edit Popup Views
 
@@ -9,9 +12,10 @@ import CoreLocation
 struct EditMenuStatsView: View {
     @Bindable var dive: Dive
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.modelContext) private var modelContext
     @Environment(DiveStore.self) private var store
-    @AppStorage("autoSequenceEnabled") private var autoSequenceEnabled = false
+    @AppStorage("autoSequenceEnabled") private var autoSequenceEnabled = UserPreferences.Defaults.autoSequenceEnabled
 
     @State private var workingMaxDepth: Double
     @State private var workingAvgDepth: Double
@@ -48,6 +52,20 @@ struct EditMenuStatsView: View {
     @State private var workingComputerName: String
     @State private var workingSerialNumber: String
     @State private var workingTimestamp: Date
+    /// The Import Time Zone being edited (`Dive.importUTCOffsetSeconds` / `importTimeZoneIdentifier`),
+    /// written on save only when the user picked one (`importZoneTouched`).
+    @State private var workingImportOffset: Int?
+    @State private var workingImportZoneID: String?
+    @State private var importZoneTouched = false
+    /// The start and Import Time Zone offset when the editor opened. Another device can record
+    /// the dive's zone while the editor is open (Review Older Dive Times, then iCloud sync):
+    /// the row and the start picker keep showing the zone they opened with, and an edited start
+    /// is saved as the clock time the user saw (`startInDiveZone`).
+    @State private var initialTimestamp: Date
+    @State private var initialImportOffset: Int?
+    /// Camera-clock corrections that would keep this dive's photos in place after an Import Time Zone
+    /// change (`Dive.photoCorrections(forImportOffset:)`); non-nil while Save asks.
+    @State private var pendingPhotoCorrections: [UUID: Double]?
 
     init(dive: Dive) {
         self.dive = dive
@@ -82,6 +100,74 @@ struct EditMenuStatsView: View {
         _workingComputerName  = State(initialValue: dive.computerName)
         _workingSerialNumber  = State(initialValue: dive.computerSerialNumber ?? "")
         _workingTimestamp     = State(initialValue: dive.timestamp)
+        _workingImportOffset   = State(initialValue: dive.importUTCOffsetSeconds)
+        _workingImportZoneID   = State(initialValue: dive.importTimeZoneIdentifier)
+        _initialTimestamp      = State(initialValue: dive.timestamp)
+        _initialImportOffset   = State(initialValue: dive.importUTCOffsetSeconds)
+    }
+
+    /// The zone the start time is shown and edited in: the Import Time Zone being edited, else
+    /// the device's (a dive without one, as before).
+    private var workingImportZone: TimeZone {
+        WallClock.zone(offsetSeconds: workingImportOffset) ?? .autoupdatingCurrent
+    }
+
+    /// "UTC−04:00 · Atlantic Time", "UTC−04:00" (no identifier), or nil when not recorded.
+    private var workingImportZoneText: String? {
+        guard let offset = workingImportOffset else { return nil }
+        let offsetText = DiveTimeZonePicker.utcOffsetText(offset)
+        guard let zoneID = workingImportZoneID, let zone = TimeZone(identifier: zoneID),
+              let name = zone.localizedName(for: .generic, locale: locale) else { return offsetText }
+        return offsetText + " · " + name
+    }
+
+    /// Import Time Zone: the zone the dive's time was read in at import. A recorded zone is a fact and
+    /// reads the time back correctly anywhere, so it is shown read-only (changing it could only
+    /// break the time shown); an older dive without one gets the "Where was this dive imported?"
+    /// picker.
+    @ViewBuilder
+    private var importedInRow: some View {
+        if initialImportOffset != nil {
+            HStack {
+                Text("Import Time Zone", comment: "Dive editor row and page title: the time zone the dive's time was read in when it was downloaded or imported")
+                Spacer()
+                Text(verbatim: workingImportZoneText ?? "")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            importedInPickerRow
+        }
+    }
+
+    private var importedInPickerRow: some View {
+        NavigationLink {
+            DiveTimeZonePicker(diveStart: workingTimestamp,
+                               siteCoordinate: OpenMeteoWeatherService.coordinate(for: dive),
+                               selectedIdentifier: workingImportZoneID) { zone in
+                // The stored start is kept: only how it reads back changes (the picker above
+                // shows the new clock time at once).
+                // A zone whose offset is not storable (only historical local mean times) is ignored.
+                guard let offset = Dive.importOffset(of: zone, at: workingTimestamp) else { return }
+                workingImportOffset = offset
+                workingImportZoneID = zone.identifier
+                importZoneTouched = true
+            }
+            .closeSheetButtonOnMac { dismiss() }
+        } label: {
+            HStack {
+                Text("Import Time Zone", comment: "Dive editor row and page title: the time zone the dive's time was read in when it was downloaded or imported")
+                Spacer()
+                if let text = workingImportZoneText {
+                    Text(verbatim: text)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Not recorded")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 
     private var tagsArray: [String] {
@@ -322,6 +408,9 @@ struct EditMenuStatsView: View {
                     Section {
                         DatePicker("Date & Time", selection: $workingTimestamp, displayedComponents: [.date, .hourAndMinute])
                             .adaptiveDatePickerStyle()
+                            // The dive computer's clock time, as the dive page shows it.
+                            .environment(\.timeZone, workingImportZone)
+                        importedInRow
                     } header: {
                         MenuSectionHeader(title: "Date & Time", icon: "calendar", color: .indigo)
                     }
@@ -705,11 +794,82 @@ struct EditMenuStatsView: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
+                    Button("Save") { saveAskingAboutPhotos() }
                         .bold()
                 }
             }
+            // Both choices save the new zone; they decide only whether the photos follow the dive.
+            // The corrections reach the buttons as the presented value, so they do not depend on
+            // whether the alert clears `pendingPhotoCorrections` before or after an action runs.
+            .alert(Text("Move the photos with the dive?", comment: "Alert title on saving a dive whose Import Time Zone changed: its photos would move on the profile"),
+                   isPresented: Binding(get: { pendingPhotoCorrections != nil },
+                                        set: { if !$0 { pendingPhotoCorrections = nil } }),
+                   presenting: pendingPhotoCorrections) { corrections in
+                Button { save(photoCorrections: corrections) } label: {
+                    Text("Move Photos with the Dive", comment: "Alert button: correct the photos' camera time so they stay at their place on the dive profile")
+                }
+                Button { save() } label: {
+                    Text("Keep Photos' Camera Time", comment: "Alert button: save the new zone and leave the photos' camera time unchanged")
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { corrections in
+                Text(verbatim: photoPromptMessage(for: corrections))
+            }
         }
+    }
+
+    /// The prompt's message, with the dive's time change ("+1h") when every moved photo shifts
+    /// by the same amount (the usual case), else without it.
+    private func photoPromptMessage(for corrections: [UUID: Double]) -> String {
+        let amounts = Set(corrections.values.map { $0.rounded() })
+        if amounts.count == 1, let amount = amounts.first, let text = WallClock.signedDuration(amount, locale: locale) {
+            return String(format: NSLocalizedString("The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                                    bundle: .forAppLanguage(),
+                                                    value: "The dive's time changes by %@. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                                    comment: "Import Time Zone change prompt (photos would move): %@ is the change of the dive's time, e.g. +1h"),
+                          text)
+        }
+        return NSLocalizedString("The dive's time changes. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                 bundle: .forAppLanguage(),
+                                 value: "The dive's time changes. Its photos can move by the same amount, so they stay at their place on the profile, or keep the time their camera recorded.",
+                                 comment: "Import Time Zone change prompt when the photos would move by different amounts")
+    }
+
+    /// Saves, first asking whether to keep the photos in place when an Import Time Zone change
+    /// would move them on the profile (their camera time is compared with the dive's new time).
+    private func saveAskingAboutPhotos() {
+        let corrections = photoCorrectionsForZoneChange()
+        if corrections.isEmpty {
+            save()
+        } else {
+            pendingPhotoCorrections = corrections
+        }
+    }
+
+    /// The zone the user picked, resolved at the start being saved (`Dive.importZoneChoice`):
+    /// its offset at that start, which may differ from the one shown when the date was moved
+    /// across the zone's daylight-saving change after picking it. Nil when none was picked.
+    private var pickedImportZone: (offsetSeconds: Int, start: Date)? {
+        guard importZoneTouched, let zoneID = workingImportZoneID, let zone = TimeZone(identifier: zoneID) else { return nil }
+        return dive.importZoneChoice(zone, pickedStart: workingTimestamp, shownOffset: workingImportOffset)
+    }
+
+    /// An edited start, as a date `Dive.applyEditedStart` reads as the clock time the picker
+    /// showed: unchanged unless the dive's offset changed since the editor opened (a zone
+    /// recorded on another device), when the same clock time is re-read in the dive's zone.
+    private func startInDiveZone(_ picked: Date) -> Date {
+        guard dive.importUTCOffsetSeconds != initialImportOffset else { return picked }
+        var shown = Calendar(identifier: .gregorian)
+        shown.timeZone = workingImportZone
+        let clock = shown.dateComponents([.year, .month, .day, .hour, .minute, .second], from: picked)
+        return WallClock.instant(of: clock, in: dive.importTimeZone) ?? picked
+    }
+
+    /// The corrections that keep each photo at its place when the chosen zone replaces the
+    /// dive's offset (its start unchanged; a start time edited too moves the photos as before).
+    private func photoCorrectionsForZoneChange() -> [UUID: Double] {
+        guard let picked = pickedImportZone else { return [:] }
+        return dive.photoCorrections(forImportOffset: picked.offsetSeconds)
     }
 
     /// Accepted duration range in minutes (about 69 days). Rejecting values outside it keeps
@@ -724,7 +884,9 @@ struct EditMenuStatsView: View {
         return minutes
     }
 
-    private func save() {
+    /// - Parameter photoCorrections: camera-clock corrections the user accepted to keep the
+    ///   photos in place after an Import Time Zone change, added to each photo's correction.
+    private func save(photoCorrections: [UUID: Double] = [:]) {
         // An untouched field keeps the stored value at full precision (the text is rounded).
         dive.maxDepth     = prefilledMaxDepth.resolve(workingMaxDepthText) ?? workingMaxDepth
         dive.averageDepth = prefilledAvgDepth.resolve(workingAvgDepthText) ?? workingAvgDepth
@@ -770,20 +932,22 @@ struct EditMenuStatsView: View {
         // Seconds must always be written back exactly as they were recorded by the dive computer.
         // The picker never exposes seconds to the user, so discarding them would silently destroy
         // sub-minute precision that the dive computer captured (e.g. surface-interval calculations).
-        var timestampDidChange = false
-        // The picker offers .hourAndMinute only (seconds are unavailable on macOS) —
-        // graft the original seconds back so they are never lost.
-        let cal = Calendar.current
-        var newComponents = cal.dateComponents([.year, .month, .day, .hour, .minute], from: workingTimestamp)
-        newComponents.second = cal.component(.second, from: dive.timestamp)
-        if let rebuilt = cal.date(from: newComponents) {
-            let origFloor = floor(dive.timestamp.timeIntervalSinceReferenceDate)
-            let newFloor = floor(rebuilt.timeIntervalSinceReferenceDate)
-            if origFloor != newFloor {
-                dive.timestamp = rebuilt
-                timestampDidChange = true
-            }
+        // An Import Time Zone the user picked first: the start time below is read in it.
+        var pickedStart = workingTimestamp
+        if let picked = pickedImportZone {
+            dive.applyImportTimeZone(offsetSeconds: picked.offsetSeconds, identifier: workingImportZoneID,
+                                     photoCorrections: photoCorrections)
+            pickedStart = picked.start
+        } else if workingTimestamp != initialTimestamp {
+            pickedStart = startInDiveZone(workingTimestamp)
+        } else {
+            // An untouched start keeps the dive's current one, which another device may have
+            // corrected meanwhile (Review Older Dive Times' Dive Computer Clock).
+            pickedStart = dive.timestamp
         }
+        // The picker offers .hourAndMinute only (seconds are unavailable on macOS) — the
+        // original seconds are grafted back so they are never lost (`applyEditedStart`).
+        let timestampDidChange = dive.applyEditedStart(pickedStart)
         if timestampDidChange || diverNameDidChange {
             // Flush changes to the persistent store so the background context sees
             // the updated values when it fetches all dives for recalculation.
@@ -803,14 +967,28 @@ struct EditMenuStatsView: View {
     }
 }
 
-/// Edit sheet for the Notes tab: the dive's notes in a full-height editor.
+/// Edit sheet for the Notes tab: the dive's notes in a full-height editor. When Settings →
+/// Dive Profile → Format notes as Markdown is on, a format bar above the editor adds or removes
+/// Markdown markers around the selection, and Edit / Preview shows the note as the Notes tab
+/// will draw it.
 struct EditNotesView: View {
     @Bindable var dive: Dive
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(DiveStore.self) private var store
 
+    @State private var prefs = UserPreferences.shared
     @State private var workingNotes: String
+    @State private var selection: TextSelection?
+    @State private var showsPreview = false
+    @State private var showsSyntaxHelp = false
+    @FocusState private var isEditorFocused: Bool
+    #if os(macOS)
+    // iOS commands go through the text view's own undo (see `show(_:in:)`).
+    @Environment(\.undoManager) private var undoManager
+    /// Owns the format bar's undo actions, so they are removed when the sheet closes.
+    @State private var undoTarget = NotesUndoTarget()
+    #endif
 
     init(dive: Dive) {
         self.dive = dive
@@ -827,10 +1005,29 @@ struct EditNotesView: View {
                     Label("Notes", systemImage: "note.text")
                         .font(.headline)
                         .foregroundStyle(DiveTab.notes.color)
-                    TextEditor(text: $workingNotes)
-                        .font(.body)
-                        .scrollContentBackground(.hidden)
-                        .foregroundStyle(.primary)
+                    if prefs.formatNotesAsMarkdown {
+                        Picker("Notes View", selection: $showsPreview) {
+                            Text("Edit").tag(false)
+                            Text("Preview").tag(true)
+                        }
+                        .fullWidthSegmentedPicker()
+                    }
+                    if prefs.formatNotesAsMarkdown && !showsPreview {
+                        MarkdownFormatBar(perform: apply) { showsSyntaxHelp = true }
+                    }
+                    // The editor stays in place, hidden, under the preview: rebuilding it would
+                    // drop its undo history (on iOS that holds the format bar's commands too).
+                    ZStack(alignment: .topLeading) {
+                        editor
+                            .opacity(isPreviewShown ? 0 : 1)
+                            .allowsHitTesting(!isPreviewShown)
+                            .accessibilityHidden(isPreviewShown)
+                            // Nor focus (Tab), so it is never edited out of sight.
+                            .disabled(isPreviewShown)
+                        if isPreviewShown {
+                            preview
+                        }
+                    }
                 }
                 .padding()
                 .detailCardBackground()
@@ -847,10 +1044,261 @@ struct EditNotesView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .bold()
-                        .confirmationActionForeground(.brown)
                 }
             }
+            .sheet(isPresented: $showsSyntaxHelp) {
+                MarkdownSyntaxHelpView()
+                    .standardSheetPresentation()
+            }
+            #if os(macOS)
+            // The format bar's undo actions refer to this sheet's draft: none outlives it.
+            .onDisappear { undoManager?.removeAllActions(withTarget: undoTarget) }
+            #endif
         }
+    }
+
+    private var isPreviewShown: Bool {
+        prefs.formatNotesAsMarkdown && showsPreview
+    }
+
+    /// The note's editor. With Markdown on it reports its selection (for the format bar and list
+    /// continuation); with it off it is the plain editor, which tracks nothing.
+    @ViewBuilder
+    private var editor: some View {
+        if prefs.formatNotesAsMarkdown {
+            styled(TextEditor(text: $workingNotes, selection: $selection))
+                .focused($isEditorFocused)
+                .onChange(of: workingNotes) { old, new in
+                    continueList(from: old, to: new)
+                }
+                // Hidden under the preview, it must not keep the keyboard.
+                .onChange(of: showsPreview) { _, shown in
+                    if shown { isEditorFocused = false }
+                }
+        } else {
+            styled(TextEditor(text: $workingNotes))
+        }
+    }
+
+    private func styled(_ editor: TextEditor) -> some View {
+        editor
+            .font(.body)
+            .scrollContentBackground(.hidden)
+            .foregroundStyle(.primary)
+    }
+
+    /// The note as the Notes tab will draw it ("—" when empty): trimmed, as Save stores it.
+    private var preview: some View {
+        let notes = workingNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ScrollView {
+            if notes.isEmpty {
+                Text(verbatim: "—")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                MarkdownText(notes)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: Markdown commands
+
+    /// Runs a format bar command on the selection, then shows its result selection in the
+    /// editor. Before the editor has a cursor (nothing clicked or typed yet), it only puts the
+    /// cursor at the end of the note, rather than styling a part the user never chose.
+    private func apply(_ command: MarkdownFormatBar.Command) {
+        let text = workingNotes
+        guard let range = selectedOffsets(in: text) else {
+            selection = TextSelection(insertionPoint: text.endIndex)
+            isEditorFocused = true
+            return
+        }
+        #if os(iOS)
+        // iOS edits go through the focused text view (see `show`): with the keyboard closed,
+        // the first tap only gives the editor focus again.
+        guard let textView = focusedNoteTextView() else {
+            isEditorFocused = true
+            return
+        }
+        #endif
+        let result: MarkdownEditing.Result
+        switch command {
+        case .inline(let style):
+            result = MarkdownEditing.toggle(style, in: text, selection: range)
+        case .line(let prefix):
+            result = MarkdownEditing.toggle(prefix, in: text, selection: range)
+        case .link:
+            result = MarkdownEditing.insertLink(in: text, selection: range)
+        case .codeBlock:
+            result = MarkdownEditing.insertCodeBlock(in: text, selection: range)
+        case .table:
+            result = MarkdownEditing.insertTable(in: text, selection: range,
+                                                 headers: MarkdownEditing.localizedTableHeaders())
+        case .rule:
+            result = MarkdownEditing.insertRule(in: text, selection: range)
+        }
+        #if os(iOS)
+        show(result, in: textView)
+        #else
+        show(result)
+        #endif
+        isEditorFocused = true
+    }
+
+    /// Continues a list or quote after Return (`MarkdownEditing.continueList`). Only an edit
+    /// that adds one UTF-8 byte can be a typed line break, so other keystrokes cost one count
+    /// comparison (constant time for native strings). The break is located from the cursor the
+    /// editor reports after it, read on the next turn of the main loop once the editor has
+    /// updated it: the old and new texts alone cannot tell Return at the end of a line from
+    /// Return at the start of the next one. Only an edit that is exactly that line break counts
+    /// (so a letter typed while the reported cursor lags never adds a marker); any other edit (a
+    /// paste, a format bar command, this function's own edit, a Return that also autocorrects
+    /// a word) is left alone, and so is a line break put back by Undo or Redo.
+    private func continueList(from old: String, to new: String) {
+        guard new.utf8.count == old.utf8.count + 1 else { return }
+        Task { @MainActor in
+            guard workingNotes == new, let selection,
+                  case .selection(let range) = selection.indices, range.isEmpty,
+                  range.lowerBound > new.startIndex, range.lowerBound <= new.endIndex else { return }
+            let breakIndex = new.index(before: range.lowerBound)
+            guard new[breakIndex].isNewline,
+                  new[..<breakIndex] + new[range.lowerBound...] == old else { return }
+            // A typed edit clears the editor's Redo; one that leaves something to redo came
+            // from Undo or Redo (e.g. redoing a line break), which must not add a marker. The
+            // editor's typing is in the text view's own undo manager on iOS, in the window's
+            // (the one SwiftUI provides) on macOS.
+            #if os(iOS)
+            guard let textView = focusedNoteTextView(), textView.undoManager?.canRedo != true else { return }
+            #else
+            guard undoManager?.canRedo != true else { return }
+            #endif
+            let offset = new.distance(from: new.startIndex, to: breakIndex)
+            if let result = MarkdownEditing.continueList(afterLineBreakAt: offset, in: new) {
+                #if os(iOS)
+                show(result, in: textView)
+                #else
+                show(result)
+                #endif
+            }
+        }
+    }
+
+    #if os(iOS)
+    /// Puts a command's text in the editor through its text view and selects its result range
+    /// (only the selection moves when the text is unchanged). The text view keeps its own undo
+    /// history, which neither the SwiftUI undo manager nor a whole-text replacement reaches;
+    /// editing through it puts the command in that history, as a paste would.
+    private func show(_ result: MarkdownEditing.Result, in textView: UITextView) {
+        guard result.text != workingNotes else {
+            selection = textSelection(result.selection, in: workingNotes)
+            return
+        }
+        replace(in: textView, with: result)
+    }
+    #else
+    /// Puts a command's text in the editor and selects its result range, as one step of Undo
+    /// (none when the text is unchanged: only the selection moves).
+    private func show(_ result: MarkdownEditing.Result) {
+        guard result.text != workingNotes else {
+            selection = textSelection(result.selection, in: workingNotes)
+            return
+        }
+        registerRestore(text: workingNotes, selection: selection)
+        workingNotes = result.text
+        selection = textSelection(result.selection, in: result.text)
+    }
+    #endif
+
+    /// A `Character` offset range as a selection in `text`, clamped to it.
+    private func textSelection(_ range: Range<Int>, in text: String) -> TextSelection {
+        let lower = text.index(text.startIndex, offsetBy: range.lowerBound, limitedBy: text.endIndex) ?? text.endIndex
+        let upper = text.index(lower, offsetBy: range.count, limitedBy: text.endIndex) ?? text.endIndex
+        return TextSelection(range: lower..<upper)
+    }
+
+    #if os(iOS)
+    /// The focused text view when it is this editor: a `UITextView` holding the current note
+    /// (a text field elsewhere, even one with the same text, is never edited).
+    private func focusedNoteTextView() -> UITextView? {
+        guard let textView = UIResponder.focusedResponder() as? UITextView,
+              textView.text == workingNotes else { return nil }
+        return textView
+    }
+
+    /// Replaces only the changed part of the note in the text view (`UITextInput`), then
+    /// selects the result range; the text view then updates `workingNotes` and `selection` as it
+    /// does for typing.
+    private func replace(in textView: UITextView, with result: MarkdownEditing.Result) {
+        let old = Array(workingNotes)
+        let new = Array(result.text)
+        // The changed part: everything between the common start and the common end.
+        let prefix = zip(old, new).prefix { $0 == $1 }.count
+        let maxSuffix = min(old.count, new.count) - prefix
+        let suffix = zip(old.reversed(), new.reversed()).prefix(maxSuffix).prefix { $0 == $1 }.count
+        // Text positions count UTF-16 units.
+        let utf16 = { (chars: ArraySlice<Character>) in String(chars).utf16.count }
+        guard let start = textView.position(from: textView.beginningOfDocument, offset: utf16(old[..<prefix])),
+              let end = textView.position(from: start, offset: utf16(old[prefix..<(old.count - suffix)])),
+              let changed = textView.textRange(from: start, to: end) else { return }
+        textView.replace(changed, withText: String(new[prefix..<(new.count - suffix)]))
+
+        // Clamped: offsets are never past the note's end.
+        let lowerBound = min(result.selection.lowerBound, new.count)
+        let upperBound = min(max(result.selection.upperBound, lowerBound), new.count)
+        if let lower = textView.position(from: textView.beginningOfDocument, offset: utf16(new[..<lowerBound])),
+           let upper = textView.position(from: lower, offset: utf16(new[lowerBound..<upperBound])) {
+            textView.selectedTextRange = textView.textRange(from: lower, to: upper)
+        }
+    }
+    #endif
+
+    #if os(macOS)
+    /// Registers putting back `text` and `selection` with the sheet's undo manager; running it
+    /// registers the state it replaced, so Undo and Redo alternate. The editor's own undo does
+    /// not know about text the app sets, so without this ⌘Z skips the command and undoes earlier
+    /// typing. Restoring the exact earlier text keeps the editor's own typing undo valid.
+    private func registerRestore(text: String, selection: TextSelection?) {
+        guard let undoManager else { return }
+        Self.registerRestore(on: undoManager, target: undoTarget, notes: $workingNotes,
+                             selection: $selection, text: text, textSelection: selection)
+    }
+
+    private static func registerRestore(on undoManager: UndoManager, target: NotesUndoTarget,
+                                        notes: Binding<String>, selection: Binding<TextSelection?>,
+                                        text: String, textSelection: TextSelection?) {
+        // Weak: the manager keeps this action, so a strong capture would keep the manager.
+        undoManager.registerUndo(withTarget: target) { [weak undoManager] target in
+            guard let undoManager else { return }
+            let replacedText = notes.wrappedValue
+            let replacedSelection = selection.wrappedValue
+            notes.wrappedValue = text
+            selection.wrappedValue = textSelection
+            registerRestore(on: undoManager, target: target, notes: notes, selection: selection,
+                            text: replacedText, textSelection: replacedSelection)
+        }
+    }
+    #endif
+
+    /// The selection as `Character` offsets into `text`, nil before the editor has one. Several
+    /// selections (macOS) count as one from the first to the last.
+    private func selectedOffsets(in text: String) -> Range<Int>? {
+        guard let selection else { return nil }
+        let bounds: Range<String.Index>
+        switch selection.indices {
+        case .selection(let range):
+            bounds = range
+        case .multiSelection(let ranges):
+            guard let first = ranges.ranges.first, let last = ranges.ranges.last else { return nil }
+            bounds = first.lowerBound..<last.upperBound
+        @unknown default:
+            return nil
+        }
+        // The selection may refer to the text before its last edit: clamp it to this one.
+        let lower = text.distance(from: text.startIndex, to: min(bounds.lowerBound, text.endIndex))
+        let upper = text.distance(from: text.startIndex, to: min(bounds.upperBound, text.endIndex))
+        return lower..<max(lower, upper)
     }
 
     private func save() {
@@ -868,6 +1316,124 @@ struct EditNotesView: View {
         // Notes are not shown in list rows and do not affect order or badges.
         store.commit(dive, affects: .nothing)
         dismiss()
+    }
+}
+
+#if os(iOS)
+private extension UIResponder {
+    /// The responder found by the last `focusedResponder()` call.
+    @MainActor private static weak var found: UIResponder?
+
+    /// The current first responder (the focused text view): an action sent to no target goes
+    /// to it.
+    @MainActor static func focusedResponder() -> UIResponder? {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.recordAsFocused(_:)), to: nil, from: nil, for: nil)
+        return found
+    }
+
+    @objc func recordAsFocused(_ sender: Any?) {
+        UIResponder.found = self
+    }
+}
+#endif
+
+#if os(macOS)
+/// The target of the Edit Notes sheet's format bar undo actions on macOS (one per sheet, so
+/// closing the sheet removes only them).
+private final class NotesUndoTarget {}
+#endif
+
+/// The Edit Notes sheet's Markdown format bar: inline styles, headings, lists, quote, then
+/// blocks. One row that scrolls sideways when the card is narrower than it, with the syntax
+/// help button kept visible at its end.
+private struct MarkdownFormatBar: View {
+    enum Command {
+        case inline(MarkdownEditing.InlineStyle)
+        case line(MarkdownEditing.LinePrefix)
+        case link, codeBlock, table, rule
+    }
+
+    let perform: (Command) -> Void
+    let showHelp: () -> Void
+
+    @ScaledMetric(relativeTo: .body) private var buttonWidth: CGFloat = 36
+    @ScaledMetric(relativeTo: .body) private var buttonHeight: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var dividerHeight: CGFloat = 20
+
+    var body: some View {
+        HStack(spacing: 0) {
+            commands
+            groupDivider
+            Button(action: showHelp) {
+                icon("Markdown Syntax", systemImage: "questionmark")
+            }
+            .borderlessButton()
+            .help("Markdown Syntax")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Markdown Formatting"))
+    }
+
+    private var commands: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 2) {
+                button("Bold", systemImage: "bold", .inline(.bold))
+                button("Italic", systemImage: "italic", .inline(.italic))
+                button("Strikethrough", systemImage: "strikethrough", .inline(.strikethrough))
+                button("Inline Code", systemImage: "chevron.left.forwardslash.chevron.right", .inline(.code))
+                button("Web Link", systemImage: "link", .link)
+                groupDivider
+                headingMenu
+                button("Bulleted List", systemImage: "list.bullet", .line(.bullet))
+                button("Numbered List", systemImage: "list.number", .line(.numbered))
+                button("Quote", systemImage: "text.quote", .line(.quote))
+                groupDivider
+                button("Code Block", systemImage: "curlybraces", .codeBlock)
+                button("Table", systemImage: "tablecells", .table)
+                button("Horizontal Rule", systemImage: "minus", .rule)
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func button(_ title: LocalizedStringKey, systemImage: String, _ command: Command) -> some View {
+        Button {
+            perform(command)
+        } label: {
+            icon(title, systemImage: systemImage)
+        }
+        .borderlessButton()
+        .help(title)
+    }
+
+    private var headingMenu: some View {
+        Menu {
+            Button("Heading 1") { perform(.line(.heading(1))) }
+            Button("Heading 2") { perform(.line(.heading(2))) }
+            Button("Heading 3") { perform(.line(.heading(3))) }
+        } label: {
+            icon("Heading", systemImage: "textformat.size")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Heading")
+    }
+
+    private func icon(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .labelStyle(.iconOnly)
+            .foregroundStyle(DiveTab.notes.color)
+            .frame(width: buttonWidth, height: buttonHeight)
+            .contentShape(Rectangle())
+    }
+
+    private var groupDivider: some View {
+        Divider()
+            .frame(height: dividerHeight)
+            .padding(.horizontal, 4)
+            .accessibilityHidden(true)
     }
 }
 
@@ -1133,7 +1699,6 @@ struct EditEquipmentView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .bold()
-                        .confirmationActionForeground(DiveTab.equipment.color)
                 }
             }
         }
@@ -1161,6 +1726,7 @@ struct EditEquipmentView: View {
             }
         }
         .listRowBackground(Color.primary.opacity(0.05))
+        .foregroundStyle(.primary)
         .listRowButton()
         .accessibilityLabel(isOnDive
             ? Text(verbatim: String(format: NSLocalizedString("Remove %@", bundle: .forAppLanguage(), comment: "Accessibility label for a button that removes a filter chip, naming the specific value it removes"), gear.name))
@@ -1755,7 +2321,7 @@ struct EditSiteDetailsView: View {
                             formTextField("Latitude", text: $workingLatitude)
                                 .platformKeyboardType(.decimalPad)
                                 .foregroundStyle(.primary)
-                            gpsSignToggleButton(for: $workingLatitude, prefilled: $prefilledLatitude)
+                            signToggleButton(for: $workingLatitude, prefilled: $prefilledLatitude, color: .green)
                             if !workingLatitude.isEmpty {
                                 Button {
                                     workingLatitude = ""
@@ -1774,7 +2340,7 @@ struct EditSiteDetailsView: View {
                             formTextField("Longitude", text: $workingLongitude)
                                 .platformKeyboardType(.decimalPad)
                                 .foregroundStyle(.primary)
-                            gpsSignToggleButton(for: $workingLongitude, prefilled: $prefilledLongitude)
+                            signToggleButton(for: $workingLongitude, prefilled: $prefilledLongitude, color: .green)
                             if !workingLongitude.isEmpty {
                                 Button {
                                     workingLongitude = ""
@@ -1847,7 +2413,7 @@ struct EditSiteDetailsView: View {
                             formTextField("Latitude", text: $workingExitLatitude)
                                 .platformKeyboardType(.decimalPad)
                                 .foregroundStyle(.primary)
-                            gpsSignToggleButton(for: $workingExitLatitude, prefilled: $prefilledExitLatitude)
+                            signToggleButton(for: $workingExitLatitude, prefilled: $prefilledExitLatitude, color: .green)
                             if !workingExitLatitude.isEmpty {
                                 Button {
                                     workingExitLatitude = ""
@@ -1866,7 +2432,7 @@ struct EditSiteDetailsView: View {
                             formTextField("Longitude", text: $workingExitLongitude)
                                 .platformKeyboardType(.decimalPad)
                                 .foregroundStyle(.primary)
-                            gpsSignToggleButton(for: $workingExitLongitude, prefilled: $prefilledExitLongitude)
+                            signToggleButton(for: $workingExitLongitude, prefilled: $prefilledExitLongitude, color: .green)
                             if !workingExitLongitude.isEmpty {
                                 Button {
                                     workingExitLongitude = ""
@@ -1911,7 +2477,6 @@ struct EditSiteDetailsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .bold()
-                        .confirmationActionForeground(.blue)
                         .disabled(entryGPSOutOfRange || exitGPSOutOfRange)
                 }
             }
@@ -1924,34 +2489,6 @@ struct EditSiteDetailsView: View {
         Text("Latitude must be between −90 and 90, and longitude between −180 and 180.")
             .font(.caption)
             .foregroundStyle(.red)
-    }
-
-    /// A "+/−" button that toggles the sign of a GPS coordinate string, keeping the decimal pad usable.
-    /// It also negates the exact value behind the text, so flipping an untouched coordinate keeps
-    /// its full precision instead of saving the 6-decimal text.
-    @ViewBuilder
-    private func gpsSignToggleButton(for value: Binding<String>, prefilled: Binding<PrefilledDouble>) -> some View {
-        #if os(iOS)
-        Button {
-            let trimmed = value.wrappedValue.trimmingCharacters(in: .whitespaces)
-            let exact = prefilled.wrappedValue.resolve(trimmed)
-            let newText: String
-            if trimmed.hasPrefix("-") {
-                newText = String(trimmed.dropFirst())
-            } else if !trimmed.isEmpty {
-                newText = "-" + trimmed
-            } else {
-                newText = "-"
-            }
-            prefilled.wrappedValue = PrefilledDouble(value: exact.map { -$0 }, text: newText)
-            value.wrappedValue = newText
-        } label: {
-            Text("+/−")
-                .font(.system(.body, design: .rounded, weight: .medium))
-                .foregroundStyle(.green)
-        }
-        .buttonStyle(.plain)
-        #endif
     }
 
     /// A full-width tappable row for GPS actions (Pick on Map, Use Current Location, Same as Entry)
@@ -2050,6 +2587,11 @@ struct EditConditionsView: View {
     @State private var workingWind: String
     @State private var workingWindDirection: String
     @State private var workingVisibility: String
+    /// Tide height text, edited in the dive's stored distance unit (m or ft, like the site
+    /// altitude), so editing never converts it.
+    @State private var workingTideHeight: String
+    @State private var prefilledTideHeight: PrefilledDouble
+    @State private var workingTideState: String
     @State private var prefs = UserPreferences.shared
     @State private var isFetchingWeather = false
     /// Outcome of the last Fetch Weather, shown under the button. Kept as a case, not as
@@ -2087,6 +2629,25 @@ struct EditConditionsView: View {
         _workingWind       = State(initialValue: dive.wind ?? "")
         _workingWindDirection = State(initialValue: dive.windDirection ?? "")
         _workingVisibility = State(initialValue: dive.visibility ?? "")
+        let tideHeight = PrefilledDouble.decimals(dive.tideHeight, 2)
+        _prefilledTideHeight = State(initialValue: tideHeight)
+        _workingTideHeight = State(initialValue: tideHeight.text)
+        _workingTideState  = State(initialValue: dive.tideState ?? "")
+    }
+
+    /// The tide height to save: the stored value while the field is untouched, else the typed
+    /// value when it is a plausible tide height. Nil when empty or invalid.
+    private var resolvedTideHeight: Double? {
+        Dive.validatedTideHeight(prefilledTideHeight.resolve(workingTideHeight), inFeet: tideHeightInFeet)
+    }
+
+    /// Whether the dive stores distances, and so the tide height, in feet.
+    private var tideHeightInFeet: Bool { dive.importDistanceUnit == "feet" }
+
+    /// Text in the tide field that is not a valid tide height (Save is disabled meanwhile, so
+    /// a typo is never silently dropped).
+    private var tideHeightIsInvalid: Bool {
+        !workingTideHeight.trimmingCharacters(in: .whitespaces).isEmpty && resolvedTideHeight == nil
     }
 
     var body: some View {
@@ -2189,6 +2750,31 @@ struct EditConditionsView: View {
                     }
 
                     Section {
+                        ConditionsTemperatureField(label: "Tide Height", text: $workingTideHeight, icon: "water.waves.and.arrow.up", unit: (tideHeightInFeet ? DepthUnit.feet : DepthUnit.meters).symbol, signPrefilled: $prefilledTideHeight, iconColor: .teal)
+                        ConditionsPickerRow(label: "Tide State", selection: $workingTideState, options: DiveConditionOptions.tideState, icon: "arrow.up.arrow.down", optionLabel: { DiveConditionOptions.localizedTideState($0) })
+                    } header: {
+                        ConditionsSectionHeader(title: "Tide", icon: "water.waves.and.arrow.up", color: .teal)
+                    } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if tideHeightIsInvalid {
+                                Group {
+                                    if tideHeightInFeet {
+                                        Text("Enter a tide height between −15 and +65 ft.")
+                                    } else {
+                                        Text("Enter a tide height between −5 and +20 m.")
+                                    }
+                                }
+                                .foregroundStyle(.red)
+                            }
+                            // Same sentence as the Temperatures footer: the tide is stored and
+                            // edited in the dive's distance unit.
+                            Text("Unit (\((tideHeightInFeet ? DepthUnit.feet : DepthUnit.meters).symbol)) matches the original import format and cannot be changed.")
+                            Text("Height from your local tide table, above its chart datum. Not for navigation.")
+                        }
+                        .font(.caption2)
+                    }
+
+                    Section {
                         AutocompleteMenuTextField(label: "Visibility", text: $workingVisibility, icon: "eye", color: .green, suggestions: fieldSuggestions[\Dive.visibility])
                     } header: {
                         ConditionsSectionHeader(title: "Visibility", icon: "eye", color: .green)
@@ -2213,6 +2799,8 @@ struct EditConditionsView: View {
                 switch failure {
                 case .serviceUnavailable:
                     Text("Open-Meteo could not provide the weather right now. Try again later.")
+                case .rateLimited:
+                    Text("Open-Meteo's request limit was reached. Try again later.")
                 case .unreachable:
                     Text("Open-Meteo could not be reached. Check your internet connection or try again later.")
                 }
@@ -2228,7 +2816,7 @@ struct EditConditionsView: View {
                     Button("Save") { save() }
                         .bold()
                         // Saving mid-fetch would close the sheet and drop the fetched values.
-                        .disabled(isFetchingWeather)
+                        .disabled(isFetchingWeather || tideHeightIsInvalid)
                 }
             }
         }
@@ -2258,19 +2846,26 @@ struct EditConditionsView: View {
         @Binding var text: String
         let icon: String
         let unit: String
+        /// For a value that can be negative (the tide height): the stored value behind the text,
+        /// flipped with it by the "+/−" button shown on iOS (the decimal pad has no minus key).
+        let signPrefilled: Binding<PrefilledDouble>?
+        /// Icon colour: orange for temperatures, the section's colour otherwise (teal for tide).
+        let iconColor: Color
 
-        init(label: LocalizedStringKey, text: Binding<String>, icon: String, unit: String) {
+        init(label: LocalizedStringKey, text: Binding<String>, icon: String, unit: String, signPrefilled: Binding<PrefilledDouble>? = nil, iconColor: Color = .orange) {
             self.label = label
             self._text = text
             self.icon = icon
             self.unit = unit
+            self.signPrefilled = signPrefilled
+            self.iconColor = iconColor
         }
 
 
         var body: some View {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(iconColor)
                     .frame(width: 24)
                 Text(label)
                     .foregroundStyle(.primary)
@@ -2283,6 +2878,9 @@ struct EditConditionsView: View {
                 Text(unit)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let signPrefilled {
+                    signToggleButton(for: $text, prefilled: signPrefilled, color: .teal)
+                }
                 if !text.isEmpty {
                     Button {
                         text = ""
@@ -2327,7 +2925,7 @@ struct EditConditionsView: View {
     }
 
     private enum WeatherFetchFailure {
-        case unreachable, serviceUnavailable
+        case unreachable, serviceUnavailable, rateLimited
     }
 
     /// Literal keys, resolved through the sheet's locale when drawn.
@@ -2355,6 +2953,8 @@ struct EditConditionsView: View {
                 weatherFetchResult = .noData
             } catch OpenMeteoWeatherError.serviceUnavailable {
                 weatherFetchFailure = .serviceUnavailable
+            } catch OpenMeteoWeatherError.rateLimited {
+                weatherFetchFailure = .rateLimited
             } catch {
                 weatherFetchFailure = .unreachable
             }
@@ -2420,6 +3020,9 @@ struct EditConditionsView: View {
         dive.windDirection     = workingWindDirection.isEmpty ? nil : workingWindDirection
         let trimmedVisibility  = workingVisibility.trimmingCharacters(in: .whitespaces)
         dive.visibility        = trimmedVisibility.isEmpty ? nil : trimmedVisibility
+        // Untouched: the stored value at full precision; Save is disabled while it is invalid.
+        dive.tideHeight        = resolvedTideHeight
+        dive.tideState         = workingTideState.isEmpty ? nil : workingTideState
         // Conditions fields do not affect sort order, list grouping, or widget fingerprint.
         // @Observable handles row display updates automatically.
         store.commit(dive, affects: .rowFields)
@@ -2427,11 +3030,103 @@ struct EditConditionsView: View {
     }
 }
 
+/// The rules of the O₂ and He fields in `EditGazView`, kept out of the view so they can be
+/// tested: whole percentages only, the steppers' limits (O₂ 1–100, He 0–99, O₂ + He ≤ 100),
+/// and the stored fraction kept when the user leaves a percentage unchanged.
+enum GasBlendInput {
+    static let oxygenRange = 1...100
+    static let heliumRange = 0...99
+
+    /// The first limit a typed mix breaks, shown under the Gas Blend section; Save is
+    /// disabled while there is one.
+    enum Issue {
+        case oxygenRange, heliumRange, total
+    }
+
+    /// Pre-fill text of a percentage field (no grouping separator, never traps).
+    static func percentText(_ percent: Int, locale: Locale = .current) -> String {
+        Double(percent).editableString(decimals: 0, locale: locale)
+    }
+
+    /// A typed percentage: trimmed, whole numbers only. "18.5" is rejected rather than
+    /// rounded, so the saved mix is always the number the user typed.
+    static func parsedPercent(_ text: String) -> Int? {
+        guard let value = parseFlexibleDouble(text), value == value.rounded() else { return nil }
+        return Int(exactly: value)
+    }
+
+    static func issue(o2Text: String, heText: String) -> Issue? {
+        guard let o2 = parsedPercent(o2Text), oxygenRange.contains(o2) else { return .oxygenRange }
+        guard let he = parsedPercent(heText), heliumRange.contains(he) else { return .heliumRange }
+        guard o2 + he <= 100 else { return .total }
+        return nil
+    }
+
+    /// The value a stepper counts from: the typed percentage when it is within its own
+    /// range (so "−" on a typed 80 gives 79, even while the total is over 100), else the last
+    /// valid one.
+    static func stepperValue(text: String, working: Int, range: ClosedRange<Int>) -> Int {
+        if let typed = parsedPercent(text), range.contains(typed) { return typed }
+        return working
+    }
+
+    /// A stepper's range: from the gas's minimum up to what the other gas leaves (O₂ + He ≤ 100),
+    /// widened to the current value when the mix is over 100, so "−" still steps down from it
+    /// and "+" stays disabled. Never empty: `value` and `minimum` are both within it.
+    static func stepperRange(value: Int, otherValue: Int, minimum: Int) -> ClosedRange<Int> {
+        minimum...max(minimum, 100 - otherValue, value)
+    }
+
+    /// The fraction to save for one gas: the stored one while the shown whole percentage is
+    /// unchanged (an imported 0.325 shown as 33 stays 0.325), else the new percentage.
+    static func savedFraction(working: Int, original: Int, stored: Double) -> Double {
+        working == original ? stored : Double(working) / 100.0
+    }
+}
+
+/// A mix as whole O₂ and He percentages: the selection of the Edit Gas mix picker.
+struct StandardGasMix: Hashable {
+    let o2: Int
+    let he: Int
+
+    /// The common mixes the picker offers, in the order shown (FR #146).
+    static let standard: [StandardGasMix] = [
+        StandardGasMix(o2: 21, he: 0),   // Air
+        StandardGasMix(o2: 32, he: 0),
+        StandardGasMix(o2: 36, he: 0),
+        StandardGasMix(o2: 50, he: 0),
+        StandardGasMix(o2: 100, he: 0),  // Oxygen
+        StandardGasMix(o2: 21, he: 35),
+        StandardGasMix(o2: 18, he: 45),
+        StandardGasMix(o2: 15, he: 55),
+        StandardGasMix(o2: 10, he: 70),
+    ]
+
+    /// The mix the picker shows: the one in the O₂ and He fields, or nil while they do not
+    /// hold a valid mix, so choosing any mix (the last valid one included) rewrites them.
+    static func selection(o2Text: String, heText: String) -> StandardGasMix? {
+        guard GasBlendInput.issue(o2Text: o2Text, heText: heText) == nil,
+              let o2 = GasBlendInput.parsedPercent(o2Text),
+              let he = GasBlendInput.parsedPercent(heText) else { return nil }
+        return StandardGasMix(o2: o2, he: he)
+    }
+
+    /// The picker's choices: the current mix first when it is not a standard one, so the
+    /// row always shows the mix being edited.
+    static func pickerChoices(current: StandardGasMix?) -> [StandardGasMix] {
+        guard let current, !standard.contains(current) else { return standard }
+        return [current] + standard
+    }
+
+    var displayName: String {
+        TankData.gasDisplayName(o2Percentage: o2, hePercentage: he)
+    }
+}
+
 /// Popup de modification pour l'onglet Gaz
 struct EditGazView: View {
     @Bindable var dive: Dive
     let tankIndex: Int
-    var onSlotChanged: ((Int) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(DiveStore.self) private var store
     @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
@@ -2442,8 +3137,14 @@ struct EditGazView: View {
     private let originalO2: Int
     private let originalHe: Int
 
+    /// Last valid mix (O₂ + He ≤ 100): the gas type label and save() read these, and a stepper
+    /// counts from them while its field is out of range. A typed field updates them only once
+    /// the whole mix is valid.
     @State private var workingO2: Int
     @State private var workingHe: Int
+    /// Whole-number text of the O₂ and He fields, beside the steppers.
+    @State private var o2Text: String
+    @State private var heText: String
     @State private var workingCylinderSize: Double?
     @State private var cylinderSizeText: String
     @State private var workingCylinderMaterial: String
@@ -2498,8 +3199,6 @@ struct EditGazView: View {
     }
 
     @State private var usageTimeUnit: UsageTimeUnit = .seconds
-    @State private var workingSlot: Int = 1
-    @State private var rewriteSamples: Bool = true
 
     /// Validation: si le volume saisi semble hors limites selon l'unité stockée.
     private var cylinderSizeIsValid: Bool {
@@ -2555,12 +3254,11 @@ struct EditGazView: View {
     }
 
     private let materialOptions = ["Steel", "Galvanized Steel", "Aluminium", "Carbon"]
-    private let typeOptions     = ["Single tank", "Twinset", "Sidemount", "Pony", "Rebreather", "Other"]
+    private let typeOptions     = ["Single tank", "Twinset", "Sidemount", "Pony", "Stage", "Bailout", "Drysuit", "Rebreather", "Diluent", "O2", "Other"]
 
-    init(dive: Dive, tankIndex: Int = 0, onSlotChanged: ((Int) -> Void)? = nil) {
+    init(dive: Dive, tankIndex: Int = 0) {
         self.dive = dive
         self.tankIndex = tankIndex
-        self.onSlotChanged = onSlotChanged
         let tanks = dive.tanks
         let tank = tankIndex < tanks.count ? tanks[tankIndex] : nil
         let rawO2 = max(1, tank?.o2Percentage ?? 21)
@@ -2569,6 +3267,8 @@ struct EditGazView: View {
         originalHe = rawHe
         _workingO2               = State(initialValue: rawO2)
         _workingHe               = State(initialValue: rawHe)
+        _o2Text                  = State(initialValue: GasBlendInput.percentText(rawO2))
+        _heText                  = State(initialValue: GasBlendInput.percentText(rawHe))
         _workingCylinderSize     = State(initialValue: tank?.volume)
         _cylinderSizeText        = State(initialValue: Self.formatDouble(tank?.volume))
         _workingCylinderMaterial = State(initialValue: tank?.tankMaterial ?? "")
@@ -2587,7 +3287,6 @@ struct EditGazView: View {
         _usageStartTimeText      = State(initialValue: Self.formatDouble(tank?.usageStartTime))
         _workingUsageEndTime     = State(initialValue: tank?.usageEndTime)
         _usageEndTimeText        = State(initialValue: Self.formatDouble(tank?.usageEndTime))
-        _workingSlot             = State(initialValue: tankIndex < tanks.count ? tankIndex + 1 : tanks.count + 1)
     }
 
     /// Copy physical tank properties from a template into the working state variables.
@@ -2635,28 +3334,92 @@ struct EditGazView: View {
         workingCylinderType = template.format ?? ""
     }
 
-    /// Détermine automatiquement le type de gaz selon O₂ et He
-    private var autoGasLabel: String {
-        if workingHe > 0 {
-            if 100 - workingO2 - workingHe <= 0 {
-                return NSLocalizedString("Heliox", bundle: .forAppLanguage(), comment: "Gas type label: oxygen and helium only, no nitrogen")
+    /// The mix picker's selection: the fields' mix, nil while they are invalid. Choosing a mix
+    /// writes both fields, whose onChange takes it as the working mix (as typing it would), so
+    /// an unchanged percentage keeps its stored fraction on save.
+    private var gasMixSelection: Binding<StandardGasMix?> {
+        Binding(
+            get: { StandardGasMix.selection(o2Text: o2Text, heText: heText) },
+            set: { mix in
+                guard let mix else { return }
+                o2Text = GasBlendInput.percentText(mix.o2)
+                heText = GasBlendInput.percentText(mix.he)
             }
-            return NSLocalizedString("Trimix", bundle: .forAppLanguage(), comment: "Gas type label: helium present")
-        } else if workingO2 == 21 {
-            return NSLocalizedString("Air", bundle: .forAppLanguage(), comment: "Gas type label: 21% oxygen")
-        } else if workingO2 > 21 {
-            return NSLocalizedString("Nitrox", bundle: .forAppLanguage(), comment: "Gas type label: oxygen above 21%")
-        } else {
-            return NSLocalizedString("Hypoxic", bundle: .forAppLanguage(), comment: "Gas type label: oxygen below 21%")
-        }
+        )
     }
 
     /// Minimum O₂ % — 1% supports hypoxic diluents used in CCR diving
-    private let o2Min: Int = 1
-    /// O₂ max sans dépasser 100 % en tenant compte de He
-    private var o2Max: Int { 100 - workingHe }
-    /// He max sans dépasser 100 % en tenant compte de O₂
-    private var heMax: Int { 100 - workingO2 }
+    private let o2Min: Int = GasBlendInput.oxygenRange.lowerBound
+
+    private var typedO2: Int? { GasBlendInput.parsedPercent(o2Text) }
+    private var typedHe: Int? { GasBlendInput.parsedPercent(heText) }
+    private var o2TextIsValid: Bool { typedO2.map(GasBlendInput.oxygenRange.contains) ?? false }
+    private var heTextIsValid: Bool { typedHe.map(GasBlendInput.heliumRange.contains) ?? false }
+    private var gasBlendIssue: GasBlendInput.Issue? { GasBlendInput.issue(o2Text: o2Text, heText: heText) }
+
+    /// Takes the typed mix as the working mix once it is valid as a whole.
+    private func applyTypedMix() {
+        guard gasBlendIssue == nil, let o2 = typedO2, let he = typedHe else { return }
+        workingO2 = o2
+        workingHe = he
+    }
+
+    /// The values the steppers count from, and their ranges (see GasBlendInput.stepperRange).
+    private var o2StepperBase: Int {
+        GasBlendInput.stepperValue(text: o2Text, working: workingO2, range: GasBlendInput.oxygenRange)
+    }
+    private var heStepperBase: Int {
+        GasBlendInput.stepperValue(text: heText, working: workingHe, range: GasBlendInput.heliumRange)
+    }
+    private var o2StepperRange: ClosedRange<Int> {
+        GasBlendInput.stepperRange(value: o2StepperBase, otherValue: heStepperBase, minimum: o2Min)
+    }
+    private var heStepperRange: ClosedRange<Int> {
+        GasBlendInput.stepperRange(value: heStepperBase, otherValue: o2StepperBase, minimum: GasBlendInput.heliumRange.lowerBound)
+    }
+
+    /// Stepper bindings: a step rewrites its field, whose onChange takes the mix once valid.
+    private var o2StepperValue: Binding<Int> {
+        Binding(get: { o2StepperBase }, set: { o2Text = GasBlendInput.percentText($0) })
+    }
+
+    private var heStepperValue: Binding<Int> {
+        Binding(get: { heStepperBase }, set: { heText = GasBlendInput.percentText($0) })
+    }
+
+    /// The whole-number field of one gas, with its "%" sign and clear button.
+    /// The digits keep the gas colour: a focused text field does not redraw a colour change
+    /// while the user types, so an invalid mix turns the "%" orange instead (with the footer).
+    private func percentField(_ title: LocalizedStringKey, accessibilityLabel: Text, text: Binding<String>, isValid: Bool, color: Color) -> some View {
+        HStack(spacing: 4) {
+            formTextField(title, text: text)
+                .platformKeyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(color)
+                .frame(width: 44)
+                .accessibilityLabel(accessibilityLabel)
+                .onChange(of: text.wrappedValue) { applyTypedMix() }
+            Text(verbatim: "%")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(isValid ? color : Color.orange)
+                .accessibilityHidden(true)
+            // Kept in the layout while the field is empty (hidden and inactive), so the
+            // "%" and the stepper do not shift when the field is cleared or typed in.
+            let isEmpty = text.wrappedValue.isEmpty
+            Button {
+                text.wrappedValue = ""
+            } label: {
+                ClearButtonGlyph()
+            }
+            .buttonStyle(.plain)
+            .opacity(isEmpty ? 0 : 1)
+            .disabled(isEmpty)
+            .accessibilityHidden(isEmpty)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -2664,28 +3427,6 @@ struct EditGazView: View {
                 AppBackground().ignoresSafeArea()
 
                 Form {
-                    // Tank Slot — reorder tanks when multiple tanks exist
-                    if dive.tanks.count > 1 && tankIndex < dive.tanks.count {
-                        Section {
-                            Picker("Tank Number", selection: $workingSlot) {
-                                ForEach(1...dive.tanks.count, id: \.self) { slot in
-                                    Text(verbatim: "\(slot)").tag(slot)
-                                }
-                            }
-                            Toggle("Update Samples", isOn: $rewriteSamples)
-                                .fullWidthSwitch()
-                        } header: {
-                            Label("Tank Slot", systemImage: "number.circle")
-                                .foregroundStyle(.orange)
-                                .font(.caption)
-                                .fontWeight(.semibold)
-                                .textCase(nil)
-                        } footer: {
-                            Text("Update Samples remaps tank pressures and the active-gas assignment in the dive profile to match the new slot order.")
-                                .font(.caption2)
-                        }
-                    }
-
                     // Copy from Tank Template
                     if !templates.isEmpty {
                         Section {
@@ -2724,9 +3465,18 @@ struct EditGazView: View {
                         }
                     }
 
-                    Section("Gas blend") {
-                        // Auto-calculated type
-                        HStack {
+                    Section {
+                        // Standard mixes; the name is worked out from the O₂ and He values,
+                        // so a hand-edited mix shows its own.
+                        Picker(selection: gasMixSelection) {
+                            // While the fields hold no valid mix (the footer says why).
+                            if gasMixSelection.wrappedValue == nil {
+                                Text("—").tag(StandardGasMix?.none)
+                            }
+                            ForEach(StandardGasMix.pickerChoices(current: gasMixSelection.wrappedValue), id: \.self) { mix in
+                                Text(verbatim: mix.displayName).tag(StandardGasMix?.some(mix))
+                            }
+                        } label: {
                             Label {
                                 Text("Gas Type")
                                     .foregroundStyle(.primary)
@@ -2734,12 +3484,8 @@ struct EditGazView: View {
                                 Image(systemName: "bubbles.and.sparkles")
                                     .foregroundStyle(.purple)
                             }
-                            Spacer()
-                            Text(verbatim: autoGasLabel)
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.green)
                         }
+                        .tint(.purple)
 
                         // Oxygen
                         HStack {
@@ -2751,12 +3497,8 @@ struct EditGazView: View {
                                     .foregroundStyle(.green)
                             }
                             Spacer()
-                            Text((Double(workingO2) / 100).formatted(.percent.precision(.fractionLength(0))))
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.green)
-                                .frame(width: 48, alignment: .trailing)
-                            Stepper("", value: $workingO2, in: o2Min...o2Max)
+                            percentField("O₂", accessibilityLabel: Text("Oxygen percentage"), text: $o2Text, isValid: o2TextIsValid && gasBlendIssue != .total, color: .green)
+                            Stepper("", value: o2StepperValue, in: o2StepperRange)
                                 .labelsHidden()
                         }
 
@@ -2770,13 +3512,28 @@ struct EditGazView: View {
                                     .foregroundStyle(.cyan)
                             }
                             Spacer()
-                            Text((Double(workingHe) / 100).formatted(.percent.precision(.fractionLength(0))))
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.cyan)
-                                .frame(width: 48, alignment: .trailing)
-                            Stepper("", value: $workingHe, in: 0...heMax)
+                            percentField("He", accessibilityLabel: Text("Helium percentage"), text: $heText, isValid: heTextIsValid && gasBlendIssue != .total, color: .cyan)
+                            Stepper("", value: heStepperValue, in: heStepperRange)
                                 .labelsHidden()
+                        }
+                    } header: {
+                        Text("Gas blend")
+                    } footer: {
+                        switch gasBlendIssue {
+                        case .oxygenRange:
+                            Text("Enter a whole O₂ percentage from 1 to 100%.")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        case .heliumRange:
+                            Text("Enter a whole He percentage from 0 to 99%.")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        case .total:
+                            Text("O₂ and He together cannot exceed 100%.")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        case nil:
+                            EmptyView()
                         }
                     }
                     Section {
@@ -2988,59 +3745,12 @@ struct EditGazView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }
                         .bold()
-                        .confirmationActionForeground(.green)
+                        .disabled(gasBlendIssue != nil)
                 }
             }
         }
     }
 
-
-    // MARK: - Sample remapping helpers
-
-    /// Returns the new index for an element that was at `old` after moving the
-    /// element at `from` to `to` via remove-then-insert (no swap).
-    private func remappedIndex(_ old: Int, from: Int, to: Int) -> Int {
-        if old == from { return to }
-        if from < to {
-            // Moving forward: elements in (from, to] shift one position earlier.
-            if old > from && old <= to { return old - 1 }
-        } else {
-            // Moving backward: elements in [to, from) shift one position later.
-            if old >= to && old < from { return old + 1 }
-        }
-        return old
-    }
-
-    /// Rebuilds profile points so that `tankPressures` keys and `currentGas`
-    /// values reflect the new tank order after moving the element at `from` to `to`.
-    private func remapSamples(_ points: [DiveProfilePoint], from: Int, to: Int) -> [DiveProfilePoint] {
-        points.map { point in
-            let newCurrentGas = point.currentGas.map { remappedIndex($0, from: from, to: to) }
-            let newTankPressures = point.tankPressures.map { dict in
-                Dictionary(uniqueKeysWithValues: dict.map { (remappedIndex($0.key, from: from, to: to), $0.value) })
-            }
-            let newTankPressure = newTankPressures.flatMap { $0[0] ?? $0.min(by: { $0.key < $1.key })?.value } ?? point.tankPressure
-            return DiveProfilePoint(
-                id: point.id,
-                time: point.time,
-                depth: point.depth,
-                temperature: point.temperature,
-                tankPressure: newTankPressure,
-                tankPressures: newTankPressures,
-                ndl: point.ndl,
-                ceilingDepth: point.ceilingDepth,
-                ceilingTime: point.ceilingTime,
-                cns: point.cns,
-                ppo2: point.ppo2,
-                sensorPPO2: point.sensorPPO2,
-                events: point.events,
-                currentGas: newCurrentGas,
-                setpoint: point.setpoint,
-                tts: point.tts,
-                rbt: point.rbt
-            )
-        }
-    }
 
     private func save() {
         let o2Fraction = Double(workingO2) / 100.0
@@ -3055,14 +3765,13 @@ struct EditGazView: View {
         let type = trimmedType.isEmpty ? nil : trimmedType
 
         var tanks = dive.tanks
-        var targetIndex = tankIndex  // updated below if a slot move is requested
 
         if tankIndex < tanks.count {
             let existingTank = tanks[tankIndex]
             // Preserve the original stored fraction if the user did not change the percentage,
             // to avoid silently mutating imported fractions that round to the same integer.
-            let savedO2 = workingO2 == originalO2 ? existingTank.o2 : o2Fraction
-            let savedHe = min(workingHe == originalHe ? existingTank.he : heFraction, 1.0 - savedO2)
+            let savedO2 = GasBlendInput.savedFraction(working: workingO2, original: originalO2, stored: existingTank.o2)
+            let savedHe = min(GasBlendInput.savedFraction(working: workingHe, original: originalHe, stored: existingTank.he), 1.0 - savedO2)
             tanks[tankIndex] = TankData(
                 id: existingTank.id,
                 o2: savedO2,
@@ -3076,11 +3785,6 @@ struct EditGazView: View {
                 usageStartTime: workingUsageStartTime,
                 usageEndTime: workingUsageEndTime
             )
-            targetIndex = min(max(workingSlot - 1, 0), tanks.count - 1)
-            if targetIndex != tankIndex {
-                let moved = tanks.remove(at: tankIndex)
-                tanks.insert(moved, at: targetIndex)
-            }
         } else {
             tanks.append(TankData(
                 o2: o2Fraction,
@@ -3096,15 +3800,7 @@ struct EditGazView: View {
             ))
         }
 
-        // Write all dive mutations before notifying the parent so selectedTankIndex
-        // always refers to the already-reordered array.
         dive.tanks = tanks
-        if targetIndex != tankIndex {
-            if rewriteSamples {
-                dive.profileSamples = remapSamples(dive.profileSamples, from: tankIndex, to: targetIndex)
-            }
-            onSlotChanged?(targetIndex)
-        }
 
         // Gas/tank fields do not affect sort order, list grouping, or widget fingerprint.
         // cachedAvailableGasTypes refreshes lazily when the filter sheet opens.
@@ -3113,4 +3809,35 @@ struct EditGazView: View {
         store.commit(dive, affects: .rowFields)
         dismiss()
     }
+}
+
+/// A "+/−" button that toggles the sign of a number typed with the decimal pad, which has no
+/// minus key (GPS coordinates, tide height). It also negates the exact value behind the text,
+/// so flipping an untouched value keeps its full precision instead of saving its rounded text.
+/// iOS only: a Mac keyboard has a minus key.
+@ViewBuilder
+func signToggleButton(for value: Binding<String>, prefilled: Binding<PrefilledDouble>, color: Color) -> some View {
+    #if os(iOS)
+    Button {
+        let trimmed = value.wrappedValue.trimmingCharacters(in: .whitespaces)
+        let exact = prefilled.wrappedValue.resolve(trimmed)
+        let newText: String
+        // Pre-filled text may start with U+2212 MINUS SIGN (e.g. Norwegian number format).
+        if trimmed.hasPrefix("-") || trimmed.hasPrefix("\u{2212}") {
+            newText = String(trimmed.dropFirst())
+        } else if !trimmed.isEmpty {
+            newText = "-" + trimmed
+        } else {
+            newText = "-"
+        }
+        prefilled.wrappedValue = PrefilledDouble(value: exact.map { -$0 }, text: newText)
+        value.wrappedValue = newText
+    } label: {
+        Text("+/−")
+            .font(.system(.body, design: .rounded, weight: .medium))
+            .foregroundStyle(color)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Text("Change Sign"))
+    #endif
 }

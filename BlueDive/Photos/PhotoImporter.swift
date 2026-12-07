@@ -182,6 +182,15 @@ nonisolated enum PhotoMetadataReader {
     /// at default priority or above.
     static func thumbnailJPEG(of source: CGImageSource, maxPixelSize: Int, quality: Double,
                               usingEmbeddedPreview: Bool = false) -> Data? {
+        guard let thumbnail = thumbnailImage(of: source, maxPixelSize: maxPixelSize,
+                                             usingEmbeddedPreview: usingEmbeddedPreview) else { return nil }
+        return encode(thumbnail, as: .jpeg, quality: quality)
+    }
+
+    /// The thumbnail image `thumbnailJPEG` encodes, for a caller that encodes it otherwise
+    /// (a gear attachment keeps a transparent image's thumbnail as PNG). Same queue rule.
+    static func thumbnailImage(of source: CGImageSource, maxPixelSize: Int,
+                               usingEmbeddedPreview: Bool = false) -> CGImage? {
         let fromImageKey = usingEmbeddedPreview ? kCGImageSourceCreateThumbnailFromImageIfAbsent
                                                 : kCGImageSourceCreateThumbnailFromImageAlways
         let options: [CFString: Any] = [
@@ -190,8 +199,7 @@ nonisolated enum PhotoMetadataReader {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: false
         ]
-        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return jpegData(from: thumbnail, quality: quality)
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     /// Wall-clock components of an EXIF date string ("yyyy:MM:dd HH:mm:ss") or an XMP one
@@ -271,10 +279,12 @@ nonisolated enum PhotoMetadataReader {
         return xmpArray(metadata, path)?.first
     }
 
-    private static func jpegData(from image: CGImage, quality: Double) -> Data? {
+    /// `image` encoded as `type`; `quality` applies to lossy types (JPEG) only.
+    static func encode(_ image: CGImage, as type: UTType, quality: Double) -> Data? {
         let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard let destination = CGImageDestinationCreateWithData(output, type.identifier as CFString, 1, nil) else { return nil }
+        let properties: [CFString: Any] = type == .png ? [:] : [kCGImageDestinationLossyCompressionQuality: quality]
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return output as Data
     }
@@ -294,11 +304,76 @@ enum PhotoTiming {
     /// Seconds from the dive start to the capture time, or nil when the photo was not taken
     /// during the dive (`start ≤ capture ≤ start + duration`, strict).
     static func profileOffset(capture: DateComponents, clockAdjustment: Double = 0,
-                              diveStart: Date, durationSeconds: Int) -> Double? {
+                              diveStart: Date, diveImportOffset: Int?, durationSeconds: Int) -> Double? {
+        let start = WallClock.components(ofStored: diveStart, offsetSeconds: diveImportOffset)
         guard let captureUTC = WallClock.utcCalendar.date(from: capture),
-              let startUTC = WallClock.utcCalendar.date(from: WallClock.components(ofStored: diveStart))
+              let startUTC = WallClock.utcCalendar.date(from: start)
         else { return nil }
-        let offset = captureUTC.timeIntervalSince(startUTC) + clockAdjustment
+        return onProfile(captureUTC.timeIntervalSince(startUTC) + clockAdjustment, durationSeconds: durationSeconds)
+    }
+
+    /// The same for a stored photo (`DivePhoto.captureDate`). When the photo and the dive both
+    /// recorded their clock offset, their clock times are compared; when neither did, both are
+    /// read in the device's zone, as before. When only one did, the two stored dates are
+    /// compared directly: both were stored through the device's zone at their import, which
+    /// is right whenever the photo and the dive were imported in the same zone (the same
+    /// assumption the device-zone reading makes for older photos and dives).
+    static func profileOffset(storedCapture: Date, captureOffset: Int?, clockAdjustment: Double = 0,
+                              diveStart: Date, diveImportOffset: Int?, durationSeconds: Int) -> Double? {
+        guard let raw = timelineOffset(storedCapture: storedCapture, captureOffset: captureOffset,
+                                       diveStart: diveStart, diveImportOffset: diveImportOffset) else { return nil }
+        return onProfile(raw + clockAdjustment, durationSeconds: durationSeconds)
+    }
+
+    /// Seconds from the dive start to a stored capture time, before the clock correction and
+    /// the duration check, by the rule `profileOffset(storedCapture:…)` documents.
+    static func timelineOffset(storedCapture: Date, captureOffset: Int?,
+                               diveStart: Date, diveImportOffset: Int?) -> Double? {
+        if (captureOffset == nil) != (diveImportOffset == nil) {
+            return storedCapture.timeIntervalSince(diveStart)
+        }
+        let capture = WallClock.components(ofStored: storedCapture, offsetSeconds: captureOffset)
+        let start = WallClock.components(ofStored: diveStart, offsetSeconds: diveImportOffset)
+        guard let captureUTC = WallClock.utcCalendar.date(from: capture),
+              let startUTC = WallClock.utcCalendar.date(from: start) else { return nil }
+        return captureUTC.timeIntervalSince(startUTC)
+    }
+
+    /// A stored photo, for `correctionsKeepingPositions`.
+    struct StoredCapture {
+        let id: UUID
+        let captureDate: Date
+        let captureOffset: Int?
+    }
+
+    /// The camera-clock correction to add to each photo so it keeps its place on the dive's
+    /// timeline when the dive's clock offset changes from `oldOffset` to `newOffset` (its start
+    /// unchanged): a photo compared by clock time would otherwise move by the change, one
+    /// compared by stored moments does not move. Only photos that would move are listed (a
+    /// change under a second is ignored).
+    static func correctionsKeepingPositions(of photos: [StoredCapture], diveStart: Date,
+                                            from oldOffset: Int?, to newOffset: Int?) -> [UUID: Double] {
+        correctionsKeepingPositions(of: photos, from: (diveStart, oldOffset), to: (diveStart, newOffset))
+    }
+
+    /// The same when the dive's start may change too (`from` and `to` are the dive's start and
+    /// clock offset before and after): e.g. a start moved by a clock correction, whose photos
+    /// were placed by the same (wrong) clock and keep their place on the profile.
+    static func correctionsKeepingPositions(of photos: [StoredCapture], from old: (start: Date, offset: Int?),
+                                            to new: (start: Date, offset: Int?)) -> [UUID: Double] {
+        var corrections: [UUID: Double] = [:]
+        for photo in photos {
+            guard let before = timelineOffset(storedCapture: photo.captureDate, captureOffset: photo.captureOffset,
+                                              diveStart: old.start, diveImportOffset: old.offset),
+                  let after = timelineOffset(storedCapture: photo.captureDate, captureOffset: photo.captureOffset,
+                                             diveStart: new.start, diveImportOffset: new.offset) else { continue }
+            let correction = before - after
+            if abs(correction) >= 1 { corrections[photo.id] = correction }
+        }
+        return corrections
+    }
+
+    private static func onProfile(_ offset: Double, durationSeconds: Int) -> Double? {
         guard offset >= 0, offset <= Double(durationSeconds) else { return nil }
         return offset
     }
@@ -897,6 +972,8 @@ enum PhotoImporter {
         photo.pixelWidth = info.pixelWidth
         photo.pixelHeight = info.pixelHeight
         photo.captureDate = info.captureComponents.flatMap(WallClock.storedDate(from:))
+        // The offset `captureDate` was stored with, so it reads back as the camera's clock time.
+        photo.importUTCOffsetSeconds = photo.captureDate.flatMap { Dive.importOffset(of: .current, at: $0) }
         photo.captureSubsecond = info.captureSubsecond
         photo.metadataDate = info.metadataComponents.flatMap(WallClock.storedDate(from:))
         photo.identityVersion = 1
@@ -1157,7 +1234,9 @@ enum PhotoImporter {
             ($0.captureDate ?? past) >= low && ($0.captureDate ?? past) <= high
         })
         let photos = ((try? context.fetch(descriptor)) ?? []).filter { photo in
-            photo.captureDate.map { PhotoReimportResolver.sameSecond(WallClock.components(ofStored: $0), capture) } ?? false
+            photo.captureDate.map {
+                PhotoReimportResolver.sameSecond(WallClock.components(ofStored: $0, offsetSeconds: photo.importUTCOffsetSeconds), capture)
+            } ?? false
         }
         var result: [PhotoReimportResolver.Stored] = []
         var identityRead = false
@@ -1208,7 +1287,7 @@ enum PhotoImporter {
     private static func stored(_ photo: DivePhoto, identityKnown: Bool) -> PhotoReimportResolver.Stored {
         PhotoReimportResolver.Stored(
             id: photo.id, diveID: photo.diveID, contentHash: photo.contentHash,
-            capture: photo.captureDate.map(WallClock.components(ofStored:)),
+            capture: photo.captureDate.map { WallClock.components(ofStored: $0, offsetSeconds: photo.importUTCOffsetSeconds) },
             subsecond: photo.captureSubsecond, filename: photo.originalFilename,
             edited: photo.metadataDate, pixelWidth: photo.pixelWidth, pixelHeight: photo.pixelHeight,
             identityKnown: identityKnown, clockAdjustment: photo.clockAdjustmentSeconds)

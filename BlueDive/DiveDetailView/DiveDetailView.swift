@@ -15,6 +15,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
     case siteDetails = "Site Details"
     case conditions  = "Conditions"
     case gaz         = "Gas"
+    case decoOxygen  = "Deco & Oxygen"
     case equipment   = "Equipment"
     case photos      = "Photos"
     case marineLife  = "Marine Life"
@@ -31,6 +32,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
         case .siteDetails: return "Site Details"
         case .conditions:  return "Conditions"
         case .gaz:         return "Gas"
+        case .decoOxygen:  return "Deco & O₂"
         case .equipment:   return "Equipment"
         case .marineLife:  return "Marine Life"
         case .notes:       return "Notes"
@@ -52,6 +54,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
         case .siteDetails: return "mappin.and.ellipse.circle"
         case .conditions:  return "cloud.sun"
         case .gaz:         return "bubbles.and.sparkles"
+        case .decoOxygen:  return "lungs"
         case .equipment:   return "wrench.and.screwdriver"
         case .marineLife:  return "fish"
         case .notes:       return "note.text"
@@ -68,6 +71,7 @@ enum DiveTab: String, CaseIterable, Identifiable {
         case .siteDetails: return .blue
         case .conditions:  return .yellow
         case .gaz:         return .green
+        case .decoOxygen:  return .mint
         case .equipment:   return .purple
         case .marineLife:  return .orange
         case .notes:       return .brown
@@ -91,10 +95,17 @@ struct DiveDetailView: View {
     @Environment(DiveStore.self) var store
 
     @State var showEditSheet = false
+    /// The overview editor opened from the "Time zone missing" line (whatever tab is shown).
+    @State private var showTimeZoneEditor = false
     /// Hides the Overview's "Notes have moved" banner for good once its X is tapped.
     @AppStorage("notesMovedBannerDismissed") var isNotesMovedBannerDismissed = false
     /// Hides the Overview's "Equipment has moved" banner for good once its X is tapped.
     @AppStorage("equipmentMovedBannerDismissed") var isEquipmentMovedBannerDismissed = false
+    /// Hides the Gas tab's "Deco & O₂ have moved" banner for good once its X is tapped.
+    @AppStorage("decoOxygenMovedBannerDismissed") var isDecoOxygenMovedBannerDismissed = false
+    /// Whether the Deco & O₂ tab's "How These Are Calculated" notes are shown; closed again on each
+    /// dive change.
+    @State var showsExposureNotes = false
     /// Set with a tab change that must show the new tab from its top (the Overview's "has moved"
     /// banners sit at the bottom of a long page); the tab bar keeps the offset.
     @State var scrollsToTopOnTabChange = false
@@ -144,6 +155,10 @@ struct DiveDetailView: View {
     @State var shownSpecies: Species?
     @State var selectedPhotoForPreview: IdentifiablePhotoData?
     @State var selectedTankIndex: Int = 0
+    @State var exposureMemo = OxygenExposureMemo()
+    @State var exposureCache = OxygenExposureCache()
+    @State var showTankToolsSheet = false
+    @State var showRemoveTankConfirmation = false
     @State var showFullScreenSiteMap = false
     @State private var dragOffset: CGFloat = 0
     @State private var pendingDive: Dive? = nil
@@ -332,6 +347,7 @@ struct DiveDetailView: View {
                                 case .siteDetails: siteDetailsTabContent
                                 case .conditions:  conditionsTabContent
                                 case .gaz:         gazTabContent
+                                case .decoOxygen:  decoOxygenTabContent
                                 case .equipment:   equipmentSection
                                 case .marineLife:  marineSightingsSection
                                 case .notes:       notesTabContent
@@ -347,6 +363,7 @@ struct DiveDetailView: View {
                         .scrollDisabled(scrollLocked)
                         .onChange(of: dive) { _, _ in
                             showAllSamples = false
+                            showsExposureNotes = false
                             proxy.scrollTo("diveTop", anchor: .top)
                         }
                         // Leave a tab hidden in Settings → Dive Profile → Dive Detail Tabs
@@ -495,10 +512,10 @@ struct DiveDetailView: View {
                     // The date follows the page when swiping, like the header strip below it.
                     ToolbarItem(placement: .principal) {
                         ZStack {
-                            diveDateText(dive.timestamp, inNavigationBar: true)
+                            diveDateText(dive.timestamp, in: dive.importTimeZone, inNavigationBar: true)
                                 .offset(x: dragOffset)
                             if let pending = pendingDive {
-                                diveDateText(pending.timestamp, inNavigationBar: true)
+                                diveDateText(pending.timestamp, in: pending.importTimeZone, inNavigationBar: true)
                                     .offset(x: dragOffset < 0
                                             ? dragOffset + viewWidth
                                             : dragOffset - viewWidth)
@@ -507,7 +524,7 @@ struct DiveDetailView: View {
                         // One element read as the current dive's date (not the hidden title,
                         // nor the incoming dive's date during a swipe).
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(dive.timestamp, format: diveDateFormat))
+                        .accessibilityLabel(Text(verbatim: dive.timestamp.formatted(diveDateFormat.inTimeZone(dive.importTimeZone))))
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -522,6 +539,11 @@ struct DiveDetailView: View {
         }
         .sheet(isPresented: $showEditSheet) {
             editSheetForCurrentTab
+                .standardSheetPresentation()
+        }
+        .sheet(isPresented: $showTimeZoneEditor) {
+            // The overview editor holds the Import Time Zone row (under Date & Time).
+            EditMenuStatsView(dive: dive)
                 .standardSheetPresentation()
         }
         .sheet(isPresented: $showAddFish) {
@@ -563,7 +585,10 @@ struct DiveDetailView: View {
             refreshCaches(for: newValue)
             // Reset per-dive UI state when navigating to a different dive
             selectedTankIndex = 0
+            showTankToolsSheet = false
+            showRemoveTankConfirmation = false
             showEditSheet = false
+            showTimeZoneEditor = false
             showAddFish = false
             showFullScreenSiteMap = false
             selectedPhotos = []
@@ -676,36 +701,65 @@ struct DiveDetailView: View {
     /// slides with the dive when swiping or using previous/next (the slide preview draws its own).
     private var diveHeaderStrip: some View {
         // At least 16 pt between the site name and the date, so a long name keeps its room.
-        HStack(spacing: 8) {
-            diveTitleLabel(number: dive.diveNumber ?? diveNumber, siteName: dive.siteName)
-            Spacer(minLength: 0)
-            if !showsDateInNavigationBar {
-                diveDateText(dive.timestamp)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                diveTitleLabel(number: dive.diveNumber ?? diveNumber, siteName: dive.siteName)
+                Spacer(minLength: 0)
+                if !showsDateInNavigationBar {
+                    diveDateText(dive.timestamp, in: dive.importTimeZone)
+                }
+            }
+            // Read as one element: "Dive 123, Site" (and the date when the strip shows it).
+            .accessibilityElement(children: .combine)
+            // iOS hands a touch that lands on nothing tappable to the nearest tappable view
+            // within about 15 pt (tested): a tap on the site name opened the editor of the
+            // "Time zone missing" line just below. While that line is shown, the row takes (and
+            // ignores) taps itself; other dives keep the row exactly as before.
+            .modifier(TapGuard(isActive: dive.importUTCOffsetSeconds == nil))
+
+            // A dive saved before BlueDive recorded import time zones (`MissingTimeZoneMark`):
+            // tapping it opens the overview editor, whose Import Time Zone row records it.
+            if dive.importUTCOffsetSeconds == nil {
+                Button {
+                    showTimeZoneEditor = true
+                } label: {
+                    // The orange clock of the dive list's mark; the text in the site name's colour.
+                    Label {
+                        Text("Time zone missing")
+                            .foregroundStyle(Color.primary)
+                    } icon: {
+                        Image(systemName: "clock.badge.questionmark")
+                            .foregroundStyle(.orange)
+                    }
+                    .font(.caption)
+                    .contentShape(Rectangle())
+                }
+                .borderlessButton()
+                .accessibilityHint(Text("Opens the dive editor to set its import time zone."))
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        // Read as one element: "Dive 123, Site" (and the date when the strip shows it).
-        .accessibilityElement(children: .combine)
     }
 
     private var diveDateFormat: Date.FormatStyle {
         .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale)
     }
 
-    /// The dive's date, in the header strip or (iPhone) the navigation bar.
+    /// The dive's date, in the header strip or (iPhone) the navigation bar, read in the dive's
+    /// clock time zone (`Dive.importTimeZone`).
     @ViewBuilder
-    private func diveDateText(_ date: Date, inNavigationBar: Bool = false) -> some View {
+    private func diveDateText(_ date: Date, in zone: TimeZone, inNavigationBar: Bool = false) -> some View {
         if inNavigationBar {
             // Large text on a small iPhone: the numeric date when the long one would reach the
             // buttons. Both keep their natural width, so the bar can centre them when they fit.
             ViewThatFits(in: .horizontal) {
-                dateLabel(Text(date, format: diveDateFormat))
-                dateLabel(Text(date, format: Date.FormatStyle(date: .numeric, time: .shortened).locale(locale)))
+                dateLabel(Text(verbatim: date.formatted(diveDateFormat.inTimeZone(zone))))
+                dateLabel(Text(verbatim: date.formatted(Date.FormatStyle(date: .numeric, time: .shortened).locale(locale).inTimeZone(zone))))
             }
         } else {
             // A narrow width shortens the site name, never the date.
-            dateLabel(Text(date, format: diveDateFormat))
+            dateLabel(Text(verbatim: date.formatted(diveDateFormat.inTimeZone(zone))))
         }
     }
 
@@ -901,9 +955,11 @@ struct DiveDetailView: View {
         case .conditions:
             EditConditionsView(dive: dive)
         case .gaz:
-            EditGazView(dive: dive, tankIndex: selectedTankIndex) { newIndex in
-                selectedTankIndex = newIndex
-            }
+            EditGazView(dive: dive, tankIndex: selectedTankIndex)
+        case .decoOxygen:
+            // Deco data come from the dive computer; CNS and OTU are calculated from the profile.
+            noEditAvailableView(title: DiveTab.decoOxygen.localizedName,
+                                message: "Deco and oxygen values come from your dive computer or are calculated from the profile.")
         case .equipment:
             EditEquipmentView(dive: dive)
         case .marineLife:
@@ -993,4 +1049,22 @@ final class PhotoImportSession {
     var decisionSheetOpen = false
     /// The finished import's summary, waiting for the decision sheet to close.
     var pendingSummary: (result: PhotoImporter.Result, diveID: PersistentIdentifier)?
+}
+
+/// Takes and ignores taps on a view, so iOS does not hand them to a nearby tappable view; when
+/// inactive the view is unchanged. VoiceOver still reads the view as text, with no action.
+private struct TapGuard: ViewModifier {
+    let isActive: Bool
+
+    func body(content: Content) -> some View {
+        if isActive {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture {}
+                .accessibilityRemoveTraits(.isButton)
+                .accessibilityRespondsToUserInteraction(false)
+        } else {
+            content
+        }
+    }
 }

@@ -113,7 +113,6 @@ struct PhotoBatchImportSheet: View {
                             runImport()
                         } label: {
                             Text("Import")
-                                .confirmationActionForeground(.pink)
                         }
                         .disabled(assignedCount == 0)
                     }
@@ -123,7 +122,6 @@ struct PhotoBatchImportSheet: View {
                             answerQuestions(after: firstPass)
                         } label: {
                             Text("Continue")
-                                .confirmationActionForeground(.pink)
                         }
                     }
                 } else if case .finished = phase {
@@ -166,6 +164,7 @@ struct PhotoBatchImportSheet: View {
                 showFileImporter = true
             } label: {
                 Label("Choose Photos or a Folder…", systemImage: "folder")
+                    .accentLabelOnMac()
             }
             .listRowButton()
         } footer: {
@@ -353,7 +352,8 @@ struct PhotoBatchImportSheet: View {
         }
         if !summary.siteName.isEmpty { parts.append(summary.siteName) }
         if !summary.diverName.isEmpty { parts.append(summary.diverName) }
-        let date = summary.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale))
+        let date = summary.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale)
+            .inTimeZone(summary.importTimeZone))
         parts.append(date)
         return Text(verbatim: parts.joined(separator: " · "))
     }
@@ -463,7 +463,7 @@ struct PhotoBatchImportSheet: View {
             let windows = matcher.candidates(for: capture, clockAdjustment: adjustment).filter { window in
                 guard let dive = divesByID[window.id] else { return false }
                 return PhotoTiming.profileOffset(capture: capture, clockAdjustment: adjustment,
-                                                 diveStart: dive.timestamp,
+                                                 diveStart: dive.timestamp, diveImportOffset: dive.importUTCOffsetSeconds,
                                                  durationSeconds: duration(of: dive)) != nil
             }
             var ids = windows.map(\.id)

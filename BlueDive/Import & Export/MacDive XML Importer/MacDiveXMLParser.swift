@@ -65,6 +65,11 @@ struct BlueDiveGlobalData: Sendable {
     // `var` with a nil default so the memberwise init lets parsers without a wind field omit them.
     var wind: String? = nil
     var windDirection: String? = nil
+    /// BlueDive XML only (`<tideHeight>`, above chart datum in the file's distance unit;
+    /// `<tideState>`): no other format records a tide. `var` with a nil default so the other
+    /// parsers can omit them.
+    var tideHeight: Double? = nil
+    var tideState: String? = nil
     let entryType: String?
 
     // MARK: Operator
@@ -92,6 +97,23 @@ struct BlueDiveGlobalData: Sendable {
     let decoStops: [DecoStop]
     let rawDiveComputerData: Data?
     let fingerprintData: Data?
+
+    // MARK: Clock Offset
+    /// The UTC offset `date` was stored with (see `Dive.importUTCOffsetSeconds`): the device's
+    /// zone at that date for a clock time read in `TimeZone.current`, the file's own offset when
+    /// it records one (BlueDive XML, UDDF with `±HH:MM`, Garmin FIT). Nil when unknown (a UDDF
+    /// time in UTC). `var` with nil defaults, last, so the memberwise init keeps its order.
+    var importUTCOffsetSeconds: Int? = nil
+    var importTimeZoneIdentifier: String? = nil
+}
+
+extension BlueDiveGlobalData {
+    /// The clock offset of a `date` a parser read in the device's time zone (`TimeZone.current`,
+    /// as every XML parser formatter does): the zone's offset at that date, and its identifier.
+    static func deviceImportOffset(for date: Date?) -> (seconds: Int?, identifier: String?) {
+        guard let date, let offset = Dive.importOffset(of: .current, at: date) else { return (nil, nil) }
+        return (offset, TimeZone.current.identifier)
+    }
 }
 
 /// Dive site data
@@ -722,7 +744,9 @@ final class MacDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable {
                 marineLifeSeen: [],  // Marine life data NOT imported from MacDive XML (per CSV mapping)
                 decoStops: [],
                 rawDiveComputerData: nil,
-                fingerprintData: nil
+                fingerprintData: nil,
+                importUTCOffsetSeconds: BlueDiveGlobalData.deviceImportOffset(for: currentDate).seconds,
+                importTimeZoneIdentifier: BlueDiveGlobalData.deviceImportOffset(for: currentDate).identifier
             ))
             isInDive = false
         default: break

@@ -239,6 +239,19 @@ struct MarkdownTextTests {
         #expect(MarkdownParser.keepingLineBreaks("~~~\nx\n~~~\ny") == "~~~\nx\n~~~\ny  ")
     }
 
+    @Test func fencesFollowMarkdownRules() {
+        // Backticks after an opening "```" make it text, so the next lines keep their breaks.
+        #expect(MarkdownParser.keepingLineBreaks("```ls``` was the command\nnext")
+                == "```ls``` was the command  \nnext  ")
+        // A shorter closing fence, or one followed by text, does not close the block.
+        #expect(MarkdownParser.keepingLineBreaks("````\na\n```\nb\n````\nc")
+                == "````\na\n```\nb\n````\nc  ")
+        #expect(MarkdownParser.keepingLineBreaks("~~~\na\n~~~ x\nb\n~~~\nc")
+                == "~~~\na\n~~~ x\nb\n~~~\nc  ")
+        // Indented with a list item's text: still a fence.
+        #expect(MarkdownParser.keepingLineBreaks("1. a\n\n    ```\n    code") == "1. a  \n\n    ```\n    code")
+    }
+
     @Test func noteThatDrawsNothingHasNoBlocks() {
         // A lone link reference definition draws nothing; MarkdownText then shows the note as typed.
         #expect(blocks("[reef]: https://example.com/reef").isEmpty)

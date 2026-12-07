@@ -107,6 +107,11 @@ struct StatisticsView: View {
     /// Bumped with each stats computation. The trends chart is rebuilt anyway while the stats
     /// recompute (hidden behind the progress view); this keeps it reloading should that change.
     @State private var trendRefreshID: Int = 0
+    /// Each dive's RMV and SAC from the last `computeGasStats` run, kept for the trends chart so
+    /// it never calculates them again on the main thread (12 years is often the whole logbook).
+    @State private var cachedGasValues: [PersistentIdentifier: DiveGasReader.Value] = [:]
+    /// Bumped whenever `cachedGasValues` is replaced, so the trends chart reloads.
+    @State private var gasValuesVersion: Int = 0
     #if os(iOS)
     @State private var csvExportDocument: ExportableFileDocument? = nil
     @State private var showCSVExporter = false
@@ -158,7 +163,7 @@ struct StatisticsView: View {
     // The filter sheet's option lists take the diver's dives once (`diverDives` is a pass
     // over the whole logbook) instead of each list reading `diverDives` again.
     private func availableYears(in diverDives: [Dive]) -> [Int] {
-        Array(Set(diverDives.compactMap { Calendar.current.dateComponents([.year], from: $0.timestamp).year })).sorted(by: >)
+        DivingDays.years(of: diverDives, calendar: .current)
     }
     private func availableGasTypes(in diverDives: [Dive]) -> [String] { Array(Set(diverDives.flatMap { DiveSummary.gasNames(of: $0) })).sorted() }
     private func availableCountries(in diverDives: [Dive]) -> [String] { Array(Set(diverDives.compactMap { $0.siteCountry }.filter { !$0.isEmpty })).sorted() }
@@ -234,9 +239,7 @@ struct StatisticsView: View {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMyyyy", options: 0, locale: locale) ?? "MMM yyyy"
-        let monthGrouped = Dictionary(grouping: dives) { dive -> DateComponents in
-            calendar.dateComponents([.year, .month], from: dive.timestamp)
-        }
+        let monthGrouped = DivingDays.byMonth(dives, calendar: calendar)
         let divesPerMonth: [(month: String, count: Int)] = monthGrouped.map { (components, group) -> (date: Date, month: String, count: Int) in
             let date = calendar.date(from: components) ?? Date()
             return (date, formatter.string(from: date), group.count)
@@ -249,14 +252,8 @@ struct StatisticsView: View {
         // The Top Sites groups are exactly the distinct sites (same `siteNameKey` rule).
         let uniqueSites = grouped.count
         let uniqueCountries = Set(dives.compactMap { $0.siteCountry?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }).count
-        let divingDays = Set(dives.map { calendar.startOfDay(for: $0.timestamp) }).sorted()
-        var longestStreak = divingDays.isEmpty ? 0 : 1
-        var currentStreak = 1
-        for i in divingDays.indices.dropFirst() {
-            let diff = calendar.dateComponents([.day], from: divingDays[i - 1], to: divingDays[i]).day ?? 999
-            currentStreak = diff == 1 ? currentStreak + 1 : 1
-            longestStreak = max(longestStreak, currentStreak)
-        }
+        let divingDays = DivingDays.days(of: dives, calendar: calendar)
+        let longestStreak = DivingDays.longestStreak(divingDays, calendar: calendar)
 
         if Task.isCancelled { return }
         await Task.yield()
@@ -469,6 +466,8 @@ struct StatisticsView: View {
 
         // Aggregated in the dives' order, so ties keep the same dive as before.
         var computedHere = 0
+        var perDive: [PersistentIdentifier: DiveGasReader.Value] = [:]
+        perDive.reserveCapacity(liveDives.count)
         for dive in liveDives {
             // Re-checked after every await: iCloud can delete a dive meanwhile.
             guard !dive.isDeleted, dive.modelContext != nil else { continue }
@@ -487,6 +486,7 @@ struct StatisticsView: View {
                     guard !dive.isDeleted, dive.modelContext != nil else { continue }
                 }
             }
+            perDive[dive.persistentModelID] = value
             let rmv = value.rmv
             guard rmv > 0 else { continue }
             rmvSum += rmv
@@ -517,6 +517,12 @@ struct StatisticsView: View {
         cachedBestSACDive = bestSAC?.dive
         cachedWorstSACDive = worstSAC?.dive
         gasStatsSelectionKey = gasSelectionKey(for: dives)
+        // Only new values reload the trends chart: a recompute of the same selection with the
+        // same values (most edits, iCloud changes) leaves it as it is.
+        if perDive != cachedGasValues {
+            cachedGasValues = perDive
+            gasValuesVersion += 1
+        }
         gasStatsReady = true
     }
 
@@ -565,8 +571,8 @@ struct StatisticsView: View {
                                 .opacity(appeared ? 1.0 : 0.0)
                                 .offset(y: appeared ? 0 : 20)
 
-                            // 12-month trends of the CSV export's metrics
-                            StatisticsTrendChart(dives: cachedFilteredDives, year: filterYear, yearNegate: filterYearNegate, refreshID: trendRefreshID)
+                            // 12-week, 12-month or 12-year trends of the CSV export's metrics
+                            StatisticsTrendChart(dives: cachedFilteredDives, year: filterYear, yearNegate: filterYearNegate, refreshID: trendRefreshID, gasValues: gasStatsReady ? cachedGasValues : nil, gasValuesVersion: gasValuesVersion)
                                 .opacity(appeared ? 1.0 : 0.0)
                                 .offset(y: appeared ? 0 : 20)
 

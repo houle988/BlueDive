@@ -63,7 +63,9 @@ struct PhotoDiveMatcher {
 
     init(summaries: [DiveSummary]) {
         let built: [DiveWindow] = summaries.compactMap { summary in
-            guard let start = WallClock.utcCalendar.date(from: WallClock.components(ofStored: summary.timestamp)) else { return nil }
+            // The dive computer's clock time, read with the dive's offset when it has one.
+            let clock = WallClock.components(ofStored: summary.timestamp, offsetSeconds: summary.importUTCOffsetSeconds)
+            guard let start = WallClock.utcCalendar.date(from: clock) else { return nil }
             // Same rule as DiveSummary.shortFormattedDuration: ≥ 3600 is already seconds.
             let seconds = summary.duration >= 3600 ? summary.duration : summary.duration * 60
             return DiveWindow(id: summary.id, startUTC: start,

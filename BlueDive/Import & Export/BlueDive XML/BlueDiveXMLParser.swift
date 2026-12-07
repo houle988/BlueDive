@@ -29,6 +29,9 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
     // MARK: - Current Dive State
 
     private var currentDate: Date?
+    private var currentDateText: String?        // <date> as written, re-read with <importUTCOffsetSeconds>
+    private var currentImportOffset: Int?        // <importUTCOffsetSeconds>
+    private var currentImportZone: String?       // <importTimeZone>
     private var currentSourceImport: String?
     private var currentIdentifier: String?
     private var currentRecordID: String?
@@ -57,6 +60,8 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
     private var currentSurfaceConditions: String?
     private var currentWind: String?
     private var currentWindDirection: String?
+    private var currentTideHeight: Double?      // <tideHeight>: above chart datum, in <distanceFormat>
+    private var currentTideState: String?
     private var currentEntryType: String?
     private var currentDiveMaster: String?
     private var currentDiveOperator: String?
@@ -183,6 +188,29 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
         formatter.timeZone = TimeZone.current
         return formatter
     }()
+
+    /// `<date>` read as clock components in UTC, for a dive that carries its clock offset: the
+    /// file's `<date>` is then the clock time in that offset, not in the device's zone.
+    private lazy var clockDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+
+    /// The dive's stored date and clock offset: with `<importUTCOffsetSeconds>`, `<date>` read
+    /// as UTC clock components and moved by that offset (lossless in any time zone); without
+    /// it (files exported before it existed, or a dive that had none), `<date>` read in the
+    /// device's zone, as before, and no offset — like `<durationSeconds>`, a dive never gains
+    /// one through a BlueDive XML export and re-import.
+    private func resolvedClockDate() -> (date: Date?, offset: Int?, identifier: String?) {
+        if let offset = Dive.validatedImportOffset(currentImportOffset),
+           let text = currentDateText, let clock = clockDateFormatter.date(from: text) {
+            return (clock.addingTimeInterval(-Double(offset)), offset, currentImportZone)
+        }
+        return (currentDate, nil, nil)
+    }
 
     // MARK: - Public API
 
@@ -643,7 +671,9 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
 
     private func parseDiveElement(_ elementName: String, text: String) {
         switch elementName {
-        case "date":             currentDate = dateFormatter.date(from: text)
+        case "date":             currentDate = dateFormatter.date(from: text); currentDateText = text
+        case "importUTCOffsetSeconds": currentImportOffset = Int(text)
+        case "importTimeZone":    currentImportZone = text.nilIfEmpty
         case "sourceImport":     currentSourceImport = text.nilIfEmpty
         case "id":               currentRecordID   = text.nilIfEmpty
         case "identifier":       currentIdentifier = text.nilIfEmpty
@@ -672,6 +702,9 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
         case "surfaceConditions": currentSurfaceConditions = text.nilIfEmpty
         case "wind":             currentWind = text.nilIfEmpty
         case "windDirection":    currentWindDirection = text.nilIfEmpty
+        // In the file's <distanceFormat>; validated by `Dive.init`, which knows that unit.
+        case "tideHeight":       currentTideHeight = Double(text)
+        case "tideState":        currentTideState = text.nilIfEmpty
         case "entryType":        currentEntryType = text.nilIfEmpty
         case "diveMaster":       currentDiveMaster = text.nilIfEmpty
         case "diveOperator":     currentDiveOperator = text.nilIfEmpty
@@ -690,6 +723,7 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
         case "fingerprintData":
             currentFingerprintData = decodeBase64(text, encoding: pendingFingerprintEncoding)
         case "dive":
+            let clockDate = resolvedClockDate()
             dives.append(BlueDiveGlobalData(
                 distanceFormat: distanceFormat,
                 temperatureFormat: temperatureFormat,
@@ -701,7 +735,7 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
                 // preserving the true original source here has no negative effect on dedup.
                 sourceImport: currentSourceImport ?? "BlueDive",
                 isBlueDiveXMLImport: true,
-                date: currentDate,
+                date: clockDate.date,
                 identifier: currentIdentifier,
                 recordID: currentRecordID,
                 diveNumber: currentDiveNumber,
@@ -729,6 +763,8 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
                 surfaceConditions: currentSurfaceConditions,
                 wind: currentWind,
                 windDirection: currentWindDirection,
+                tideHeight: currentTideHeight,
+                tideState: currentTideState,
                 entryType: currentEntryType,
                 diveMaster: currentDiveMaster,
                 diveOperator: currentDiveOperator,
@@ -747,7 +783,9 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
                 marineLifeSeen: currentMarineLife,
                 decoStops: currentDecoStops,
                 rawDiveComputerData: currentRawDiveComputerData,
-                fingerprintData: currentFingerprintData
+                fingerprintData: currentFingerprintData,
+                importUTCOffsetSeconds: clockDate.offset,
+                importTimeZoneIdentifier: clockDate.identifier
             ))
             isInDive = false
         default: break
@@ -758,6 +796,9 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
 
     private func resetCurrentDive() {
         currentDate = nil
+        currentDateText = nil
+        currentImportOffset = nil
+        currentImportZone = nil
         currentSourceImport = nil
         currentIdentifier = nil
         currentRecordID = nil
@@ -786,6 +827,8 @@ final class BlueDiveXMLParser: NSObject, XMLParserDelegate, @unchecked Sendable 
         currentSurfaceConditions = nil
         currentWind = nil
         currentWindDirection = nil
+        currentTideHeight = nil
+        currentTideState = nil
         currentEntryType = nil
         currentDiveMaster = nil
         currentDiveOperator = nil

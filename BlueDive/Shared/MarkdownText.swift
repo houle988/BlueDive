@@ -367,20 +367,43 @@ enum MarkdownParser {
     /// As in Markdown, a fence closes only with the character that opened it, so a "```" line
     /// inside a "~~~" block (or the reverse) stays code.
     static func keepingLineBreaks(_ source: String) -> String {
-        var openFence: Character?
+        var fences = FenceTracker()
         return source.components(separatedBy: "\n").map { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            let fence: Character? = trimmed.hasPrefix("```") ? "`" : (trimmed.hasPrefix("~~~") ? "~" : nil)
-            if let fence {
-                if openFence == nil {
-                    openFence = fence
-                } else if openFence == fence {
-                    openFence = nil
-                }
-                return line
-            }
-            return openFence != nil || trimmed.isEmpty ? line : line + "  "
+            if fences.read(line) { return line }
+            return fences.isInCode || line.trimmingCharacters(in: .whitespaces).isEmpty ? line : line + "  "
         }.joined(separator: "\n")
+    }
+
+    /// Follows fenced code blocks line by line, with Markdown's rules (as the parser that draws
+    /// the note reads them): a fence is 3 or more "`" or "~"; after "`" the rest of the line has
+    /// no "`" (so "```ls``` was the command" is text); a block closes only with the same
+    /// character, at least as many of them, and nothing else on the line. Any indentation is
+    /// accepted, as a fence inside a list item is indented with its item.
+    /// Shared with the Edit Notes sheet's list continuation (`MarkdownEditing.continueList`),
+    /// so Return and the drawn note agree on which lines are code.
+    struct FenceTracker {
+        private var openFence: (character: Character, length: Int)?
+
+        /// Whether the lines read so far leave a code block open.
+        var isInCode: Bool { openFence != nil }
+
+        /// Reads the next line; true when it opens or closes a code block.
+        mutating func read(_ line: String) -> Bool {
+            let body = line.drop { $0 == " " || $0 == "\t" }
+            guard let character = body.first, character == "`" || character == "~" else { return false }
+            let length = body.prefix { $0 == character }.count
+            guard length >= 3 else { return false }
+            let rest = body.dropFirst(length)
+            if let open = openFence {
+                guard character == open.character, length >= open.length,
+                      rest.allSatisfy(\.isWhitespace) else { return false }
+                openFence = nil
+                return true
+            }
+            if character == "`", rest.contains("`") { return false }
+            openFence = (character, length)
+            return true
+        }
     }
 }
 
@@ -391,7 +414,7 @@ private enum MarkdownBlockCache {
 
     static func blocks(for source: String) -> [MarkdownBlock] {
         if let cached = entries[source] { return cached }
-        if entries.count >= 16 { entries.removeAll() }
+        if entries.count >= 32 { entries.removeAll() }
         let blocks = MarkdownParser.blocks(from: source)
         entries[source] = blocks
         return blocks

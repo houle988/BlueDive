@@ -19,6 +19,8 @@ struct ReassociationCandidate: Identifiable {
     let id: String
     let serial: String
     let computerName: String
+    /// The name the icon is picked from (the catalog model's, as in the known-device list).
+    let iconName: String
     let family: DeviceFamily?
     let modelID: UInt32
     let lastSynced: Date
@@ -74,8 +76,11 @@ struct BluetoothScannerView: View {
         syncState.isActive || (weatherFetchStatus?.isRunning ?? false)
     }
     @State var connectedDeviceName: String?
+    /// While connecting: the wait a dive computer needs before its first command (Halcyon
+    /// Symbios), shown as a filling bar; nil when there is none.
+    @State var devicePreparingInterval: ClosedRange<Date>?
     @State var downloadAllDives: Bool = false
-    @AppStorage("filterUnusedTanks") var filterUnusedTanks: Bool = false
+    @AppStorage("filterUnusedTanks") var filterUnusedTanks: Bool = UserPreferences.Defaults.filterUnusedTanks
     @AppStorage("syncDeviceClock") var syncDeviceClock: Bool = true
     /// The app-wide diver filter. Read only as a fallback hint when seeding the import cutoff
     /// for a device whose owning diver cannot be resolved; nothing here writes to it.
@@ -102,7 +107,11 @@ struct BluetoothScannerView: View {
     /// the download succeeds).
     @State var pendingReassociationPruneRestore: [StoredDevice]? = nil
     @State var deviceToDelete: DeviceFingerprint?
+    /// The known device whose Edit sheet is shown (swipe right or context menu).
+    @State var deviceToEdit: KnownDeviceSnapshot?
     @State var showingDeleteConfirmation = false
+    /// A backup dive computer was tapped while Sync device clock is off: nothing to do.
+    @State var backupWithoutClockSync: String?
     @State var modelOverrides: [String: ComputerModel] = [:]
     @State var peripheralForModelPicker: DiscoveredDevice?
     @State var showInfo = false
@@ -164,7 +173,7 @@ struct BluetoothScannerView: View {
         switch state {
         case .connecting, .downloading, .importing:
             return true
-        case .idle, .scanning, .completed, .error:
+        case .idle, .scanning, .completed, .backupComputer, .error:
             return false
         }
     }
@@ -190,21 +199,23 @@ struct BluetoothScannerView: View {
         }
     }
 
-    // Keys are lowercased for case-insensitive lookup (some devices report mixed-case serials).
+    // Keys are lowercased for case-insensitive lookup (some devices report mixed-case serials); a
+    // serial typed in decimal is also keyed by its hexadecimal form (`gearComputerSerialKeys`).
     var diverNameBySerial: [String: String] {
         var map: [String: String] = [:]
         var ambiguous = Set<String>()
         for gear in gearComputers {
             guard let rawSerial = gear.serialNumber else { continue }
-            let serial = rawSerial.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let name = gear.diverName.trimmingCharacters(in: .whitespaces)
-            guard !serial.isEmpty, !name.isEmpty else { continue }
-            if ambiguous.contains(serial) { continue }
-            if let existing = map[serial], existing != name {
-                ambiguous.insert(serial)
-                map.removeValue(forKey: serial)
-            } else {
-                map[serial] = name
+            guard !name.isEmpty else { continue }
+            for serial in gearComputerSerialKeys(rawSerial) {
+                if ambiguous.contains(serial) { continue }
+                if let existing = map[serial], existing != name {
+                    ambiguous.insert(serial)
+                    map.removeValue(forKey: serial)
+                } else {
+                    map[serial] = name
+                }
             }
         }
         return map
@@ -259,7 +270,7 @@ struct BluetoothScannerView: View {
                     : String(format: NSLocalizedString("Do you want to import %lld dives from your dive computer?", bundle: .forAppLanguage(), comment: "An alert message asking the user to confirm importing multiple dives from their dive computer."), downloadedDives.count)
                 let cutoffNote = cutoffAlertNote()
                 let partial = isPartialSync
-                    ? "\n\n" + NSLocalizedString("Sync was incomplete — one or more older dives on the device could not be read.", bundle: .forAppLanguage(), value: "Sync was incomplete — one or more older dives on the device could not be read.", comment: "Note appended to the import confirmation alert when a BLE sync completed only partially due to a protocol error on the dive computer (e.g. a corrupt dive slot).")
+                    ? "\n\n" + NSLocalizedString("Sync was incomplete — one or more older dives on the device could not be read.", bundle: .forAppLanguage(), value: "Sync was incomplete — one or more older dives on the device could not be read.", comment: "Note appended to the import confirmation alert and shown on the Bluetooth sync results when a BLE sync completed only partially: a protocol error on the dive computer (e.g. a corrupt dive slot) or a timeout after some dives were downloaded.")
                     : ""
                 let saveError = importSaveErrorMessage.map {
                     "\n\n" + String(format: NSLocalizedString("Previous save failed:\n%@", bundle: .forAppLanguage(), value: "Previous save failed:\n%@", comment: "Note appended to the import confirmation alert when re-presented after a save failure. %@ is the system error description explaining why the previous import save did not complete."), $0)
@@ -321,6 +332,16 @@ struct BluetoothScannerView: View {
                 let newValue = Self.isTeardownUnsafe(newState)
                 if isTeardownUnsafe != newValue {
                     isTeardownUnsafe = newValue
+                }
+            }
+            .alert("Backup Dive Computer", isPresented: Binding(
+                get: { backupWithoutClockSync != nil },
+                set: { if !$0 { backupWithoutClockSync = nil } }
+            )) {
+                Button("OK", role: .cancel) { backupWithoutClockSync = nil }
+            } message: {
+                if let name = backupWithoutClockSync {
+                    Text("\(name) is a backup dive computer: its dives are never downloaded. Turn on Sync device clock to set its clock.")
                 }
             }
             .alert("Delete Dive Computer", isPresented: $showingDeleteConfirmation) {

@@ -194,9 +194,13 @@ struct DeviceRow: View {
 
 struct KnownDeviceRow: View {
     let computerName: String
+    /// The name the icon is picked from (the catalog model's, so it follows family + model).
+    var iconName: String? = nil
     let serial: String
     let lastSynced: Date
     let diverName: String?
+    /// A backup dive computer: a sync only sets its clock.
+    var isBackup: Bool = false
     let onTap: () -> Void
 
     @Environment(\.locale) private var locale
@@ -204,12 +208,23 @@ struct KnownDeviceRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                DiveComputerIconView(name: computerName, isSelected: true)
+                DiveComputerIconView(name: iconName ?? computerName, isSelected: true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(computerName)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+                    HStack(spacing: 6) {
+                        Text(computerName)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        if isBackup {
+                            // Its own key: the catalog's "Backup" is a data backup.
+                            Text(verbatim: NSLocalizedString("Backup (dive computer badge)", bundle: .forAppLanguage(), value: "Backup", comment: "Badge on a known dive computer marked as a backup dive computer (a second computer recording the same dives): its dives are never downloaded."))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.orange.opacity(0.15)))
+                        }
+                    }
 
                     if let name = diverName {
                         // Not a Label: in a List/Form row iOS gives a Label's icon a fixed-width
@@ -279,7 +294,7 @@ struct DeviceReassociationPickerSheet: View {
                             dismiss()
                         } label: {
                             HStack(spacing: 12) {
-                                DiveComputerIconView(name: candidate.computerName, isSelected: false)
+                                DiveComputerIconView(name: candidate.iconName, isSelected: false)
                                 VStack(alignment: .leading, spacing: 3) {
                                     if let name = candidate.diverName {
                                         // Not a Label, for the same reason as in KnownDeviceRow.
@@ -322,6 +337,7 @@ struct DeviceReassociationPickerSheet: View {
                         dismiss()
                     } label: {
                         Text("Connect as New Device")
+                            .accentLabelOnMac()
                     }
                     .listRowButton()
                 }
@@ -345,6 +361,9 @@ struct DeviceReassociationPickerSheet: View {
 struct ModelPickerSheet: View {
     let detectedName: String
     let currentOverride: ComputerModel?
+    /// false in Edit Dive Computer: with no device in range there is nothing to auto-detect
+    /// from, so only the catalog models are offered.
+    var showsAutoDetect: Bool = true
     let onSelect: (ComputerModel?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -375,33 +394,36 @@ struct ModelPickerSheet: View {
     var body: some View {
         NavigationStack {
             groupedList {
-                Section {
-                    Button {
-                        onSelect(nil)
-                        dismiss()
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Auto-detect")
-                                    .foregroundStyle(.primary)
-                                Text(detectedName)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if currentOverride == nil {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
-                                    .accessibilityHidden(true)
+                if showsAutoDetect {
+                    Section {
+                        Button {
+                            onSelect(nil)
+                            dismiss()
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Auto-detect")
+                                        .foregroundStyle(.primary)
+                                    Text(detectedName)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if currentOverride == nil {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
+                                        .accessibilityHidden(true)
+                                }
                             }
                         }
+                        .accessibilityAddTraits(currentOverride == nil ? .isSelected : [])
+                        .foregroundStyle(.primary)
+                        .listRowButton()
+                    } header: {
+                        Text("Detected Model")
+                    } footer: {
+                        Text("If the detected model is incorrect, select the correct one below.")
                     }
-                    .accessibilityAddTraits(currentOverride == nil ? .isSelected : [])
-                    .listRowButton()
-                } header: {
-                    Text("Detected Model")
-                } footer: {
-                    Text("If the detected model is incorrect, select the correct one below.")
                 }
 
                 ForEach(groupedModels, id: \.brand) { group in
@@ -426,6 +448,7 @@ struct ModelPickerSheet: View {
                                 }
                             }
                             .accessibilityAddTraits(currentOverride?.name == model.name ? .isSelected : [])
+                            .foregroundStyle(.primary)
                             .listRowButton()
                         }
                     }
@@ -465,7 +488,7 @@ struct SyncedDiveRow: View {
                             .font(.headline)
                             .foregroundStyle(.cyan)
                     }
-                    Text(dive.timestamp, format: .dateTime.day().month().year().hour().minute().locale(locale))
+                    Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(dive.importTimeZone)))
                         .font(.headline)
                 }
 

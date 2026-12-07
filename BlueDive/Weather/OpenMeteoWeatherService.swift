@@ -62,9 +62,12 @@ extension Dive {
 enum OpenMeteoWeatherError: Error {
     /// The request could not be made or completed (no connection, timeout, no HTTP response).
     case requestFailed
-    /// Open-Meteo answered with an error (e.g. rate limit, server error) or a response that
-    /// could not be read.
+    /// Open-Meteo answered with an error (e.g. server error) or a response that could not be
+    /// read.
     case serviceUnavailable
+    /// Open-Meteo refused the request because its free request limit (per minute, hour, day
+    /// or month) was reached (HTTP 429).
+    case rateLimited
     /// Open-Meteo has no data for the dive's date and hour (e.g. a future date).
     case noData
 }
@@ -96,7 +99,7 @@ enum OpenMeteoWeatherService {
         guard let coordinate = coordinate(for: dive) else { throw OpenMeteoWeatherError.noData }
 
         // The start as shown on the dive computer, independent of any time zone.
-        let wallClock = WallClock.components(ofStored: dive.timestamp)
+        let wallClock = dive.clockComponents
         guard let wallClockAsUTC = WallClock.utcCalendar.date(from: wallClock) else { throw OpenMeteoWeatherError.noData }
         // No time zone is more than 14 h ahead of UTC, so a wall-clock time more than 14 h
         // after now is in the future wherever the site is: reject it without sending the
@@ -132,7 +135,7 @@ enum OpenMeteoWeatherService {
             // and looking one up would send the coordinates to another service.
             let siteZone = response.timezone.flatMap(TimeZone.init(identifier:))
                 ?? TimeZone(secondsFromGMT: offset) ?? .gmt
-            guard let instant = WallClock.instant(of: wallClock, in: siteZone) else { continue }
+            guard let instant = diveInstant(clockTime: wallClock, inSiteZone: siteZone) else { continue }
 
             // A dive later than now has no observed weather; the forecast API would return a
             // forecast, which must not be stored as the dive's weather.
@@ -172,6 +175,13 @@ enum OpenMeteoWeatherService {
         }
         if result.isEmpty { throw OpenMeteoWeatherError.noData }
         return result
+    }
+
+    /// The dive's real instant for the weather lookup: the dive computer's clock time
+    /// (`Dive.clockComponents`, read with the dive's import offset, captured before any request so
+    /// the dive is never read after an `await`) in the site's time zone.
+    static func diveInstant(clockTime: DateComponents, inSiteZone siteZone: TimeZone) -> Date? {
+        WallClock.instant(of: clockTime, in: siteZone)
     }
 
     // MARK: Dates (fixed formats: API parameters, not displayed text)
@@ -269,8 +279,9 @@ enum OpenMeteoWeatherService {
     }
 
     /// Returns nil on HTTP 400 (e.g. a date outside the range this API covers), so the caller
-    /// can try the next API. Throws `.serviceUnavailable` on any other non-200 status or an
-    /// unreadable response, and `.requestFailed` (or CancellationError) on a network failure.
+    /// can try the next API. Throws `.rateLimited` on HTTP 429, `.serviceUnavailable` on any
+    /// other non-200 status or an unreadable response, and `.requestFailed` (or
+    /// CancellationError) on a network failure.
     private static func requestHourly(endpoint: String, latitude: Double, longitude: Double,
                                       startDate: String, endDate: String,
                                       fahrenheit: Bool) async throws -> Response? {
@@ -289,7 +300,8 @@ enum OpenMeteoWeatherService {
         guard let url = components.url else { throw OpenMeteoWeatherError.requestFailed }
 
         // Short timeout: the sheet's weather fields and Save stay locked while a fetch runs.
-        let request = URLRequest(url: url, timeoutInterval: 15)
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue(AppUserAgent.value, forHTTPHeaderField: "User-Agent")
         let data: Data
         let response: URLResponse
         do {
@@ -301,6 +313,7 @@ enum OpenMeteoWeatherService {
         guard let http = response as? HTTPURLResponse else { throw OpenMeteoWeatherError.requestFailed }
         // 400 = parameter out of range (date not covered by this API); let the caller move on.
         if http.statusCode == 400 { return nil }
+        if http.statusCode == 429 { throw OpenMeteoWeatherError.rateLimited }
         guard http.statusCode == 200 else { throw OpenMeteoWeatherError.serviceUnavailable }
         do {
             return try JSONDecoder().decode(Response.self, from: data)

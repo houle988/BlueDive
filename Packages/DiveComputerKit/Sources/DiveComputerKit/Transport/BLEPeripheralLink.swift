@@ -59,6 +59,11 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
     private var readyToWrite = false
     private var ioctlRoute: String?
     private var ioctlValue: Data?
+    /// Telit Terminal I/O credit characteristics (Heinrichs Weikamp on FEFB); nil otherwise.
+    private var creditGrantCharacteristic: CBCharacteristic?
+    private var creditIndicateCharacteristic: CBCharacteristic?
+    private var creditIndicating = false
+    private var credits = TerminalIOCredits()
 
     init(central: BLECentral, peripheral: CBPeripheral, advertisedName: String) {
         self.central = central
@@ -151,6 +156,10 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
         DiveComputerLog.shared.log("[BLE CONNECT] Service \(chosen.0 ?? "none preferred"), write \(chosen.1 ?? "?"), " +
                                    "notify \(notify.uuid.uuidString)", level: .info)
 
+        if let creditIndicate = withLock({ creditIndicateCharacteristic }) {
+            try enableCreditIndications(creditIndicate)
+        }
+
         queue.async { [self] in peripheral.setNotifyValue(true, for: notify) }
         let enabled = withLock {
             wait(until: Date(timeIntervalSinceNow: BLETiming.notifyEnableWait)) { !notifying && connected && !cancelled }
@@ -161,7 +170,47 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
         if afterNotify.0 { throw .cancelled }
         if !afterNotify.1 { throw disconnectedError() }
         if !enabled { throw .notificationEnableFailed }
+        if withLock({ creditGrantCharacteristic }) != nil { try sendInitialCredits() }
         DiveComputerLog.shared.log("[BLE CONNECT] Ready: \(advertisedName)", level: .info)
+    }
+
+    /// Telit Terminal I/O: the module opens its serial bridge only once the app subscribes to
+    /// UART Credits TX, then grants credits (DECISIONS L13). Indications first, as Telit's
+    /// guide orders it; a failure fails the open like a data subscription that fails.
+    private func enableCreditIndications(_ characteristic: CBCharacteristic) throws(LinkOpenError) {
+        queue.async { [self] in peripheral.setNotifyValue(true, for: characteristic) }
+        let enabled = withLock {
+            wait(until: Date(timeIntervalSinceNow: BLETiming.notifyEnableWait)) { !creditIndicating && connected && !cancelled }
+        }
+        let after = withLock { (cancelled, connected) }
+        if after.0 { throw .cancelled }
+        if !after.1 { throw disconnectedError() }
+        if !enabled {
+            DiveComputerLog.shared.log("[BLE CONNECT] Terminal I/O credit indications not enabled", level: .warning)
+            throw .notificationEnableFailed
+        }
+    }
+
+    /// The first credit grant, once data notifications are enabled: without it the module
+    /// sends nothing. Later grants are sent from `didUpdateValueFor`.
+    private func sendInitialCredits() throws(LinkOpenError) {
+        let sent = withLock { () -> Bool in
+            guard let characteristic = creditGrantCharacteristic else { return false }
+            let grant = credits.initialGrant()
+            queue.async { [self] in peripheral.writeValue(Data([grant]), for: characteristic, type: .withResponse) }
+            return wait(until: Date(timeIntervalSinceNow: BLETiming.writeConfirmation)) {
+                credits.grantInFlight && connected && !cancelled
+            }
+        }
+        let after = withLock { (cancelled, connected, credits.remaining) }
+        if after.0 { throw .cancelled }
+        if !after.1 { throw disconnectedError() }
+        // A refused grant takes its credits back (remaining 0).
+        guard sent, after.2 > 0 else {
+            DiveComputerLog.shared.log("[BLE CONNECT] Terminal I/O credits not granted", level: .warning)
+            throw .notificationEnableFailed
+        }
+        DiveComputerLog.shared.log("[BLE CONNECT] Terminal I/O credits granted: \(after.2)", level: .info)
     }
 
     /// Why the link dropped while it was being set up: some dive computers accept the link
@@ -193,18 +242,29 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
         let deadline = start.addingTimeInterval(timeout)
         while true {
             if cancelled { return .cancelled }
-            if let data = takeQueued(maximum: maximum) { return .data(data) }
+            if let data = takeQueued(maximum: maximum) { return delivered(data, since: start) }
             if !connected { return .failed }
             // A cancel during the close (closingAfterCancel) shortens a read already waiting.
             let limit = closingAfterCancel
                 ? min(deadline, start.addingTimeInterval(BLETiming.closeAfterCancelReadLimit)) : deadline
             if poll || !condition.wait(until: limit) {
-                if let data = takeQueued(maximum: maximum) { return .data(data) }
+                if let data = takeQueued(maximum: maximum) { return delivered(data, since: start) }
                 if !connected { return .failed }
                 DiveComputerLog.shared.log("[BLE READ] Timeout after \(limit.timeIntervalSince(start)) s (\(maximum) bytes requested)", level: .debug)
                 return .timeout
             }
         }
+    }
+
+    /// Returns the data of a read, and logs a reply that arrived only after
+    /// `BLETiming.slowReplyThreshold`: a trace then tells a late reply (which a longer read
+    /// timeout gets through) from a lost one (which only a retry does). Call with the lock held.
+    private func delivered(_ data: Data, since start: Date) -> LinkRead {
+        let waited = Date().timeIntervalSince(start)
+        if waited >= BLETiming.slowReplyThreshold {
+            DiveComputerLog.shared.log("[BLE READ] Slow reply: \(String(format: "%.1f", waited)) s (\(data.count) bytes)", level: .info)
+        }
+        return .data(data)
     }
 
     /// The next queued bytes; the first data returned ends the first-read floor. Call with
@@ -378,6 +438,7 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
             if connected { lastDisconnectError = error }
             connected = false
             notifying = false
+            creditIndicating = false
             condition.broadcast()
         }
     }
@@ -395,6 +456,10 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
             writeCharacteristic = nil
             notifyCharacteristic = nil
             characteristicsByUUID = [:]
+            creditGrantCharacteristic = nil
+            creditIndicateCharacteristic = nil
+            creditIndicating = false
+            credits = TerminalIOCredits()
         }
         for service in services where !BLEServiceCatalog.isExcluded(service.uuid.uuidString) {
             peripheral.discoverCharacteristics(nil, for: service)
@@ -428,6 +493,9 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
             if preferredService != nil {
                 writeCharacteristic = selection.write.flatMap { byUUID[$0] }
                 notifyCharacteristic = selection.notify.flatMap { byUUID[$0] }
+                let terminalIO = BLECharacteristicSelector.terminalIOCredits(among: characteristics.map { $0.uuid.uuidString })
+                creditGrantCharacteristic = terminalIO.flatMap { byUUID[$0.grant] }
+                creditIndicateCharacteristic = terminalIO.flatMap { byUUID[$0.indicate] }
             } else {
                 if writeCharacteristic == nil { writeCharacteristic = selection.write.flatMap { byUUID[$0] } }
                 if notifyCharacteristic == nil { notifyCharacteristic = selection.notify.flatMap { byUUID[$0] } }
@@ -442,6 +510,7 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
         }
         withLock {
             if characteristic == notifyCharacteristic { notifying = characteristic.isNotifying }
+            if characteristic == creditIndicateCharacteristic { creditIndicating = characteristic.isNotifying }
             condition.broadcast()
         }
     }
@@ -454,23 +523,43 @@ final class BLEPeripheralLink: NSObject, CBPeripheralDelegate, SessionLink, @unc
         guard let value = characteristic.value else { return }
         let uuid = characteristic.uuid.uuidString
         DiveComputerLog.shared.logPacket(.inbound, data: value, characteristicUUID: uuid)
-        withLock {
+        let creditGrant = withLock { () -> (CBCharacteristic, UInt8)? in
+            defer { condition.broadcast() }
             if let route = ioctlRoute, route == BLEServiceCatalog.normalized(uuid) {
                 // Characteristic reads (Cressi version info) never enter the data queue.
                 ioctlValue = value
+            } else if characteristic == creditIndicateCharacteristic {
+                // The module's own credits: not counted (TerminalIOCredits), never data.
             } else if characteristic != notifyCharacteristic {
                 // A characteristic-read reply that arrived after its ioctl timed out: not data.
                 DiveComputerLog.shared.log("[BLE READ] Ignored late value from \(uuid)", level: .debug)
             } else {
                 packets.append(value)
                 lastPacketAt = Date()
+                if let grantCharacteristic = creditGrantCharacteristic, let grant = credits.notificationReceived() {
+                    return (grantCharacteristic, grant)
+                }
             }
-            condition.broadcast()
+            return nil
+        }
+        // Telit Terminal I/O top-up, outside the lock (already on the central's queue).
+        if let (grantCharacteristic, grant) = creditGrant {
+            peripheral.writeValue(Data([grant]), for: grantCharacteristic, type: .withResponse)
+            DiveComputerLog.shared.log("[BLE CREDITS] Granted \(grant)", level: .debug)
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         withLock {
+            if characteristic == creditGrantCharacteristic {
+                // A credit grant, not one of libdivecomputer's writes.
+                if let error {
+                    DiveComputerLog.shared.log("[BLE WRITE] Credit grant refused: \(error.localizedDescription)", level: .warning)
+                }
+                credits.grantCompleted(succeeded: error == nil)
+                condition.broadcast()
+                return
+            }
             if let error { lastWriteError = error }
             pendingWriteCallbacks = max(0, pendingWriteCallbacks - 1)
             condition.broadcast()

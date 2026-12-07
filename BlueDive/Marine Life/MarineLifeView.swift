@@ -280,7 +280,7 @@ struct MarineLifeView: View {
     /// - Returns: false when the pass was cancelled or superseded (nothing was published).
     private func computeStats() async -> Bool {
         typealias Accumulator = (name: String, scientific: String?, category: String?, speciesID: PersistentIdentifier?,
-                                 entryCount: Int, dives: Set<UUID>, last: Date?, casings: [String: Int],
+                                 entryCount: Int, dives: Set<UUID>, last: LatestSighting?, casings: [String: Int],
                                  qtyCounts: [SightingQuantity: Int], otherNames: Set<String>)
 
         // Dive numbers for the pages pushed from here, once per pass.
@@ -338,7 +338,7 @@ struct MarineLifeView: View {
                 existing.entryCount += 1
                 existing.qtyCounts[SightingQuantity.from(count: value.count), default: 0] += 1
                 existing.dives.insert(value.diveID)
-                existing.last = max(existing.last ?? value.timestamp, value.timestamp)
+                existing.last = LatestSighting.latest(existing.last, value.timestamp, offset: value.importUTCOffsetSeconds)
                 byKey[key] = existing
             } else {
                 let key = "n:\(value.name.lowercased())"
@@ -346,7 +346,7 @@ struct MarineLifeView: View {
                 existing.entryCount += 1
                 existing.qtyCounts[SightingQuantity.from(count: value.count), default: 0] += 1
                 existing.dives.insert(value.diveID)
-                existing.last = max(existing.last ?? value.timestamp, value.timestamp)
+                existing.last = LatestSighting.latest(existing.last, value.timestamp, offset: value.importUTCOffsetSeconds)
                 let newCount = existing.casings[value.name, default: 0] + 1
                 existing.casings[value.name] = newCount
                 // Keep most-frequent casing as display name
@@ -377,7 +377,7 @@ struct MarineLifeView: View {
                 speciesID: value.speciesID,
                 entryCount: value.entryCount,
                 diveCount: value.dives.count,
-                lastSeen: value.last,
+                lastSeen: value.last?.calendarDate,
                 diveIDs: value.dives,
                 quantityCounts: value.qtyCounts,
                 otherNames: value.otherNames.sorted(),
@@ -1282,7 +1282,8 @@ struct UnlinkedSightingsView: View {
                     } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(dive.timestamp, format: .dateTime.day().month().year().hour().minute().locale(locale))
+                                Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale)
+                                    .inTimeZone(dive.importTimeZone)))
                                     .font(.subheadline.weight(.semibold))
                                 if !dive.siteName.isEmpty {
                                     Text(verbatim: dive.siteName)
@@ -1721,4 +1722,20 @@ private struct MarineLifeStatChip: View {
 #Preview {
     MarineLifeView()
         .modelContainer(for: Dive.self, inMemory: true)
+}
+
+/// A species' latest sighting for Marine Life's "last seen": the one whose dive started last
+/// (`timestamp`, never `calendarDate`), with that dive's import offset, which gives the month shown.
+struct LatestSighting: Equatable {
+    let timestamp: Date
+    let importUTCOffsetSeconds: Int?
+
+    /// `current`, or the sighting at `timestamp` when it started later.
+    static func latest(_ current: LatestSighting?, _ timestamp: Date, offset: Int?) -> LatestSighting {
+        if let current, current.timestamp >= timestamp { return current }
+        return LatestSighting(timestamp: timestamp, importUTCOffsetSeconds: offset)
+    }
+
+    /// The dive computer's clock day of the sighting (`WallClock.calendarDate`).
+    var calendarDate: Date { WallClock.calendarDate(of: timestamp, offsetSeconds: importUTCOffsetSeconds) }
 }

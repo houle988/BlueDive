@@ -9,7 +9,7 @@ struct MoveDiverSheet: View {
     @Environment(\.locale) private var locale
 
     @State private var targetName: String
-    @AppStorage("autoSequenceEnabled") private var autoSequenceEnabled = false
+    @AppStorage("autoSequenceEnabled") private var autoSequenceEnabled = UserPreferences.Defaults.autoSequenceEnabled
     let originalTrimmedName: String
 
     init(dive: Dive) {
@@ -79,7 +79,7 @@ struct MoveDiverSheet: View {
                 Image(systemName: "calendar")
                     .foregroundStyle(.indigo)
                     .frame(width: 24)
-                Text(dive.timestamp, format: .dateTime.day().month().year().hour().minute().locale(locale))
+                Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(dive.importTimeZone)))
                     .foregroundStyle(.primary)
             }
 

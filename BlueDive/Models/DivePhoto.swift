@@ -33,6 +33,11 @@ final class DivePhoto {
     /// EXIF `DateTimeOriginal` (or `DateTimeDigitized`) read as wall-clock time and stored with
     /// the same convention as `Dive.timestamp` (`WallClock.storedDate`). Raw: never adjusted.
     var captureDate: Date?
+    /// The UTC offset, in seconds east of UTC, `captureDate` was stored with (the importing
+    /// device's zone at the capture time), so it reads back as the camera's clock time in any
+    /// time zone, like `Dive.importUTCOffsetSeconds`. Nil for photos imported before it existed,
+    /// which are read in the device's current zone as before.
+    var importUTCOffsetSeconds: Int?
     /// EXIF `SubSecTimeOriginal` (or `SubSecTimeDigitized`), as written ("37"). Tells two shots
     /// taken in the same second apart when a re-imported file is matched to a stored photo.
     var captureSubsecond: String?
@@ -122,9 +127,9 @@ extension DivePhoto {
     /// downloaded profile). A photo without a capture time is not on the profile.
     func profileOffset(in dive: Dive) -> Double? {
         guard let captureDate else { return nil }
-        return PhotoTiming.profileOffset(capture: WallClock.components(ofStored: captureDate),
+        return PhotoTiming.profileOffset(storedCapture: captureDate, captureOffset: importUTCOffsetSeconds,
                                          clockAdjustment: clockAdjustmentSeconds,
-                                         diveStart: dive.timestamp,
+                                         diveStart: dive.timestamp, diveImportOffset: dive.importUTCOffsetSeconds,
                                          durationSeconds: dive.profileDurationSeconds)
     }
 }

@@ -16,6 +16,8 @@ final class FingerprintXMLParser: NSObject, XMLParserDelegate {
         var modelID: UInt32
         var fingerprintData: Data
         var updatedAt: Date?
+        /// `<isBackupComputer>`; false when the element is absent (older exports).
+        var isBackupComputer: Bool = false
     }
 
     enum ParseError: Error {
@@ -43,6 +45,7 @@ final class FingerprintXMLParser: NSObject, XMLParserDelegate {
     private var tempModelID: UInt32?
     private var tempFingerprint: Data?
     private var tempUpdatedAt: Date?
+    private var tempIsBackup: Bool?
 
     // MARK: - Date Formatter
 
@@ -140,6 +143,10 @@ final class FingerprintXMLParser: NSObject, XMLParserDelegate {
                 hasInvalidValue = true
             }
         case "updatedAt":    tempUpdatedAt = dateFormatter.date(from: text)
+        case "isBackupComputer":
+            // Anything but true/1 reads as a main dive computer: the flag only ever stops a
+            // download, so an unreadable value must not refuse the whole file.
+            tempIsBackup = ["true", "1"].contains(text.lowercased())
         case "device":
             let parsed = ParsedDevice(
                 serial: tempSerial ?? "",
@@ -147,7 +154,8 @@ final class FingerprintXMLParser: NSObject, XMLParserDelegate {
                 familyID: tempFamilyID ?? "",
                 modelID: tempModelID ?? 0,
                 fingerprintData: tempFingerprint ?? Data(),
-                updatedAt: tempUpdatedAt
+                updatedAt: tempUpdatedAt,
+                isBackupComputer: tempIsBackup ?? false
             )
             devices.append(parsed)
             isInDevice = false
@@ -165,25 +173,6 @@ final class FingerprintXMLParser: NSObject, XMLParserDelegate {
         tempModelID = nil
         tempFingerprint = nil
         tempUpdatedAt = nil
-    }
-}
-
-// MARK: - Hex Helper
-
-private extension Data {
-    /// Decodes a hex string ("0a1b2c…", spaces allowed). An empty string is an empty fingerprint.
-    init?(fingerprintHex hex: String) {
-        let cleaned = hex.replacingOccurrences(of: " ", with: "")
-        // UInt8(_:radix:) accepts a leading "+"/"-", so require hex digits only.
-        guard cleaned.count % 2 == 0, cleaned.allSatisfy(\.isHexDigit) else { return nil }
-        var data = Data()
-        var index = cleaned.startIndex
-        while index < cleaned.endIndex {
-            let next = cleaned.index(index, offsetBy: 2)
-            guard let byte = UInt8(cleaned[index..<next], radix: 16) else { return nil }
-            data.append(byte)
-            index = next
-        }
-        self = data
+        tempIsBackup = nil
     }
 }

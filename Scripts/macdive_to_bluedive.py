@@ -4,8 +4,27 @@ macdive_to_bluedive.py
 Convert a MacDive SQLite database to BlueDive XML files.
 
 Usage:
+    python3 macdive_to_bluedive.py
     python3 macdive_to_bluedive.py <input.sqlite> <output.xml> --export <type> [options]
     python3 macdive_to_bluedive.py <input.sqlite> --schema
+
+Wizard (no arguments, run in Terminal; from another program the usage is printed as before):
+    Asks for everything step by step: finds MacDive's database (~/Library/Application
+    Support/MacDive) and the newest MacDive XML exports (Desktop, Documents, Downloads),
+    asks what to convert and the options below (with the command line's defaults: the
+    tank options stay off unless turned on), shows the equivalent command lines, then
+    writes Gear, Certifications, Species and Dives .bluedive files (plus Dives.log) to a
+    new folder ("BlueDive Migration <date>" on the Desktop by default) and lists the order
+    in which to import them.  It asks to quit MacDive first, so its latest changes are in
+    the database file.  The files are the same as those of the printed commands.
+
+The MacDive database is always opened read-only: the database and its -wal file are never
+written (SQLite may create the -shm index file beside them, as MacDive itself does when
+it opens the database).  When SQLite cannot open it read-only (a WAL database whose -wal
+file is missing, e.g. a database copied without the files beside it, or whose -shm file is
+missing in a folder that is not writable), its files are copied once to a temporary folder, read from there and deleted at the end (also when
+Terminal is closed or the script is stopped).  Any other error, e.g. "database is locked"
+while MacDive is writing to it, stops the conversion with a message instead of copying.
 
 Export types:
     dives           Dive log with associated gear and profile samples  (default)
@@ -146,14 +165,19 @@ Profile-to-dive matching:
     span_mismatch, outscored) are printed at the end.
 
 Raw dive computer data (ZRAWDATA, decoded with libdivecomputer):
-    On the first dive with raw data, the script checks the libdivecomputer folder of the
-    BlueDive LibDCSwift fork (https://github.com/houle988/libdc-swift/tree/main/libdivecomputer).
-    When there is no cached copy, or the folder has a newer commit, it downloads the folder
-    and compiles it with the Xcode command-line tools (xcode-select --install) into
-    ~/Library/Caches/BlueDive/macdive_to_bluedive/.  Offline, the cached copy is used;
-    without one, raw data is not decoded.  libdivecomputer runs in a separate worker
-    process: a dive on which it crashes or takes more than 60 s is logged as not decodable,
-    and after two such failures on one computer model that model is skipped.
+    On the first dive with raw data, the script uses the libdivecomputer copy vendored in
+    BlueDive's DiveComputerKit package (Packages/DiveComputerKit/Sources/CLibDiveComputer),
+    the same library as the app's Bluetooth import.  Run from a BlueDive git checkout, it
+    compiles that checkout's copy (uncommitted changes included) when its sources differ
+    from the cached build, without network access.  Run on its own, it checks the folder on
+    GitHub (https://github.com/houle988/BlueDive, main branch) and, when there is no cached
+    copy or the folder has a different last commit, downloads it.  Either copy is compiled
+    with the Xcode command-line tools (xcode-select --install) into
+    ~/Library/Caches/BlueDive/macdive_to_bluedive/.  When the build or the online check
+    fails (e.g. offline), the cached copy is used; without one, raw data is not decoded.
+    A cached build of the older LibDCSwift copy is not used.  libdivecomputer runs in a
+    separate worker process: a dive on which it crashes or takes more than 60 s is logged as
+    not decodable, and after two such failures on one computer model that model is skipped.
 
     Raw data is used for a dive only when it agrees with MacDive: max depth within 0.5 m of
     MacDive's XML profile (or of the dive record when there is none) and a profile not more
@@ -245,9 +269,12 @@ Output:
     species → <output> (a species catalogue file; name it .bluedive to open it in BlueDive)
              and a summary on screen.
 
-    Note: run this script on the same Mac where you will import into BlueDive.  All
-    date strings in the output are written in the local timezone of the machine
-    running the script, which is what the BlueDive XML parser expects.
+    Note: run this script on the same Mac where you will import into BlueDive.  A dive
+    start is written in the time zone MacDive shows the dive in (ZDIVE.ZTIMEZONE), with
+    that zone's offset (<importUTCOffsetSeconds>) and identifier (<importTimeZone>), so
+    BlueDive shows the same time and day as MacDive; a dive without one, and every other
+    date (gear, certifications), is written in the local timezone of the machine running
+    the script, which is what the BlueDive XML parser expects without an offset.
 
 Examples:
     python3 macdive_to_bluedive.py MacDive.sqlite dives.xml --export dives \\
@@ -278,9 +305,12 @@ Requirements: Python 3.8+  (no third-party packages needed)
 import argparse
 import base64
 import bisect
+import collections
+import io
 import json
 import math
 import os
+import plistlib
 import re
 import sqlite3
 import struct
@@ -290,6 +320,7 @@ import unicodedata
 import uuid as _uuid_mod
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -301,7 +332,7 @@ COREDATA_EPOCH = datetime(2001, 1, 1, tzinfo=timezone.utc)
 # BlueDive version and build the exported files are written for, in the same
 # "version (build)" form as the app's own exports (<metadata><version>).
 # ---------------------------------------------------------------------------
-BLUEDIVE_VERSION = "2.1 (156)"
+BLUEDIVE_VERSION = "2.3 (173)"
 
 
 def coredata_to_str(ts):
@@ -310,6 +341,86 @@ def coredata_to_str(ts):
         return ""
     dt = COREDATA_EPOCH + timedelta(seconds=float(ts))
     return dt.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _fixed_offset_seconds(name):
+    """Seconds east of UTC of a fixed-offset zone as Apple names it (GMT+0200, GMT-0530,
+    GMT+2, UTC+02:00), or None for any other name."""
+    m = re.fullmatch(r"(?:GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?", name)
+    if not m:
+        return None
+    hours, minutes = int(m.group(2)), int(m.group(3) or 0)
+    if minutes > 59:
+        return None
+    return (1 if m.group(1) == "+" else -1) * (hours * 3600 + minutes * 60)
+
+
+def macdive_time_zone(blob):
+    """The time zone MacDive shows a dive in (ZDIVE.ZTIMEZONE, an NSKeyedArchiver-archived
+    NSTimeZone: its name in NS.name, its rules in NS.data), as (tzinfo, identifier, name):
+
+    - a time zone database name (Europe/Zurich, GMT): its ZoneInfo, identifier = the name; a
+      name this Mac's database lacks: the rules archived with it, with no identifier;
+    - a fixed offset as Apple names it (GMT+0200, GMT+2, UTC+02:00, archived without rules):
+      that offset, with no identifier (BlueDive keeps it as an offset only);
+    - a name none of these reads: (None, None, name), counted in the summary.
+
+    None when the dive has no zone or the archive cannot be read."""
+    if not blob:
+        return None
+    try:
+        archive = plistlib.loads(bytes(blob))
+        objects = archive["$objects"]
+        def deref(value):
+            return objects[value.data] if isinstance(value, plistlib.UID) else value
+        root = deref(archive["$top"]["root"])
+        name = deref(root["NS.name"])
+        if isinstance(name, dict):      # a name archived as a string object of its own
+            name = name.get("NS.string")
+        data = deref(root.get("NS.data"))
+        if isinstance(data, dict):
+            data = data.get("NS.data")
+    except Exception:
+        return None
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        return ZoneInfo(name), name, name
+    except Exception:
+        pass
+    if isinstance(data, (bytes, bytearray)) and data:
+        try:
+            # Unknown to this Mac's time zone database, so to BlueDive on it: offset only.
+            return ZoneInfo.from_file(io.BytesIO(bytes(data)), key=name), None, name
+        except Exception:
+            pass
+    offset = _fixed_offset_seconds(name)
+    if offset is not None:
+        return timezone(timedelta(seconds=offset)), None, name
+    return None, None, name
+
+
+def dive_date_and_offset(ts, zone):
+    """A dive start for <date>, with its BlueDive import offset and zone identifier
+    (`zone` as returned by `macdive_time_zone`).
+
+    With MacDive's zone, the start is written as the clock time MacDive shows (ZRAWDATE, a
+    real moment, read in that zone), with the zone's offset at that moment as
+    <importUTCOffsetSeconds> and its identifier as <importTimeZone>, so BlueDive shows the
+    same time and day as MacDive wherever the logbook is viewed. The offset is written only
+    when BlueDive accepts it (a whole quarter hour within ±14 h). Without a zone, the start is
+    written in the local timezone of the machine running the script, with no offset, as
+    before."""
+    if ts is None or ts == 0:
+        return "", None, None
+    instant = COREDATA_EPOCH + timedelta(seconds=float(ts))
+    tzinfo, identifier = (zone[0], zone[1]) if zone else (None, None)
+    if tzinfo is not None:
+        local = instant.astimezone(tzinfo)
+        offset = int(local.utcoffset().total_seconds())
+        if abs(offset) <= 14 * 3600 and offset % 900 == 0:
+            return local.strftime("%Y-%m-%d %H:%M:%S"), offset, identifier
+    return instant.astimezone().strftime("%Y-%m-%d %H:%M:%S"), None, None
 
 
 def fmt_double(v):
@@ -414,6 +525,113 @@ def base64_block(name, data, indent=4):
     lines += [f"{inner}{c}" for c in chunks]
     lines.append(f"{pad}</{name}>")
     return lines
+
+
+# ---------------------------------------------------------------------------
+# Database access (read-only)
+# ---------------------------------------------------------------------------
+
+class MacDiveDBError(Exception):
+    """MacDive's database cannot be read; the message is shown to the user."""
+
+
+_TEMP_DB_COPIES: dict = {}   # source database → its temporary copy, made once per run
+_TEMP_DB_FOLDERS: list = []
+
+
+def _remove_temp_db_folders():
+    import shutil
+    for folder in _TEMP_DB_FOLDERS:
+        shutil.rmtree(folder, ignore_errors=True)
+    _TEMP_DB_FOLDERS.clear()
+    _TEMP_DB_COPIES.clear()
+
+
+def _register_temp_db_cleanup():
+    """Delete the temporary copies at exit (see install_stop_signal_handlers for SIGHUP/SIGTERM)."""
+    import atexit
+    atexit.register(_remove_temp_db_folders)
+
+
+class StopRequested(SystemExit):
+    """The script was told to stop (Terminal closed, or `kill`): never treated as one failed file."""
+
+
+def install_stop_signal_handlers():
+    """
+    End the script through a normal exit when Terminal is closed (SIGHUP) or it is stopped
+    (SIGTERM): those signals otherwise end Python without running atexit, which deletes the
+    temporary database copy (the whole logbook) and stops the libdivecomputer worker.
+    Installed once at start-up, so every run stops the same way.
+    """
+    import signal
+
+    def stop(signum, frame):
+        raise StopRequested(128 + signum)
+
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        try:
+            if signal.getsignal(sig) is signal.SIG_DFL:
+                signal.signal(sig, stop)
+        except (ValueError, OSError):
+            pass   # not the main thread, or not supported
+
+
+def open_macdive_db(path):
+    """
+    Open MacDive's database for reading only, so the script can never change it.
+
+    MacDive's database is in WAL mode: a read-only connection creates the -shm index file when
+    it is missing (as any reader does; the database and -wal are not written), and cannot open
+    the database ("unable to open database file") when its -wal file is missing (e.g. a
+    database copied without the files beside it), or its -shm file is missing in a folder that
+    is not writable. Only then is it read from a copy of its files (.sqlite, -wal, -shm) in a temporary folder, made once
+    per run and deleted when the script ends; the original is still never written to. Any
+    other error (e.g. "database is locked" while MacDive writes to it) stops with a message:
+    copying a database being written could give a mix of old and new pages.
+    Raises MacDiveDBError when the database cannot be read.
+    """
+    src = Path(path).expanduser().resolve()
+    if src in _TEMP_DB_COPIES:
+        return sqlite3.connect(str(_TEMP_DB_COPIES[src]))
+    con = None
+    try:
+        con = sqlite3.connect(f"{src.as_uri()}?mode=ro", uri=True)
+        con.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        return con
+    except sqlite3.OperationalError as exc:
+        if con is not None:
+            con.close()
+        if "unable to open database file" not in str(exc):
+            raise MacDiveDBError(f"cannot read {src}: {exc}. If MacDive is open, quit it and try again.")
+        reason = exc
+    except sqlite3.Error as exc:
+        if con is not None:
+            con.close()
+        if "not a database" in str(exc):
+            raise MacDiveDBError(f"{src} is not a SQLite database.")
+        raise MacDiveDBError(f"cannot read {src}: {exc}.")
+
+    if not os.access(src, os.R_OK):
+        raise MacDiveDBError(f"cannot read {src}: permission denied. Check the file's permissions, "
+                             f"or allow Terminal in System Settings → Privacy & Security → Full Disk Access.")
+    import shutil, tempfile
+    try:
+        folder = tempfile.mkdtemp(prefix="macdive_to_bluedive-")
+        if not _TEMP_DB_FOLDERS:
+            _register_temp_db_cleanup()
+        _TEMP_DB_FOLDERS.append(folder)
+        copy = Path(folder) / src.name
+        for suffix in ("", "-wal", "-shm"):
+            part = Path(f"{src}{suffix}")
+            if part.exists():
+                shutil.copyfile(part, f"{copy}{suffix}")
+    except OSError as exc:
+        raise MacDiveDBError(f"cannot read {src}: {exc}")
+    print(f"  Note: the database could not be opened read-only ({reason}); "
+          f"reading a temporary copy instead.")
+    _TEMP_DB_COPIES[src] = copy
+    return sqlite3.connect(str(copy))
 
 
 # ---------------------------------------------------------------------------
@@ -987,20 +1205,21 @@ def attach_events_to_samples(samples, events):
 # libdivecomputer — decodes MacDive's ZRAWDATA (raw dive computer download)
 # ---------------------------------------------------------------------------
 #
-# The library is the copy vendored in the BlueDive LibDCSwift fork, so migrated dives are
-# decoded by the same parser as the app's Bluetooth import. It is downloaded from GitHub and
-# compiled with the Xcode command-line tools (cc) into a per-user cache on each run when the
-# fork's libdivecomputer folder has a newer commit than the cached build.
+# The library is the copy vendored in BlueDive's DiveComputerKit package, so migrated dives
+# are decoded by the same parser as the app's Bluetooth import. When the script runs from a
+# BlueDive git checkout, that checkout's copy is compiled; otherwise the copy on GitHub's main
+# branch is downloaded. Either is compiled with the Xcode command-line tools (cc) into a
+# per-user cache, rebuilt only when the sources differ from the cached build.
 
-LIBDC_REPO     = "houle988/libdc-swift"
+LIBDC_REPO     = "houle988/BlueDive"
 LIBDC_BRANCH   = "main"
-LIBDC_FOLDER   = "libdivecomputer"
+LIBDC_FOLDER   = "Packages/DiveComputerKit/Sources/CLibDiveComputer"
 LIBDC_CACHE    = Path.home() / "Library" / "Caches" / "BlueDive" / "macdive_to_bluedive"
 _HTTP_TIMEOUT  = 10
 _LIBDC_DECODE_TIMEOUT = 60   # seconds per dive before the decoding worker is stopped
 
 # libdivecomputer SAMPLE_EVENT_* → BlueDive sample event, the same mapping as the app's
-# Bluetooth import (LibDCSwift GenericParser + BluetoothScannerView.convertDiveEvent).
+# Bluetooth import (DiveComputerKit DiveParser + DiveImportMapper.convertDiveEvent).
 _LIBDC_EVENT_MAP = {
     1:  "decoStop",      # SAMPLE_EVENT_DECOSTOP
     3:  "ascent",        # SAMPLE_EVENT_ASCENT
@@ -1028,13 +1247,24 @@ _DC_USAGE_OXYGEN, _DC_USAGE_DILUENT = 1, 2   # dc_usage_t: the computer's role f
 # dc_family_t of the backends that report DC_SAMPLE_SETPOINT in every sample while a setpoint
 # is in effect and omit it otherwise (e.g. Shearwater on open-circuit bailout): Shearwater
 # Predator / Petrel, DiveSystem iDive, TecDiving DiveComputer.eu, McLean Extreme. Other
-# backends report it only when it changes. Same list as LibDCSwift's
-# GenericParser.reportsSetpointEverySample(_:), so migrated dives match a Bluetooth download.
+# backends report it only when it changes. Same list as DiveComputerKit's behavioural spec
+# (Docs/BEHAVIOURAL_SPEC.md §6, step 3), so migrated dives match a Bluetooth download.
+# DiveParser.reportsSetpointEverySample(_:) lists only the families the app can download
+# (Shearwater Petrel, DiveSystem, McLean); Predator and TecDiving are kept here for MacDive's
+# USB downloads.
 _SETPOINT_EVERY_SAMPLE_FAMILIES = {(10 << 16), (10 << 16) + 1, (13 << 16), (15 << 16), (16 << 16)}
 # dc_family_t DC_FAMILY_UWATEC_SMART: libdivecomputer starts its RBT at 99 and sends it before
 # (or without) any RBT from the computer — see _drop_uwatec_default_rbt.
 _DC_FAMILY_UWATEC_SMART = (3 << 16) + 2
 _UWATEC_DEFAULT_RBT = 99
+
+
+# Same defines as DiveComputerKit's Package.swift (CLibDiveComputer target, macOS). Part of the
+# cache key (_libdc_build_config, beside the architecture): changing them rebuilds the library.
+_LIBDC_CFLAGS = ["-O2", "-w",
+                 "-DENABLE_LOGGING", "-DHAVE_PTHREAD_H", "-DHAVE_CLOCK_GETTIME",
+                 "-DHAVE_LOCALTIME_R", "-DHAVE_GMTIME_R", "-DHAVE_TIMEGM",
+                 "-DHAVE_STRUCT_TM_TM_GMTOFF", "-DHAVE_STRERROR_R", "-DHAVE_IOKIT_SERIAL_IOSS_H"]
 
 
 def _http_get(url, accept=None):
@@ -1046,7 +1276,7 @@ def _http_get(url, accept=None):
 
 
 def _libdc_latest_commit():
-    """Return (sha, iso_date) of the newest fork commit that touched the libdivecomputer folder."""
+    """Return (sha, iso_date) of the newest BlueDive commit that touched the vendored folder."""
     url = (f"https://api.github.com/repos/{LIBDC_REPO}/commits"
            f"?sha={LIBDC_BRANCH}&path={LIBDC_FOLDER}&per_page=1")
     data = json.loads(_http_get(url, accept="application/vnd.github+json"))
@@ -1056,7 +1286,7 @@ def _libdc_latest_commit():
 
 
 class _LibDCBuildError(RuntimeError):
-    """The downloaded sources did not compile (remembered so the same commit is not rebuilt)."""
+    """The sources did not compile (a GitHub commit that fails is remembered and not rebuilt)."""
 
 
 def _host_arch():
@@ -1064,41 +1294,124 @@ def _host_arch():
     return "arm64" if platform.machine() in ("arm64", "aarch64") else "x86_64"
 
 
-def _libdc_download_and_build(sha, log):
-    """Download the fork at `sha`, keep its libdivecomputer folder, and compile it."""
-    import io, shutil, subprocess, tempfile, zipfile
-    url = f"https://codeload.github.com/{LIBDC_REPO}/zip/{sha}"
-    log(f"  Downloading {LIBDC_REPO}@{sha[:10]} ({LIBDC_FOLDER}/) …")
-    archive = zipfile.ZipFile(io.BytesIO(_http_get(url)))
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        prefix = None
-        for name in archive.namelist():
-            parts = name.split("/", 2)
-            if len(parts) >= 2 and parts[1] == LIBDC_FOLDER:
-                prefix = parts[0] + "/" + LIBDC_FOLDER + "/"
-                break
-        if prefix is None:
-            raise RuntimeError(f"{LIBDC_FOLDER}/ not found in the downloaded archive")
-        src_root = tmp / LIBDC_FOLDER
-        for name in archive.namelist():
-            if name.startswith(prefix) and not name.endswith("/"):
-                dest = src_root / name[len(prefix):]
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(archive.read(name))
-        if not (src_root / "include" / "libdivecomputer" / "version.h").exists():
-            raise RuntimeError("include/libdivecomputer/version.h missing from the fork")
+def _libdc_build_config():
+    """Short hash of the compile flags, stored with the cached build (its arch is stored apart)."""
+    import hashlib
+    return hashlib.sha256(json.dumps(_LIBDC_CFLAGS).encode()).hexdigest()[:16]
 
-        cc = shutil.which("cc")
-        if cc is None:
-            raise RuntimeError("no C compiler found — install the Xcode command-line tools "
-                               "with: xcode-select --install")
-        sources = sorted(str(p) for p in (src_root / "src").glob("*.c")
-                         if not p.name.endswith("_win32.c"))
-        dylib_tmp = tmp / "libdivecomputer.dylib"
-        # Same defines as the fork's Package.swift; built for the running Python's architecture.
-        cmd = [cc, "-O2", "-w", "-dynamiclib", "-arch", _host_arch(),
-               "-DHAVE_PTHREAD_H", "-DENABLE_LOGGING",
+
+def _git(repo, *args):
+    """Run git in `repo` and return its stripped output, or None when git fails or is missing."""
+    import subprocess
+    try:
+        # --no-optional-locks: `git status` must not take .git/index.lock (Xcode may hold it).
+        proc = subprocess.run(["git", "--no-optional-locks", "-C", str(repo), *args],
+                              capture_output=True, text=True,
+                              timeout=_HTTP_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.strip() if proc.returncode == 0 else None
+
+
+def _libdc_local_checkout():
+    """
+    Return (folder, description) of the vendored libdivecomputer when this script runs from a
+    BlueDive git checkout (Scripts/ next to Packages/), else None. The description names the
+    last commit that touched the folder and whether the compiled files (the ones
+    _libdc_source_hash covers) have uncommitted changes.
+    """
+    repo = Path(__file__).resolve().parent.parent
+    folder = repo / LIBDC_FOLDER
+    if not (folder / "src").is_dir() or _git(repo, "rev-parse", "--show-toplevel") is None:
+        return None
+    commit = _git(repo, "log", "-1", "--format=%h  (%cI)", "--", LIBDC_FOLDER) or "uncommitted"
+    status = _git(repo, "status", "--porcelain", "--",
+                  f"{LIBDC_FOLDER}/src/*.c", f"{LIBDC_FOLDER}/src/*.h",
+                  f"{LIBDC_FOLDER}/include/libdivecomputer/*.h",
+                  f":(exclude){LIBDC_FOLDER}/src/*_win32.c")
+    if status is None:
+        return folder, commit + "  (git status unknown)"
+    return folder, commit + ("  + uncommitted changes" if status else "")
+
+
+def _libdc_sources(src_root):
+    """The C files _libdc_build compiles: upstream src/ only, without the Windows backend."""
+    return sorted(p for p in (src_root / "src").glob("*.c") if not p.name.endswith("_win32.c"))
+
+
+def _libdc_source_hash(src_root):
+    """
+    SHA-256 of the files compiled into the library (the src/*.c _libdc_build compiles, src/*.h
+    and include/libdivecomputer/*.h), names included. Other files (Makefile.am, BlueDive's
+    shim, a Finder .DS_Store) do not change it.
+    """
+    import hashlib
+    digest = hashlib.sha256()
+    files = (_libdc_sources(src_root) + sorted((src_root / "src").glob("*.h"))
+             + sorted((src_root / "include" / "libdivecomputer").glob("*.h")))
+    for path in files:
+        digest.update(str(path.relative_to(src_root)).encode() + b"\0")
+        digest.update(path.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+def _libdc_download(sha, dest):
+    """Download BlueDive at `sha` and extract its vendored libdivecomputer folder into `dest`."""
+    import io, zipfile
+    url = f"https://codeload.github.com/{LIBDC_REPO}/zip/{sha}"
+    archive = zipfile.ZipFile(io.BytesIO(_http_get(url)))
+    found = False
+    for name in archive.namelist():
+        # Entries are <top>/<path> (top = BlueDive-<sha>), in whatever order the archive has.
+        parts = name.split("/", 1)
+        if len(parts) == 2 and parts[1].startswith(LIBDC_FOLDER + "/") and not name.endswith("/"):
+            target = dest / parts[1][len(LIBDC_FOLDER) + 1:]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(name))
+            found = True
+    if not found:
+        raise RuntimeError(f"{LIBDC_FOLDER}/ not found in the downloaded archive")
+
+
+_NO_DEVELOPER_TOOLS = "Apple's command-line tools are not installed — install them with: xcode-select --install"
+
+
+def run_quiet(cmd):
+    """Return code of a short command (output discarded), or None when it cannot run."""
+    import subprocess
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=10).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def developer_tools_installed():
+    """
+    Whether Apple's command-line tools (or Xcode) are installed. Without them /usr/bin/cc is
+    only a placeholder that fails (and may show macOS's install prompt), so it is not run.
+    """
+    return run_quiet(["xcode-select", "-p"]) == 0
+
+
+def _libdc_build(src_root, log):
+    """Compile libdivecomputer from `src_root` and install it, with its sources, in the cache."""
+    import shutil, subprocess, tempfile
+    if not (src_root / "include" / "libdivecomputer" / "version.h").exists():
+        raise RuntimeError(f"include/libdivecomputer/version.h missing from {LIBDC_FOLDER}")
+    # A RuntimeError, not a _LibDCBuildError: nothing is recorded as a failed commit, so the
+    # next run, once the tools are installed, compiles it.
+    if not developer_tools_installed():
+        raise RuntimeError(_NO_DEVELOPER_TOOLS)
+    cc = shutil.which("cc")
+    if cc is None:
+        raise RuntimeError("no C compiler found — install the Xcode command-line tools "
+                           "with: xcode-select --install")
+    # Upstream sources only: BlueDive's shim/ (Bluetooth glue) is not needed by the parser API.
+    sources = [str(p) for p in _libdc_sources(src_root)]
+    with tempfile.TemporaryDirectory() as tmp:
+        dylib_tmp = Path(tmp) / "libdivecomputer.dylib"
+        # Built for the running Python's architecture.
+        cmd = [cc, *_LIBDC_CFLAGS, "-dynamiclib", "-arch", _host_arch(),
                "-I", str(src_root / "include"), "-I", str(src_root / "include" / "libdivecomputer"),
                "-I", str(src_root / "src"), *sources,
                "-install_name", "@rpath/libdivecomputer.dylib", "-o", str(dylib_tmp)]
@@ -1108,7 +1421,8 @@ def _libdc_download_and_build(sha, log):
             raise _LibDCBuildError("compilation failed:\n" + (proc.stderr or proc.stdout)[-2000:])
 
         LIBDC_CACHE.mkdir(parents=True, exist_ok=True)
-        cached_src = LIBDC_CACHE / LIBDC_FOLDER
+        # The whole folder, so the LGPL licence (COPYING) stays with the cached library.
+        cached_src = LIBDC_CACHE / "libdivecomputer"
         if cached_src.exists():
             shutil.rmtree(cached_src)
         shutil.copytree(src_root, cached_src)
@@ -1119,69 +1433,139 @@ def _libdc_download_and_build(sha, log):
         os.replace(staged, LIBDC_CACHE / "libdivecomputer.dylib")
 
 
+def _libdc_update_local(local, cached, arch, meta_path, log):
+    """
+    Build the checkout's copy when its sources or the compile flags differ from the cached
+    build (local or GitHub: both store the source hash); return the notes.
+    """
+    folder, description = local
+    sources = _libdc_source_hash(folder)
+    config = _libdc_build_config()
+    log(f"  Local checkout: {description}  in {folder}")
+    if cached and cached.get("sources") == sources:
+        if cached.get("config") == config:
+            log("  Cached copy is up to date." if cached["source"] == "local" else
+                "  Cached copy has the same sources — up to date.")
+            return cached
+        log("  Compile flags differ from the cached copy — compiling.")
+    else:
+        log("  Local sources differ from the cached copy — compiling." if cached else "  Compiling.")
+    _libdc_build(folder, log)
+    notes = {"source": "local", "version": sources, "sources": sources, "date": description,
+             "arch": arch, "config": config, "built": datetime.now().astimezone().isoformat()}
+    meta_path.write_text(json.dumps(notes))
+    log(f"  Built {LIBDC_CACHE / 'libdivecomputer.dylib'}")
+    return notes
+
+
+def _libdc_update_github(cached, arch, meta_path, failed_path, log):
+    """Download and build GitHub's copy when its last commit differs from the cached build."""
+    import tempfile
+    sha, date = _libdc_latest_commit()
+    config = _libdc_build_config()
+    log(f"  Online version: {sha[:10]}  ({date})")
+    same_commit = cached and cached["source"] == "github" and cached["version"] == sha
+    if same_commit and cached.get("config") == config:
+        log("  Cached copy is up to date.")
+        return cached
+    failed = None
+    if failed_path.exists():
+        try:
+            failed = json.loads(failed_path.read_text())
+        except Exception:
+            failed = None
+    if (isinstance(failed, dict) and failed.get("sha") == sha and failed.get("arch") == arch
+            and failed.get("config") == config):
+        raise RuntimeError(f"commit {sha[:10]} failed to compile on a previous run "
+                           f"(delete {failed_path} to retry)")
+    if same_commit:
+        log("  Compile flags differ from the cached copy.")
+    elif cached and cached["source"] == "local":
+        log("  Cached copy was built from a local checkout.")
+    elif cached:
+        log("  Online version differs from the cached copy.")
+    if not developer_tools_installed():
+        raise RuntimeError(_NO_DEVELOPER_TOOLS)   # checked before downloading what cannot be compiled
+    log(f"  Downloading {LIBDC_REPO}@{sha[:10]} ({LIBDC_FOLDER}/) …")
+    with tempfile.TemporaryDirectory() as tmp:
+        src_root = Path(tmp) / "libdivecomputer"
+        _libdc_download(sha, src_root)
+        sources = _libdc_source_hash(src_root)
+        try:
+            _libdc_build(src_root, log)
+        except _LibDCBuildError:
+            LIBDC_CACHE.mkdir(parents=True, exist_ok=True)
+            failed_path.write_text(json.dumps({"sha": sha, "arch": arch, "config": config}))
+            raise
+    notes = {"source": "github", "version": sha, "sources": sources, "date": date, "arch": arch,
+             "config": config, "built": datetime.now().astimezone().isoformat()}
+    meta_path.write_text(json.dumps(notes))
+    if failed_path.exists():
+        failed_path.unlink()
+    log(f"  Built {LIBDC_CACHE / 'libdivecomputer.dylib'}")
+    return notes
+
+
+def _libdc_describe(notes):
+    if notes["source"] == "local":
+        return f"local checkout {notes['date']}  (sources {notes['version'][:10]})"
+    return f"GitHub {notes['version'][:10]}  ({notes['date']})"
+
+
+def libdc_cached_build():
+    """The notes of the cached libdivecomputer build when it can be used on this Mac, else None."""
+    meta_path = LIBDC_CACHE / "libdivecomputer.json"
+    if not (meta_path.exists() and (LIBDC_CACHE / "libdivecomputer.dylib").exists()):
+        return None
+    try:
+        cached = json.loads(meta_path.read_text())
+    except Exception:
+        return None
+    if not (isinstance(cached, dict) and cached.get("source") in ("local", "github")
+            and isinstance(cached.get("version"), str) and isinstance(cached.get("date"), str)):
+        return None   # missing or malformed notes, or a LibDCSwift build of an older script
+    if cached.get("arch") != _host_arch():
+        return None   # built for another architecture
+    return cached
+
+
 def setup_libdivecomputer(log):
     """
     Return a LibDCWorker decoder, or None when the library cannot be obtained (raw data is
-    then not decoded and the export behaves as without it). Downloads and builds the fork's
-    libdivecomputer folder when there is no cached build for this architecture or the fork
-    has a newer commit. A commit whose sources failed to compile is not retried.
+    then not decoded and the export behaves as without it). From a BlueDive git checkout, the
+    checkout's vendored libdivecomputer is compiled when its sources differ from the cached
+    build (no network). Otherwise the copy on GitHub's main branch is downloaded and compiled
+    when its last commit differs from the cached build; a commit whose sources failed to
+    compile is not retried. Either is also rebuilt when the compile flags (_LIBDC_CFLAGS)
+    differ from the cached build's. When either fails, the cached build is used if there is one.
     """
     meta_path   = LIBDC_CACHE / "libdivecomputer.json"
     failed_path = LIBDC_CACHE / "libdivecomputer-failed.json"
     dylib       = LIBDC_CACHE / "libdivecomputer.dylib"
     arch        = _host_arch()
-    cached = None
-    if meta_path.exists() and dylib.exists():
-        try:
-            cached = json.loads(meta_path.read_text())
-        except Exception:
-            cached = None
-    if not (isinstance(cached, dict) and isinstance(cached.get("sha"), str)
-            and isinstance(cached.get("date"), str)):
-        cached = None   # missing or malformed notes: treated as no cached copy
-    if cached and cached.get("arch") != arch:
-        cached = None   # built for another architecture (or by an older script version)
-    log(f"libdivecomputer (raw dive computer data decoder) — source: "
-        f"https://github.com/{LIBDC_REPO}/tree/{LIBDC_BRANCH}/{LIBDC_FOLDER}")
+    cached = libdc_cached_build()
+    local = _libdc_local_checkout()
+    if local:
+        log("libdivecomputer (raw dive computer data decoder) — source: this BlueDive checkout, "
+            f"{LIBDC_FOLDER}")
+    else:
+        log(f"libdivecomputer (raw dive computer data decoder) — source: "
+            f"https://github.com/{LIBDC_REPO}/tree/{LIBDC_BRANCH}/{LIBDC_FOLDER}")
     if cached:
-        log(f"  Cached copy   : {cached['sha'][:10]}  ({cached['date']}, {arch})  in {LIBDC_CACHE}")
+        log(f"  Cached copy   : {_libdc_describe(cached)}, {arch}  in {LIBDC_CACHE}")
     else:
         log(f"  Cached copy   : none for {arch}")
 
     try:
-        sha, date = _libdc_latest_commit()
-        log(f"  Online version: {sha[:10]}  ({date})")
-        failed = None
-        if failed_path.exists():
-            try:
-                failed = json.loads(failed_path.read_text())
-            except Exception:
-                failed = None
-            if not isinstance(failed, dict):
-                failed = None
-        if cached and cached["sha"] == sha:
-            log("  Cached copy is up to date.")
-        elif failed and failed.get("sha") == sha and failed.get("arch") == arch:
-            raise RuntimeError(f"commit {sha[:10]} failed to compile on a previous run "
-                               f"(delete {failed_path} to retry)")
+        if local:
+            cached = _libdc_update_local(local, cached, arch, meta_path, log)
         else:
-            log("  Online version is newer — downloading." if cached else "  Downloading.")
-            try:
-                _libdc_download_and_build(sha, log)
-            except _LibDCBuildError:
-                LIBDC_CACHE.mkdir(parents=True, exist_ok=True)
-                failed_path.write_text(json.dumps({"sha": sha, "arch": arch}))
-                raise
-            meta_path.write_text(json.dumps({"sha": sha, "date": date, "arch": arch,
-                                             "built": datetime.now().astimezone().isoformat()}))
-            if failed_path.exists():
-                failed_path.unlink()
-            cached = {"sha": sha, "date": date}
-            log(f"  Built {dylib}")
+            cached = _libdc_update_github(cached, arch, meta_path, failed_path, log)
     except Exception as exc:
+        what = "build the local copy" if local else "check or update the online version"
         if cached:
-            log(f"  Warning: could not check or update the online version ({exc}) — "
-                f"using the cached copy {cached['sha'][:10]}.")
+            log(f"  Warning: could not {what} ({exc}) — using the cached copy "
+                f"({_libdc_describe(cached)}).")
         else:
             log(f"  Warning: libdivecomputer unavailable ({exc}) — raw dive computer data "
                 f"will not be decoded; profiles come from the MacDive XML only.")
@@ -1199,8 +1583,9 @@ def setup_libdivecomputer(log):
 
 class LazyLibDC:
     """
-    Sets libdivecomputer up (online check, download/build, worker start) only when the first
-    dive with raw data is decoded, so a logbook without raw data never touches the network.
+    Sets libdivecomputer up (local build or online check, download/build, worker start) only
+    when the first dive with raw data is decoded, so a logbook without raw data never builds
+    the library or touches the network.
     """
 
     def __init__(self, log):
@@ -1428,7 +1813,7 @@ class LibDC:
             return None
         try:
             samples, cur = [], {}
-            # CCR setpoint in effect, as LibDCSwift's GenericParser tracks it (see
+            # CCR setpoint in effect, as DiveComputerKit's SampleAccumulator tracks it (see
             # _SETPOINT_EVERY_SAMPLE_FAMILIES): "reported" is the last DC_SAMPLE_SETPOINT,
             # "current" the setpoint in effect, written on each time record when it ends.
             per_sample = lib.dc_descriptor_get_type(desc) in _SETPOINT_EVERY_SAMPLE_FAMILIES
@@ -1447,11 +1832,11 @@ class LibDC:
                         elif gm.usage == _DC_USAGE_OXYGEN:
                             oxygen.add(i)
                 if not diluents:
-                    oxygen = set()   # no diluent flagged: the setpoint is held, as in LibDCSwift
+                    oxygen = set()   # no diluent flagged: the setpoint is held, as in DiveComputerKit
             state = {"reported": None, "current": None, "open_circuit": False, "seen_time": False}
 
             def end_record():
-                # The record's setpoint is the one in effect when it ends (LibDCSwift writes a
+                # The record's setpoint is the one in effect when it ends (DiveComputerKit writes a
                 # profile point at the next DC_SAMPLE_TIME). Per-sample backends: only what
                 # the computer reported in that record, never a value held from an earlier one.
                 cur["setpoint"] = state["current"]
@@ -1463,7 +1848,7 @@ class LibDC:
                 nonlocal cur
                 if stype == _DC_SAMPLE_TIME:
                     # Data before the first time sample belongs to the first record (as in
-                    # LibDCSwift, which writes no point for it), so it is not ended here.
+                    # DiveComputerKit, which writes no point for it), so it is not ended here.
                     if state["seen_time"]:
                         end_record()
                     state["seen_time"] = True
@@ -1601,6 +1986,10 @@ class LibDC:
         if raw[:4] == b"SBEM":
             # Suunto EON Steel/Core dive file: libdivecomputer's download prepends the
             # dive's 32-bit timestamp before handing the file to the parser.
+            # The timestamp prepended here is MacDive's own date (ZRAWDATE, a UTC instant), not
+            # the device's clock, which only its file name held: good enough to decode the
+            # profile, but the date the parser then reports is our input, never evidence of the
+            # computer's clock (BlueDive's review treats a bare SBEM file as having no clock).
             ts = int(float(rawdate) + 978307200) if rawdate is not None else 0
             variants.append(struct.pack("<I", ts & 0xFFFFFFFF) + raw)
         if any(v == "Shearwater" for v, _, _ in descs):
@@ -2393,7 +2782,8 @@ def parse_macdive_xml_samples(xml_path):
     Parse a MacDive XML export and return a list of dive dicts for sample matching.
 
     Each dict:
-        date_str  – str  'YYYY-MM-DD HH:MM:SS' as exported (local time of source Mac)
+        date_str  – str  'YYYY-MM-DD HH:MM:SS' as exported (the time MacDive shows; see
+                     macdive_date_check for the zone it is in)
         diver     – str  diver name from <diver> element
         duration  – float | None  dive duration in seconds from <duration>
         samples   – list of sample dicts
@@ -2580,6 +2970,34 @@ def _detect_consensus_offset(xml_dives, sqlite_utc_index):
                                                         (abs(off) == abs(best_off) and off > best_off))):
             best_hits, best_off = hits, off
     return best_off, best_hits
+
+
+def macdive_date_check(rows, pk_to_xml):
+    """Counts only: for each dive matched to the MacDive XML export, how its exported <date>
+    relates to ZRAWDATE (in UTC) — by the dive's MacDive zone, by this Mac's zone, at 0, or
+    otherwise — split into dives with and without a MacDive zone. Shows which zone MacDive
+    displays each kind of dive in; nothing is derived from it per dive (the match is a
+    heuristic)."""
+    counts = {"with a MacDive zone": collections.Counter(), "without a MacDive zone": collections.Counter()}
+    for pk, ts, blob in rows:
+        xml = (pk_to_xml.get(pk) or {}).get("date_str")
+        if not xml or not ts:
+            continue
+        try:
+            shown = datetime.strptime(xml, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        instant = COREDATA_EPOCH + timedelta(seconds=float(ts))
+        delta = round((shown - instant.replace(tzinfo=None)).total_seconds() / 60)
+        mac = round(instant.astimezone().utcoffset().total_seconds() / 60)
+        zone = macdive_time_zone(blob)
+        group = "with a MacDive zone" if zone else "without a MacDive zone"
+        zone_min = (round(instant.astimezone(zone[0]).utcoffset().total_seconds() / 60)
+                    if zone and zone[0] is not None else None)
+        labels = [label for label, value in (("its MacDive zone", zone_min), ("this Mac's zone", mac),
+                                             ("UTC", 0)) if value is not None and delta == value]
+        counts[group][" = ".join(labels) or "other"] += 1
+    return counts
 
 
 def match_samples_to_dives(xml_dives, sqlite_utc_index, xml_depth_in_feet=False):
@@ -2776,6 +3194,7 @@ def match_samples_to_dives(xml_dives, sqlite_utc_index, xml_depth_in_feet=False)
             "temp_high": xd.get("temp_high"),
             "temp_low":  xd.get("temp_low"),
             "temp_air":  xd.get("temp_air"),
+            "date_str":  xd.get("date_str"),
         }
 
     # Second pass — retry no_match dives from the narrow-window pass against the full
@@ -2877,6 +3296,7 @@ def match_samples_to_dives(xml_dives, sqlite_utc_index, xml_depth_in_feet=False)
                 "temp_high": xd.get("temp_high"),
                 "temp_low":  xd.get("temp_low"),
                 "temp_air":  xd.get("temp_air"),
+                "date_str":  xd.get("date_str"),
             }
             print(f"  Note: full-sweep retry matched {xd['date_str']} ({xd['diver']})",
                   file=sys.stderr)
@@ -3069,7 +3489,7 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
         _header_logs.append(msg)
     libdc = LazyLibDC(_hlog)   # set up on the first dive with raw data
 
-    con = sqlite3.connect(input_path)
+    con = open_macdive_db(input_path)
     cur = con.cursor()
 
     junctions = discover_junctions(cur)
@@ -3214,12 +3634,20 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
                {col_or_null(dc, 'ZDECOMODEL')},
                {col_or_null(dc, 'ZWEIGHT')},
                {raw_col},
-               {pt_col}
+               {pt_col},
+               {col_or_null(dc, 'ZTIMEZONE')}
         FROM ZDIVE
         ORDER BY {order_expr} ASC
     """
     cur.execute(sql)
     rows = cur.fetchall()
+
+    # Which zone MacDive shows each kind of dive in, from the dives matched to its XML export.
+    if pk_to_xml_temps:
+        _date_check = macdive_date_check([(r[0], r[2], r[-1]) for r in rows], pk_to_xml_temps)
+        print("  MacDive XML dates vs ZRAWDATE (dives matched to the export):")
+        for _group, _counts in _date_check.items():
+            print(f"    {_group:<24}: " + (", ".join(f"{k} {v}" for k, v in _counts.most_common()) or "none"))
 
     # Calibration counters: track how many values used XML (unit-verified) vs SQLite fallback.
     _n_xml_press  = 0
@@ -3237,6 +3665,8 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
     _n_raw_vals   = _collections.Counter()   # dive values taken from raw data instead of MacDive
     _n_unmatched  = _collections.Counter()   # computer tanks MacDive did not have
     _n_dup_tanks  = _collections.Counter()   # --drop-duplicate-tanks removals
+    _n_tz         = _collections.Counter()   # how each dive start's time zone was written
+    _tz_unread: set = set()                  # MacDive zone names that could not be read
     print("  Profile source per dive:")
 
     # Per-dive unit log setup.
@@ -3275,7 +3705,7 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
          surf_int, rating, repetitive, notes, visibility, weather,
          current, surf_cond, entry_type, dive_master, dive_op,
          skipper, boat, temp_air, temp_high, temp_low, cns,
-         is_deco, deco_model, weight, raw_data, parser_type) = row
+         is_deco, deco_model, weight, raw_data, parser_type, tz_blob) = row
 
         # Resolve computer name & serial
         comp_name, comp_serial = "", ""
@@ -3606,7 +4036,21 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
         lines.append(xtag("sourceImport",      "MacDive",                             indent=4))
 
         # Basic info
-        lines.append(xtag("date",           coredata_to_str(ts),             indent=4))
+        _zone = macdive_time_zone(tz_blob)
+        _date_str, _import_offset, _import_zone = dive_date_and_offset(ts, _zone)
+        if _import_offset is not None:
+            _n_tz["with a zone identifier" if _import_zone else "with an offset only (fixed-offset zone)"] += 1
+            if _import_zone in ("GMT", "UTC"):
+                _n_tz["GMT"] += 1
+        elif _zone is None:
+            _n_tz["in this Mac's zone (no zone in MacDive)"] += 1
+        else:
+            _n_tz["in this Mac's zone (zone not readable)"] += 1
+            _tz_unread.add(_zone[2] or "?")
+        lines.append(xtag("date",           _date_str,                       indent=4))
+        if _import_offset is not None:
+            lines.append(xtag("importUTCOffsetSeconds", str(_import_offset), indent=4))
+            lines.append(xtag("importTimeZone", _import_zone,                indent=4))
         lines.append(xtag("identifier",     str(uuid or ""),                  indent=4))
         try:
             _rating_str = str(round(float(rating))) if rating is not None else ""
@@ -3973,6 +4417,16 @@ def _export_dives(input_path, output_path, weight_unit, macdive_xml_path, import
         + ("on" if import_unmatched_tanks else "off") + "): "
         + (", ".join(f"{k} {v}" for k, v in _n_unmatched.items()) or "none"),
     ]
+    _src_summary.append("  Dive start time zones (MacDive's ZTIMEZONE):")
+    for _key in ("with a zone identifier", "with an offset only (fixed-offset zone)",
+                 "in this Mac's zone (no zone in MacDive)", "in this Mac's zone (zone not readable)"):
+        if _n_tz[_key]:
+            _src_summary.append(f"    {_n_tz[_key]:5d}  {_key}")
+    if _tz_unread:
+        _src_summary.append("    zones not readable: " + ", ".join(sorted(_tz_unread)))
+    if _n_tz["GMT"]:
+        _src_summary.append(f"    {_n_tz['GMT']:5d}  of them in GMT (often a Shearwater download): MacDive stored "
+                            "their clock time as UTC; BlueDive shows the same time and keeps that moment")
     _src_summary += ["  " + line for line in critter_summary(written_critters, critter_images, critters_skipped)]
     if _raw_reasons:
         _src_summary.append("  Raw data not used (# = number):")
@@ -4092,7 +4546,7 @@ def gear_group_xml_lines(group, indent=4):
 
 def export_gears(input_path, output_path, weight_unit):
     _reset_schema_caches()
-    con = sqlite3.connect(input_path)
+    con = open_macdive_db(input_path)
     cur = con.cursor()
 
     divers      = load_divers(cur)
@@ -4224,7 +4678,7 @@ def load_certifications_list(cur, divers):
 
 def export_certifications(input_path, output_path):
     _reset_schema_caches()
-    con = sqlite3.connect(input_path)
+    con = open_macdive_db(input_path)
     cur = con.cursor()
 
     divers = load_divers(cur)
@@ -4284,7 +4738,7 @@ def export_species(input_path, output_path, critter_opts):
     Catalogue), including critters no dive uses. Same <species> elements as the dive export.
     """
     _reset_schema_caches()
-    con = sqlite3.connect(input_path)
+    con = open_macdive_db(input_path)
     cur = con.cursor()
     critters, skipped = load_critters(cur, critter_opts["species_mode"])
     con.close()
@@ -4325,7 +4779,7 @@ def export_species(input_path, output_path, critter_opts):
 def cmd_schema(input_path):
     """Print all tables and their columns — useful for diagnosing missing data."""
     _reset_schema_caches()
-    con = sqlite3.connect(input_path)
+    con = open_macdive_db(input_path)
     cur = con.cursor()
     cur.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
     tables = [row[0] for row in cur.fetchall()]
@@ -4355,10 +4809,489 @@ def cmd_schema(input_path):
 
 
 # ---------------------------------------------------------------------------
+# Wizard (the script run without arguments)
+# ---------------------------------------------------------------------------
+#
+# Asks for the database, the MacDive XML export and the options, one step at a time, shows
+# the equivalent command lines, then runs them through main() — so a wizard run and the
+# printed commands always give the same files.
+
+_WIZ_MACDIVE_FOLDER = Path.home() / "Library" / "Application Support" / "MacDive"
+
+# (export type, output file name, description shown in the wizard), in the order they run.
+_WIZ_EXPORTS = [
+    ("gears",          "Gear.bluedive",           "Gear, gear groups and service history"),
+    ("certifications", "Certifications.bluedive", "Certifications"),
+    ("species",        "Species.bluedive",        "Species catalogue (every critter, including those no dive uses)"),
+    ("dives",          "Dives.bluedive",          "Dives, with their profiles, tanks, gear and marine life"),
+]
+
+
+class _WizardCancelled(Exception):
+    pass
+
+
+def _wiz_input(prompt):
+    try:
+        return input(prompt)
+    except (EOFError, KeyboardInterrupt):
+        print()
+        raise _WizardCancelled()
+
+
+def _wiz_heading(title):
+    print()
+    print(title)
+    print("─" * len(title))
+
+
+def _wiz_yes_no(question, default):
+    hint = "[Y/n]" if default else "[y/N]"
+    while True:
+        answer = _wiz_input(f"{question} {hint} ").strip().lower()
+        if not answer:
+            return default
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no"):
+            return False
+        print("  Please answer y or n.")
+
+
+def _wiz_choice(question, options, default_index=0):
+    """Numbered choice among (value, label) options; Return picks the default."""
+    print(question)
+    for i, (_, label) in enumerate(options):
+        print(f"  {i + 1}. {label}{'  (default)' if i == default_index else ''}")
+    while True:
+        answer = _wiz_input(f"Choice [1-{len(options)}, Return = {default_index + 1}]: ").strip()
+        if not answer:
+            return options[default_index][0]
+        if answer.isdigit() and 1 <= int(answer) <= len(options):
+            return options[int(answer) - 1][0]
+        print(f"  Please type a number from 1 to {len(options)}.")
+
+
+def _wiz_clean_path(text):
+    """A path typed, pasted or dragged from Finder into Terminal: quotes and backslash escapes removed."""
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        text = text[1:-1]
+    else:
+        text = re.sub(r"\\(.)", r"\1", text)
+    # Full path: the printed commands then work from any folder, and a name starting
+    # with "-" is never read as an option.
+    return Path(text).expanduser().absolute()
+
+
+_WIZ_NO_ACCESS = ("If macOS asked whether Terminal may access this folder, allow it in System Settings → "
+                  "Privacy & Security → Files and Folders.")
+
+
+def _wiz_nearest_existing(path):
+    """`path`, or its nearest parent that exists (os.path.exists never raises)."""
+    path = Path(path)
+    while not os.path.exists(path) and path != path.parent:
+        path = path.parent
+    return path
+
+
+def _wiz_can_read(path):
+    """False when the nearest existing location of `path` cannot be read (e.g. macOS privacy settings)."""
+    place = _wiz_nearest_existing(path)
+    return os.access(place, os.R_OK | (os.X_OK if place.is_dir() else 0))
+
+
+def _wiz_folder_problem(folder):
+    """Why the files cannot be written to `folder` (created when missing), or None."""
+    place = _wiz_nearest_existing(folder)
+    if not os.path.isdir(place):
+        return f"{place} is a file, not a folder."
+    if os.access(place, os.W_OK | os.X_OK):
+        return None
+    # Only these folders are protected by macOS's privacy settings for Terminal.
+    protected = [Path.home() / n for n in ("Desktop", "Documents", "Downloads")]
+    if any(folder == p or p in folder.parents for p in protected):
+        return f"cannot write in {place}. {_WIZ_NO_ACCESS}"
+    return f"cannot write in {place} (permission denied)."
+
+
+def _wiz_check(path, test):
+    """`test(path)` (e.g. Path.is_file), or None when the location cannot be read: on Python 3.9
+    these checks raise PermissionError, e.g. when Terminal is not allowed to access the Desktop."""
+    try:
+        return test(path)
+    except OSError:
+        return None
+
+
+def _wiz_existing_path(question, kind):
+    """Asks until the answer is an existing file (kind "file") or folder (kind "folder")."""
+    while True:
+        answer = _wiz_input(f"{question}\n(type the path, or drag the {kind} from Finder into this window)\n> ")
+        if not answer.strip():
+            continue
+        path = _wiz_clean_path(answer)
+        found = _wiz_check(path, Path.is_dir if kind == "folder" else Path.is_file)
+        if found:
+            return path
+        if found is None or not _wiz_can_read(path):
+            print(f"  Cannot access {path}. {_WIZ_NO_ACCESS}")
+        elif not os.path.exists(path):
+            print(f"  Not found: {path}")
+        elif kind == "folder":
+            print(f"  {path} is not a folder.")
+        elif os.path.isdir(path):
+            print(f"  {path} is a folder, not a file.")
+        else:
+            print(f"  {path} is not a regular file.")
+
+
+def _wiz_pick_path(question, candidates, kind):
+    """One of the files or folders found, or another one the user gives."""
+    if not candidates:
+        return _wiz_existing_path(question, kind)
+    options = [(p, str(p)) for p in candidates] + [(None, f"Another {kind}…")]
+    chosen = _wiz_choice(question, options)
+    return chosen if chosen is not None else _wiz_existing_path(f"Which {kind}?", kind)
+
+
+def _wiz_find_databases():
+    """MacDive's databases in its default folder, MacDive.sqlite first."""
+    try:
+        found = list(_WIZ_MACDIVE_FOLDER.glob("*.sqlite"))
+    except OSError:
+        return []
+    return sorted(found, key=lambda p: (p.name != "MacDive.sqlite", p.name.lower()))
+
+
+def _wiz_is_macdive_export(path):
+    """True for a MacDive XML export, False for another file, None when it cannot be read."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4096)
+    except OSError:
+        return None
+    return b"macdive_logbook.dtd" in head or (b"<dives>" in head and b"<units>" in head)
+
+
+def _wiz_find_exports():
+    """
+    The 5 newest MacDive XML exports on the Desktop and in Documents and Downloads (not their
+    subfolders). Files are sorted by date first (reading the date downloads nothing), then read
+    newest first until 5 exports are found, at most 20 files: reading a file iCloud has moved
+    off the Mac (Optimize Storage) downloads it.
+    """
+    import stat
+    candidates = []
+    for name in ("Desktop", "Documents", "Downloads"):
+        try:
+            for p in (Path.home() / name).iterdir():
+                if p.suffix.lower() == ".xml":
+                    try:
+                        st = p.stat()
+                    except OSError:
+                        continue
+                    if stat.S_ISREG(st.st_mode):
+                        candidates.append((st.st_mtime, p))
+        except OSError:
+            continue   # folder missing, or Terminal not allowed to read it
+    found = []
+    # At most the 20 newest .xml files are read, whatever they hold.
+    for _, p in sorted(candidates, key=lambda c: c[0], reverse=True)[:20]:
+        if _wiz_is_macdive_export(p):
+            found.append(p)
+            if len(found) == 5:
+                break
+    return found
+
+
+def _wiz_count_dives(db):
+    """Number of dives in the database, or None when it has no dive table (not a MacDive
+    database). Raises MacDiveDBError when it cannot be read."""
+    try:
+        con = open_macdive_db(db)
+        try:
+            cur = con.cursor()
+            cur.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ZDIVE'")
+            if cur.fetchone() is None:
+                return None
+            cur.execute("SELECT COUNT(*) FROM ZDIVE")
+            return cur.fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.Error as exc:   # e.g. a damaged dive table
+        hint = " If MacDive is open, quit it and try again." if isinstance(exc, sqlite3.OperationalError) else ""
+        raise MacDiveDBError(f"cannot read {db}: {exc}.{hint}")
+
+
+def _wiz_default_output_folder():
+    base = Path.home() / "Desktop"
+    if not _wiz_check(base, Path.is_dir):
+        base = Path.home()
+    name = f"BlueDive Migration {datetime.now().strftime('%Y-%m-%d')}"
+    folder, n = base / name, 2
+    while _wiz_check(folder, Path.exists):
+        folder, n = base / f"{name} {n}", n + 1
+    return folder
+
+
+def _wiz_argv(export_type, db, folder, file_name, opts):
+    """The command-line arguments of one export, as main() takes them."""
+    argv = [str(db), str(folder / file_name), "--export", export_type]
+    if export_type in ("dives", "gears"):
+        argv += ["--weight-unit", opts["weight"]]
+    if export_type == "dives":
+        argv += ["--macdive-xml", str(opts["macdive_xml"])]
+        if opts["import_unmatched_tanks"]:
+            argv.append("--import-unmatched-tanks")
+        if opts["drop_duplicate_tanks"]:
+            argv.append("--drop-duplicate-tanks")
+    if export_type in ("dives", "species"):
+        if opts["critter_species"] != "scientific":
+            argv += ["--critter-species", opts["critter_species"]]
+        if opts["critter_size_unit"] != "cm":
+            argv += ["--critter-size-unit", opts["critter_size_unit"]]
+        if opts["critter_images"] is not None:
+            argv += ["--critter-images", str(opts["critter_images"])]
+    return argv
+
+
+_WIZ_STATE = {"writing": False}   # set once the conversion has started
+
+
+def run_wizard():
+    try:
+        _run_wizard()
+    except (_WizardCancelled, KeyboardInterrupt):
+        print()
+        if _WIZ_STATE["writing"]:
+            print("Stopped.")
+            sys.exit(130)
+        print("Cancelled. Nothing was written.")
+        sys.exit(130)
+
+
+def _run_wizard():
+    import shlex
+    steps_shown = [0]
+
+    def step(title):
+        """Numbered heading; steps that do not apply (e.g. the export without dives) are not counted."""
+        steps_shown[0] += 1
+        _wiz_heading(f"{steps_shown[0]}. {title}")
+
+    print("MacDive → BlueDive migration")
+    print("============================")
+    print("This wizard converts your MacDive logbook into files BlueDive can import. Your MacDive")
+    print("database is only read, never changed. Press Return to accept a default, Ctrl-C to quit.")
+    print("(For the command-line options, run: python3 macdive_to_bluedive.py --help)")
+
+    # ── MacDive must be closed: its latest changes are then written to the database file.
+    while run_quiet(["pgrep", "-x", "MacDive"]) == 0:
+        print()
+        print("MacDive is open. Please quit it, so its latest changes are saved to its database.")
+        if _wiz_input("Press Return once MacDive is closed (or type 'skip' to continue anyway): ").strip().lower() == "skip":
+            break
+
+    # ── Database
+    step("MacDive database")
+    while True:
+        db = _wiz_pick_path("Which MacDive database?", _wiz_find_databases(), "file")
+        try:
+            dive_count = _wiz_count_dives(db)
+        except MacDiveDBError as exc:
+            print(f"  Error: {exc}")
+            continue
+        if dive_count is not None:
+            break
+        print(f"  {db} is not a MacDive database (it has no dive table). Please choose another file.")
+    print(f"  {dive_count:,} dives found.")
+
+    # ── What to convert
+    step("What to convert")
+    chosen = [(t, f, d) for t, f, d in _WIZ_EXPORTS if _wiz_yes_no(f"{d}?", True)]
+    if not chosen:
+        print("Nothing to convert.")
+        return
+    types = {t for t, _, _ in chosen}
+    opts = {"weight": None, "macdive_xml": None, "import_unmatched_tanks": False,
+            "drop_duplicate_tanks": False, "critter_species": "scientific",
+            "critter_size_unit": "cm", "critter_images": None}
+
+    # ── Dives: the MacDive XML export, and the decoder of the raw dive computer data
+    if "dives" in types:
+        step("MacDive XML export")
+        print("Dives need an XML export of the same MacDive logbook (in MacDive: File → Export → XML),")
+        print("which gives the units and the dive profiles.")
+        print("Looking for exports on your Desktop and in Documents and Downloads (macOS may ask")
+        print("whether Terminal may access these folders)…")
+        exports = _wiz_find_exports()   # searched once: reading files can download them from iCloud
+        while True:
+            opts["macdive_xml"] = _wiz_pick_path("Which MacDive XML export?", exports, "file")
+            is_export = _wiz_is_macdive_export(opts["macdive_xml"])
+            if is_export:
+                break
+            if is_export is None:
+                print(f"  Cannot access {opts['macdive_xml']}. {_WIZ_NO_ACCESS}")
+            else:
+                print(f"  {opts['macdive_xml']} is not a MacDive XML export (in MacDive: File → Export → XML). "
+                      f"Please choose another file.")
+
+        if not developer_tools_installed() and libdc_cached_build() is None:
+            print()
+            print("Apple's command-line tools are not installed. Without them, the raw data your dive")
+            print("computers recorded cannot be decoded: profiles, durations and pressures then come")
+            print("from the MacDive XML export only. To install them, run: xcode-select --install")
+            if not _wiz_yes_no("Continue without decoding the raw data?", False):
+                print("Install the tools, then run the wizard again.")
+                return
+
+    # ── Options
+    if types & {"dives", "gears", "species"}:
+        step("Options")
+    if types & {"dives", "gears"}:
+        opts["weight"] = _wiz_choice(
+            "Which weight unit did you use in MacDive? (MacDive stores the number only; it is never converted.)",
+            [("kg", "kg"), ("lbs", "lbs")])
+    if types & {"dives", "species"}:
+        opts["critter_species"] = _wiz_choice(
+            "What does the Species field of your MacDive critters hold?",
+            [("scientific", "Scientific names (e.g. Pterois volitans)"),
+             ("omit", "Something else, e.g. group or common names: leave it out")])
+        opts["critter_size_unit"] = _wiz_choice(
+            "Which unit are your critters' average sizes in? (never converted)",
+            [("cm", "cm"), ("in", "in")])
+        images = Path(db).parent / "Critter Images"
+        if _wiz_check(images, Path.is_dir):
+            print(f"Critter pictures: {images}")
+        elif _wiz_yes_no(f"No \"Critter Images\" folder beside the database. Choose the folder of the critter pictures?", False):
+            opts["critter_images"] = _wiz_existing_path("Which folder?", "folder")
+    if "dives" in types:
+        print("Duplicate tanks: MacDive sometimes stored a tank twice on a dive (same tank, gas, size,")
+        print("working pressure, material and type, neither with a pressure). Two real stages of the same")
+        print("tank and gas logged without pressures look the same and would be left out too.")
+        opts["drop_duplicate_tanks"] = _wiz_yes_no("Leave out these exact copies?", False)
+        if _wiz_yes_no("Did you dive a rebreather (CCR or SCR)?", False):
+            print("Rebreather cylinders: on CCR/SCR dives whose computer marks its cylinders as oxygen or")
+            print("diluent, this matches them to MacDive's tanks by role and gas instead of by pressure,")
+            print("so an existing MacDive tank can get different pressures (the computer's): MacDive often")
+            print("kept only the diluent tank, with the oxygen cylinder's pressures. Cylinders MacDive did")
+            print("not keep are added with the computer's pressures; the oxygen cylinder is added as 100% O2,")
+            print("inferred from its role (the computer records no mix). Unclear cases are logged and left")
+            print("as in MacDive; open-circuit dives are never changed.")
+            opts["import_unmatched_tanks"] = _wiz_yes_no("Match and add these cylinders?", False)
+
+    # ── Output folder
+    step("Where to save the files")
+    default_folder = _wiz_default_output_folder()
+    written = [f for _, f, _ in chosen] + (["Dives.log"] if "dives" in types else [])
+    while True:
+        answer = _wiz_input(f"Folder for the BlueDive files\n  [Return = {default_folder}]\n> ").strip()
+        folder = _wiz_clean_path(answer) if answer else default_folder
+        present = [_wiz_check(folder / f, Path.exists) for f in written]
+        problem = _wiz_folder_problem(folder)
+        if problem is None and None in present:
+            problem = f"cannot read {folder}. {_WIZ_NO_ACCESS}"
+        if problem is None:
+            break
+        print(f"  Error: {problem} Please choose another folder.")
+    existing = [f for f, here in zip(written, present) if here]
+    if existing and not _wiz_yes_no(f"{', '.join(existing)} already in this folder. Replace?", False):
+        print("Nothing was written. Run the wizard again and choose another folder.")
+        return
+
+    # ── Summary
+    runs = [(t, f, _wiz_argv(t, db, folder, f, opts)) for t, f, _ in chosen]
+    script = shlex.quote(str(Path(sys.argv[0]).resolve()))
+    _wiz_heading("Summary")
+    print(f"Database : {db}")
+    if opts["macdive_xml"]:
+        print(f"Export   : {opts['macdive_xml']}")
+    print(f"Folder   : {folder}")
+    print("Files    : " + ", ".join(f for _, f, _ in runs))
+    print()
+    print("The same conversion from the command line:")
+    for _, _, argv in runs:
+        print(f"  python3 {script} {shlex.join(argv)}")
+    print()
+    if not _wiz_yes_no("Convert now?", True):
+        print("Nothing was written.")
+        return
+
+    # ── Convert, one file after the other; a failed one does not stop the others.
+    _WIZ_STATE["writing"] = True
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"Error: cannot create {folder}: {exc}", file=sys.stderr)
+        sys.exit(1)
+    done, failed = [], []
+    for export_type, file_name, argv in runs:
+        _wiz_heading(f"Converting: {file_name}")
+        try:
+            main(argv)
+            done.append(file_name)
+        except KeyboardInterrupt:
+            print()
+            print(f"Stopped. Some files in {folder} may be incomplete: delete them and run the wizard again.")
+            sys.exit(130)
+        except StopRequested:
+            raise   # Terminal closed or `kill`: stop here, not just this file
+        except SystemExit as exc:
+            if exc.code in (0, None):
+                done.append(file_name)
+            else:
+                failed.append(file_name)
+        except MacDiveDBError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            failed.append(file_name)
+        except Exception:
+            import traceback
+            traceback.print_exc()   # a bug: the details are needed to report it
+            failed.append(file_name)
+
+    # ── Next steps
+    _wiz_heading("Done")
+    for f in done:
+        print(f"  ✓ {folder / f}")
+    if "Dives.bluedive" in done:
+        print(f"  ✓ {folder / 'Dives.log'}  (details of each dive's conversion)")
+    for f in failed:
+        print(f"  ✗ {f} — not converted (see the messages above)")
+    if not done:
+        sys.exit(1)
+    print()
+    print("Next, import the files into BlueDive in this order: in the Dives tab, + → Import,")
+    print("then choose the file (on a Mac you can also double-click a .bluedive file):")
+    steps = {
+        "Gear.bluedive":           "your equipment (first, so your dives link to it)",
+        "Certifications.bluedive": "your certifications",
+        "Dives.bluedive":          "your dives and their marine life; leave Import Gear and Import Species on",
+        "Species.bluedive":        ("the critters no dive uses (optional: the dives file already has the others)"
+                                    if "Dives.bluedive" in done else "your marine life species catalogue"),
+    }
+    order = ["Gear.bluedive", "Certifications.bluedive", "Dives.bluedive", "Species.bluedive"]
+    for n, f in enumerate([f for f in order if f in done], 1):
+        print(f"  {n}. {f} — {steps[f]}")
+    print()
+    print("To import on an iPhone or iPad, copy the folder there first (AirDrop or iCloud Drive).")
+    print("Dive times are written in the time zone MacDive shows them in; dives without one, and")
+    print("gear and certification dates, in this Mac's time zone: import on a device set to it.")
+    try:
+        if _wiz_yes_no("Open the folder in Finder?", True):
+            run_quiet(["open", str(folder)])
+    except _WizardCancelled:
+        pass   # the files are written: nothing to cancel
+    if failed:
+        sys.exit(1)
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Convert a MacDive SQLite database to a BlueDive XML file.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -4424,7 +5357,7 @@ Examples:
     parser.add_argument("--critter-images", dest="critter_images", default=None,
                         help="Dives, species: MacDive's 'Critter Images' folder (default: the one "
                              "beside the .sqlite file). Images not found are listed in the summary.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not Path(args.input).exists():
         print(f"Error: file not found: {args.input}", file=sys.stderr)
@@ -4469,4 +5402,15 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--libdc-worker":
         _libdc_worker_main(sys.argv[2])   # internal: libdivecomputer decoding process
     else:
-        main()
+        install_stop_signal_handlers()
+        if (len(sys.argv) == 1 and sys.stdin is not None and sys.stdin.isatty()
+                and sys.stdout is not None and sys.stdout.isatty()):
+            run_wizard()                  # no arguments, in Terminal: step-by-step wizard
+        else:
+            # Arguments, or no arguments from another program (input not a terminal):
+            # the command line, which then prints its usage as before.
+            try:
+                main()
+            except MacDiveDBError as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                sys.exit(1)

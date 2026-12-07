@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import CLibDiveComputer
 @testable import DiveComputerKit
 
 /// Private golden files produced by the old LibDCSwift (Docs/GOLDEN_FORMAT.md).
@@ -102,5 +103,37 @@ enum GoldenDiff {
             let e = expected as AnyObject, a = actual as AnyObject
             return e.isEqual(a) ? nil : "\(path): expected \(expected), got \(actual)"
         }
+    }
+}
+
+/// `DiveParser.clockTime` reads the same start as `parse`, for every golden dive.
+@Suite(.enabled(if: GoldenFixtures.directory != nil, "Set DCK_GOLDEN_DIR to run golden parity tests"))
+struct GoldenClockTimeTests {
+
+    init() throws { try GoldenFixtures.pinTimeZone() }
+
+    @Test(arguments: GoldenFixtures.files)
+    func clockTimeMatchesParse(_ file: URL) throws {
+        let golden = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        guard let input = golden?["input"] as? [String: Any],
+              let familyRaw = input["family"] as? String, let family = DeviceFamily(rawValue: familyRaw),
+              let modelID = (input["modelID"] as? NSNumber)?.uint32Value,
+              let rawBase64 = input["rawData"] as? String, let raw = Data(base64Encoded: rawBase64)
+        else { throw GoldenFixtures.GoldenError.badFile(file.lastPathComponent) }
+        guard let parsed = try? DiveParser.parse(family: family, modelID: modelID, data: raw, diveNumber: 1) else { return }
+        // A bare EON Steel file (no download prefix; e.g. goldens made from MacDive's data) has no
+        // clock time: `parse` reads the file's bytes as a date, `clockTime` refuses it.
+        if DiveParser.clockMissingFromData(family: family, data: raw) {
+            #expect(throws: ParseError.self) { try DiveParser.clockTime(family: family, modelID: modelID, data: raw) }
+            return
+        }
+        let clock = try DiveParser.clockTime(family: family, modelID: modelID, data: raw)
+        #expect(DiveParser.localDate(Self.datetime(clock)) == parsed.datetime, "\(file.lastPathComponent)")
+    }
+
+    private static func datetime(_ clock: DiveClockTime) -> dc_datetime_t {
+        dc_datetime_t(year: Int32(clock.year), month: Int32(clock.month), day: Int32(clock.day),
+                      hour: Int32(clock.hour), minute: Int32(clock.minute), second: Int32(clock.second),
+                      timezone: clock.reportedUTCOffsetSeconds.map { Int32($0) } ?? DiveClockTime.noTimeZone)
     }
 }

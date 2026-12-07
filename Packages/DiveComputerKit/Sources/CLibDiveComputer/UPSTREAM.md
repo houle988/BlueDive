@@ -6,14 +6,14 @@ This target is [libdivecomputer](https://github.com/libdivecomputer/libdivecompu
 
 | Field | Value |
 |---|---|
-| Upstream commit | `0194f09d91c850b18480e73a9fa7b276c926043c` (2026-11-16, "Shearwater: keep the manifest records behind a deleted dive") |
+| Upstream commit | `54d077e5089866c121fd3ef3aa4b092936159cfa` (2026-11-26, "Always convert a 20% O2 gas mix to air") |
 | Version (`version.h`) | 0.10.0 (upstream `0.10.0-devel`; the suffix is not used, see below) |
-| Previous snapshot | `14f9293` (2026-11-12), synced on 2026-11-13; before it `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
-| Synced on | 2026-11-20 |
+| Previous snapshot | `0194f09` (2026-11-16), synced on 2026-11-20; before it `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
+| Synced on | 2026-11-28 |
 
 ### Changes since the previous snapshot
 
-Cumulative since the libdc-swift snapshot `9e6c3c8`; `0194f09` is the only change since `14f9293`.
+Cumulative since the libdc-swift snapshot `9e6c3c8`; `5e2070e`, `d179568` and `54d077e` are the changes since `0194f09`.
 
 | Upstream commit | File | Change |
 |---|---|---|
@@ -22,12 +22,15 @@ Cumulative since the libdc-swift snapshot `9e6c3c8`; `0194f09` is the only chang
 | `2c40452` | `src/oceanic_atom2_parser.c` | Apeks DSX: corrected helium offset (changes parsed gas mixes of DSX dives) |
 | `14f9293` | `src/pelagic_i330r.c` | i330R / DSX: a failed flash read (protocol error or timeout) is retried up to 3 times, with a 1 s sleep and an input purge, which BlueDive implements (`DCIOStream` forwards it to `BLEPeripheralLink.purge`, which discards the queued notifications once the device is quiet; `Docs/DECISIONS.md`, L5) |
 | `0194f09` | `src/shearwater_petrel.c` | Shearwater: a deleted dive record in a manifest page no longer drops the last valid records of that page (their dives were never downloaded); deleted records are left out of the progress maximum. No transport change. Dives skipped before this fix are older than the stored fingerprint, so an incremental download does not recover them; a download with the fingerprint ignored does |
+| `5e2070e` | `src/divesystem_idive.c` | Adds bootloader signatures (iX5M, iX3M 2, iDive HD, iCastro, …) used only by the firmware update (`divesystem_idive_device_fwupdate`), which BlueDive never calls. No download change |
+| `d179568` | `src/oceanic_atom2_parser.c` | Oceanic Geo Air: gas mixes read like the i470TC (offset `0x28`, 3 mixes, step 2) instead of the generic layout (changes parsed gas mixes of Geo Air dives; no fixture has one) |
+| `54d077e` | `src/oceanic_atom2_parser.c` | Every Oceanic Atom 2 model without trimix (no helium offset) now reads an O₂ of 20 as 21 (air), not only the i330R. A dive stored before with 20 % gets 21 % on a re-download with the fingerprint ignored (`DiveImportMapper.merge` takes the computer's gases). The i300C goldens hold no 20 % mix, so they are unchanged |
 
 No new backends, `DC_FAMILY_*`, descriptor rows, BLE filters, `DC_IOCTL_*`, `dc_sample_type_t` or `dc_field_type_t` members.
 
-### Verification against upstream (2026-11-20)
+### Verification against upstream (2026-11-28)
 
-`diff -r` of this tree against a clone of upstream at `0194f09`:
+`diff -r` of this tree against a clone of upstream at `54d077e`:
 
 | Path | Result |
 |---|---|
@@ -73,4 +76,5 @@ This is the **single authoritative checklist** (`Docs/ARCHITECTURE.md` §10 poin
 7. **Golden parity**: run `GoldenParityTests` once per fixture set (`DCK_GOLDEN_DIR`, `Docs/TESTING.md`). The goldens **cannot be re-blessed with DiveComputerKit**: they were produced by the external golden harness running the **old** LibDCSwift (`Docs/GOLDEN_FORMAT.md`), and regenerating them with the new code would make the test compare the code with itself. When an upstream parser change alters output (e.g. `2c40452`, DSX helium), explain each difference from the upstream commit and record it as an owner-approved deviation in `GOLDEN_FORMAT.md` ("Accepted deviations", implemented in the golden comparison), or confirm that no fixture exercises it — never overwrite the golden files.
 8. **Mapper parity**: run `BlueDiveTests/DiveImportMapperParityTests` and `DiveImportMapperTests` (`BLUEDIVE_PARITY_DIR`, `Docs/TESTING.md`), as CLAUDE.md requires for any change reaching the mapping.
 9. **Update this file**: upstream commit, date, version, previous snapshot, the changes table and the verification table.
-10. **Device smoke test** on at least one owner's unit (Shearwater and the i300C when a shared file such as `iostream.c` or `packet.c`, or their backends, changed), with BLE Diagnostic Logging on; keep the trace outside the repository (`~/BlueDive-Fixtures/traces`).
+10. **Backup computers** (`Docs/DECISIONS.md` L11): run the `SessionTests` backup tests, and check in the diff that every timesync-capable BLE backend still emits `DC_EVENT_DEVINFO` before its first logbook command and calls `device_is_cancelled` before each command it sends (Cressi Goa and Pelagic i330R never do: `DeviceSession.familiesWithoutCancelCheck`; update it if that changes). A backend that stops doing so makes a backup session fall back to its first dive (warning "a dive reached the session before the stop"); record it in L11.
+11. **Device smoke test** on at least one owner's unit (Shearwater and the i300C when a shared file such as `iostream.c` or `packet.c`, or their backends, changed), with BLE Diagnostic Logging on; keep the trace outside the repository (`~/BlueDive-Fixtures/traces`).

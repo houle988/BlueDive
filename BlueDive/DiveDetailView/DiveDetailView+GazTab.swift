@@ -14,6 +14,10 @@ extension DiveDetailView {
 
     var gazTabContent: some View {
         VStack(spacing: 20) {
+            // Tank Tools (only with several tanks), above the Tanks card.
+            if dive.tanks.count > 1 {
+                tankToolsButton
+            }
             tankSelectorCard
             if usesTwoColumnCards {
                 // A wide window (`usesTwoColumnCards`) is wide enough to show the tank and the
@@ -29,13 +33,26 @@ extension DiveDetailView {
                 gazInfoCard
                 pressureCard
             }
-            decompressionCard
+            // Where the deco and oxygen cards used to be. A banner pointing to a tab hidden in
+            // Settings → Dive Profile → Dive Detail Tabs is not shown.
+            if !isDecoOxygenMovedBannerDismissed && prefs.isDiveTabShown(.decoOxygen) {
+                decoOxygenMovedBanner
+                    .transition(.opacity)
+            }
         }
         .onChange(of: dive.tanks.count) {
             // Reset selection if tanks changed and index is out of bounds
             if selectedTankIndex >= dive.tanks.count {
                 selectedTankIndex = max(0, dive.tanks.count - 1)
             }
+        }
+    }
+
+    /// The Deco & O₂ tab: the decompression and algorithm card, then oxygen exposure (CNS, OTU).
+    var decoOxygenTabContent: some View {
+        VStack(spacing: 20) {
+            decompressionCard
+            oxygenExposureCard
         }
     }
 
@@ -51,20 +68,15 @@ extension DiveDetailView {
                     .foregroundStyle(.primary)
                 Spacer()
 
-                if dive.tanks.count > 1 {
-                    Text(verbatim: "\(min(selectedTankIndex, dive.tanks.count - 1) + 1) / \(dive.tanks.count)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                // Add tank button
+                // Add tank button, before the counter so it sits away from Remove (a tap meant
+                // for one never lands on the other).
                 Button {
                     addNewTank()
                 } label: {
                     // Header HStack spacing is 8 pt, so this grows only 4 pt (half the gap)
-                    // toward the adjacent Remove button and 12 pt leading into the empty
-                    // Spacer/counter area. Vertically: 16 pt of card padding above, 12 pt
-                    // to the tank Picker below. 40 × 44 pt.
+                    // toward the adjacent counter and 12 pt leading into the empty Spacer.
+                    // Vertically: 16 pt of card padding above, 12 pt to the tank Picker
+                    // below. 40 × 44 pt.
                     TapTargetInset(top: 10, leading: 12, bottom: 10, trailing: 4) {
                         Image(systemName: "plus.circle")
                             .font(.title3)
@@ -74,13 +86,19 @@ extension DiveDetailView {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Add Tank"))
 
+                if dive.tanks.count > 1 {
+                    Text(verbatim: "\(min(selectedTankIndex, dive.tanks.count - 1) + 1) / \(dive.tanks.count)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
                 // Remove selected tank button (only if more than one tank)
                 if dive.tanks.count > 1 {
                     Button {
-                        removeSelectedTank()
+                        showRemoveTankConfirmation = true
                     } label: {
-                        // Mirror of the Add button: 4 pt toward it (half the 8 pt gap),
-                        // 12 pt trailing into the card's 16 pt padding. 40 × 44 pt.
+                        // 4 pt toward the counter (half the 8 pt gap), 12 pt trailing into
+                        // the card's 16 pt padding. 40 × 44 pt.
                         TapTargetInset(top: 10, leading: 4, bottom: 10, trailing: 12) {
                             Image(systemName: "minus.circle")
                                 .font(.title3)
@@ -105,6 +123,54 @@ extension DiveDetailView {
         .padding()
         .detailCardBackground()
         .padding(.horizontal)
+        .sheet(isPresented: $showTankToolsSheet) {
+            TankToolsSheet(dive: dive, selectedTankIndex: $selectedTankIndex)
+                .standardSheetPresentation()
+        }
+        .alert("Remove Tank?", isPresented: $showRemoveTankConfirmation) {
+            Button("Remove", role: .destructive) { removeSelectedTank() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(verbatim: removeTankMessage)
+        }
+    }
+
+    /// Opens Tank Tools: move a tank, or swap pressure readings. A card of its own, like the
+    /// Tanks card below it.
+    private var tankToolsButton: some View {
+        Button {
+            showTankToolsSheet = true
+        } label: {
+            HStack {
+                // Orange, like the Copy from Tank Template tool in Edit Gas.
+                Label("Tank Tools…", systemImage: "wrench.and.screwdriver")
+                    .foregroundStyle(.orange)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding()
+            .detailCardBackground()
+            .contentShape(Rectangle())
+        }
+        .borderlessButton()
+        .padding(.horizontal)
+    }
+
+    /// "Remove Tank 2 — Oxygen? …", for the selected tank.
+    private var removeTankMessage: String {
+        let tanks = dive.tanks
+        guard !tanks.isEmpty else { return "" }
+        let index = min(selectedTankIndex, tanks.count - 1)
+        // The removed tank's gas switches are cleared (and, for tank 1, the start of the dive),
+        // so those parts of the profile carry another tank's gas: the GF and PPO₂ change.
+        return String(format: NSLocalizedString("Remove %@? Its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas.",
+                                                bundle: Bundle.forAppLanguage(),
+                                                value: "Remove %@? Its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas.",
+                                                comment: "Remove Tank confirmation. %@ is a tank (e.g. Tank 2 — Oxygen)."),
+                      tanks[index].pickerLabel(index: index))
     }
 
     var gazInfoCard: some View {
@@ -116,10 +182,7 @@ extension DiveDetailView {
 
         let gasTypeDisplay: String = tank?.gasDisplayName() ?? NSLocalizedString("Air", bundle: .forAppLanguage(), comment: "Air gas type label")
 
-        let volumeDisplay: String = {
-            guard let vol = tank?.volume else { return "—" }
-            return dive.formattedVolume(vol, workingPressureRaw: tank?.workingPressure)
-        }()
+        let volumeDisplay: String = tank.flatMap { dive.formattedTankVolume($0) } ?? "—"
 
         let isDouble: Bool = {
             guard let tt = tank?.tankType?.lowercased() else { return false }
@@ -217,11 +280,20 @@ extension DiveDetailView {
             let sacLabel: LocalizedStringKey = selectedTankIsDouble ? "SAC (double tank)" : "SAC"
 
             let isSidemount = selectedTankTypeLC.contains("sidemount")
-            let validTankCount = dive.tanks.filter { ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }.count
+            // Drysuit and CCR diluent/O₂ tanks are left out of RMV/SAC.
+            let isExcludedFromRMV = tank?.isExcludedFromRMV == true
+            let validTankCount = dive.tanks.filter { !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }.count
             let multiTankMissingUsageTime = validTankCount > 1 && (tank?.usageStartTime == nil || tank?.usageEndTime == nil) && !isSidemount
             let multiTankNoSamples = dive.profileSamples.count < 2 && validTankCount > 1
 
-            if multiTankNoSamples || multiTankMissingUsageTime {
+            if isExcludedFromRMV {
+                ConditionRow(icon: "lungs", color: .pink, label: rmvLabel, value: "—")
+                ConditionRow(icon: "gauge.with.dots.needle.bottom.50percent", color: .mint, label: sacLabel, value: "—")
+                Text("Drysuit and CCR tanks are not included in RMV/SAC")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+            } else if multiTankNoSamples || multiTankMissingUsageTime {
                 ConditionRow(icon: "lungs", color: .pink, label: rmvLabel, value: "—")
                 ConditionRow(icon: "gauge.with.dots.needle.bottom.50percent", color: .mint, label: sacLabel, value: "—")
                 if multiTankNoSamples {
@@ -271,7 +343,7 @@ extension DiveDetailView {
 
             if usesTwoColumnCards {
                 // A wide window (`usesTwoColumnCards`) is wide enough to put the deco stops in
-                // their own column beside the algorithm, CNS and dive type; without stops the card
+                // their own column beside the algorithm and dive type; without stops the card
                 // keeps a single full-width column.
                 if showsDecoStops {
                     HStack(alignment: .top, spacing: 48) {
@@ -312,7 +384,7 @@ extension DiveDetailView {
         dive.isDecompressionDive && !dive.decoStops.isEmpty
     }
 
-    /// Algorithm (with GF values), CNS O₂ toxicity and dive type, separated by dividers.
+    /// Algorithm (with GF values) and dive type, separated by a divider.
     @ViewBuilder
     private var decoSummaryRows: some View {
         // Decompression Algorithm with GF values - always display
@@ -354,67 +426,6 @@ extension DiveDetailView {
                         .fill(Color.primary.opacity(0.05))
                 )
             }
-        }
-
-        Divider()
-            .background(.primary.opacity(0.2))
-
-        // CNS % - always display
-        if let cns = dive.cnsPercentage {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(cnsColor(for: cns).opacity(0.15))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(cnsColor(for: cns))
-                        .font(.system(size: 18))
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("CNS O₂ Toxicity")
-                        .font(.caption)
-                        .foregroundStyle(.gray)
-                    HStack(spacing: 8) {
-                        Text(verbatim: cns.localizedString(decimals: 1) + "%")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundStyle(cnsColor(for: cns))
-
-                        // Status indicator
-                        Text(cnsStatus(for: cns))
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .fill(cnsColor(for: cns).opacity(0.3))
-                            )
-                    }
-
-                    // Progress bar — clamped to 0–100 %
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(Color.primary.opacity(0.1))
-                                .frame(height: 6)
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(cnsColor(for: cns))
-                                .frame(
-                                    width: geo.size.width * min(cns / 100.0, 1.0),
-                                    height: 6
-                                )
-                        }
-                    }
-                    .frame(height: 6)
-                }
-
-                Spacer()
-            }
-        } else {
-            ConditionRow(icon: "exclamationmark.triangle", color: .yellow, label: "CNS O₂ Toxicity", value: "—")
         }
 
         Divider()
@@ -598,20 +609,18 @@ extension DiveDetailView {
     }
 
     func removeSelectedTank() {
-        var tanks = dive.tanks
-        guard tanks.count > 1 else { return }
-        let indexToRemove = min(selectedTankIndex, tanks.count - 1)
-        tanks.remove(at: indexToRemove)
-        dive.tanks = tanks
+        let indexToRemove = min(selectedTankIndex, dive.tanks.count - 1)
+        // The removed tank's readings go with it, and the tanks after it keep their own.
+        guard dive.removeTank(at: indexToRemove) else { return }
         store.commit(dive, affects: .rowFields)
-        selectedTankIndex = max(0, indexToRemove - 1)
+        // The tank that took the removed one's position, or the last tank when the last was removed.
+        selectedTankIndex = Dive.selectionAfterRemovingTank(at: indexToRemove, remaining: dive.tanks.count)
     }
 
     // MARK: - Tank Picker Helper
 
     func tankPickerLabel(index: Int, tank: TankData) -> String {
-        let tankLabel = NSLocalizedString("Tank", bundle: Bundle.forAppLanguage(), comment: "")
-        return "\(tankLabel) \(index + 1) — \(tank.gasDisplayName())"
+        tank.pickerLabel(index: index)
     }
 
     // MARK: - Helper Functions for Decompression
@@ -658,29 +667,138 @@ extension DiveDetailView {
         return nil
     }
 
-    func cnsColor(for cns: Double) -> Color {
-        switch cns {
-        case 0..<50:
-            return .green
-        case 50..<75:
-            return .yellow
-        case 75..<100:
-            return .orange
-        default:
-            return .red
+    /// An O₂ toxicity value with its status capsule and a bar clamped to 0–100 % (CNS, OTU). With
+    /// `segments`, the bar is drawn as the parts the value adds up from, each in its own colour
+    /// (`legend` names them in the same colours); otherwise as one bar in `color`.
+    /// `valueSuffix` (e.g. "/ 2 100 OTU") follows the value in a smaller grey style, so the value
+    /// used stands out and the line stays narrow; the status capsule moves under the value when
+    /// they do not fit on one line (narrow screens, large text sizes).
+    func toxicityGauge(icon: String, title: Text, value: String, valueSuffix: String? = nil,
+                       fraction: Double, color: Color,
+                       status: LocalizedStringKey, segments: [GaugeSegment] = [], legend: Text? = nil,
+                       footnote: String? = nil) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.15))
+                    .frame(width: 40, height: 40)
+                Image(systemName: icon)
+                    .foregroundStyle(color)
+                    .font(.system(size: 18))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                title
+                    .font(.caption)
+                    .foregroundStyle(.gray)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        gaugeValue(value, suffix: valueSuffix, color: color)
+                        gaugeStatus(status, color: color)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        gaugeValue(value, suffix: valueSuffix, color: color)
+                        gaugeStatus(status, color: color)
+                    }
+                }
+
+                // Progress bar — clamped to 0–100 %
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.primary.opacity(0.1))
+                            .frame(height: 6)
+                        if segments.isEmpty {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(color)
+                                .frame(
+                                    width: geo.size.width * min(max(fraction, 0), 1.0),
+                                    height: 6
+                                )
+                        } else {
+                            HStack(spacing: 0) {
+                                ForEach(Array(GaugeSegment.clamped(segments).enumerated()), id: \.offset) { _, segment in
+                                    Rectangle()
+                                        .fill(segment.color)
+                                        .frame(width: geo.size.width * segment.fraction, height: 6)
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
+                }
+                .frame(height: 6)
+
+                if let legend {
+                    legend
+                        .font(.caption2)
+                }
+
+                if let footnote {
+                    Text(verbatim: footnote)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            // To the trailing edge, so the bar ends where the smaller rows' bars end.
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
+    /// A gauge's value, with an optional smaller grey suffix (its limit) on the same baseline.
+    private func gaugeValue(_ value: String, suffix: String?, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: value)
+                .font(.title2)
+                .fontWeight(.bold)
+                .foregroundStyle(color)
+            if let suffix {
+                Text(verbatim: suffix)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// A gauge's status capsule.
+    private func gaugeStatus(_ status: LocalizedStringKey, color: Color) -> some View {
+        Text(status)
+            .font(.caption)
+            .fontWeight(.semibold)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule()
+                    .fill(color.opacity(0.3))
+            )
+    }
+
+    /// Colours of the parts an oxygen exposure bar adds up from (`toxicityGauge`'s segments),
+    /// distinct from the status colours: what came before (earlier days, or the CNS left at the
+    /// start), earlier dives of the same day, and this dive.
+    static let exposureBeforeColor = Color.purple
+    static let exposureEarlierTodayColor = Color.blue
+    static let exposureThisDiveColor = Color.cyan
+
+    /// CNS colour, in BlueDive's bands (`CNSBands`), for the value as shown (one decimal), so
+    /// "100.0%" is never orange.
+    func cnsColor(for cns: Double) -> Color {
+        switch CNSBands.shown(cns) {
+        case ..<CNSBands.moderate: return .green
+        case ..<CNSBands.high: return .yellow
+        case ..<CNSBands.critical: return .orange
+        default: return .red
+        }
+    }
+
+    /// CNS status word, in BlueDive's bands (`CNSBands`), for the value as shown (one decimal).
     func cnsStatus(for cns: Double) -> LocalizedStringKey {
-        switch cns {
-        case 0..<50:
-            return "Safe"
-        case 50..<75:
-            return "Moderate"
-        case 75..<100:
-            return "High"
-        default:
-            return "Critical"
+        switch CNSBands.shown(cns) {
+        case ..<CNSBands.moderate: return "Low"
+        case ..<CNSBands.high: return "Moderate"
+        case ..<CNSBands.critical: return "High"
+        default: return "Critical"
         }
     }
 
@@ -695,6 +813,251 @@ extension DiveDetailView {
             return .orange // Caution
         default:
             return .red // Dangerous (hyperoxic)
+        }
+    }
+}
+
+// MARK: - Tank Tools Helpers
+
+extension DiveProfilePoint {
+    /// This sample with new tank readings, primary pressure and gas switch, under a new id; every
+    /// other field is kept. The tank tools rebuild samples only through here, so a field added to
+    /// `DiveProfilePoint` later is not dropped (`TankToolsActionTests` compares every field). The
+    /// new id is what tells the chart the profile was replaced (`ProfileCacheID` compares the
+    /// first and last sample ids, as after an import); sample ids are not stored anywhere else
+    /// and only this dive's chart caches are rebuilt.
+    func replacingTankData(tankPressure: Double?, tankPressures: [Int: Double]?, currentGas: Int?) -> DiveProfilePoint {
+        DiveProfilePoint(
+            id: UUID(),
+            time: time,
+            depth: depth,
+            temperature: temperature,
+            tankPressure: tankPressure,
+            tankPressures: tankPressures,
+            ndl: ndl,
+            ceilingDepth: ceilingDepth,
+            ceilingTime: ceilingTime,
+            cns: cns,
+            ppo2: ppo2,
+            sensorPPO2: sensorPPO2,
+            events: events,
+            currentGas: currentGas,
+            setpoint: setpoint,
+            tts: tts,
+            rbt: rbt
+        )
+    }
+
+    /// The per-tank readings, nil when there are none (an empty dictionary counts as none, as
+    /// the decoder reads it).
+    var perTankReadings: [Int: Double]? {
+        guard let readings = tankPressures, !readings.isEmpty else { return nil }
+        return readings
+    }
+
+    /// The readings by tank as the decoder reads them: the per-tank readings, else a legacy single
+    /// pressure as tank 0's.
+    var readingsByTank: [Int: Double]? {
+        perTankReadings ?? tankPressure.map { [0: $0] }
+    }
+
+    /// The primary pressure the decoder derives from per-tank readings: tank 0, else the lowest index.
+    static func primaryPressure(_ readings: [Int: Double]) -> Double? {
+        readings[0] ?? readings.min(by: { $0.key < $1.key })?.value
+    }
+}
+
+/// Gas tab → Tank Tools → Swap Pressure Readings (`TankToolsSheet`): exchanges the pressure
+/// readings of two tanks, e.g. when the import put a transmitter's readings on the wrong tank
+/// (Shearwater reports transmitter pressure without its gas, so the import has to infer the
+/// tank). The readings move with their start and end pressures; each tank keeps its gas, its
+/// position and its usage times, and the gas switches (`currentGas`) are unchanged. A swap is
+/// its own inverse.
+enum TankPressureSwap {
+    /// The profile with the readings of tanks `a` and `b` exchanged in every sample; every sample
+    /// gets a new id (`replacingTankData`). A sample with neither tank keeps its readings. A
+    /// legacy single pressure (no per-tank readings) is tank 0's, as the decoder reads it.
+    static func swappingReadings(_ points: [DiveProfilePoint], _ a: Int, _ b: Int) -> [DiveProfilePoint] {
+        guard a != b else { return points }
+        return points.map { point in
+            guard let original = point.readingsByTank, original[a] != nil || original[b] != nil else {
+                return point.replacingTankData(tankPressure: point.tankPressure,
+                                               tankPressures: point.tankPressures, currentGas: point.currentGas)
+            }
+            var swapped = original
+            swapped[a] = original[b]
+            swapped[b] = original[a]
+            return point.replacingTankData(tankPressure: DiveProfilePoint.primaryPressure(swapped),
+                                           tankPressures: swapped, currentGas: point.currentGas)
+        }
+    }
+
+    /// The tanks with the start and end pressures of tanks `a` and `b` exchanged; every other
+    /// field of each tank (id, gas, volume, usage times…) stays as it is.
+    static func swappingStartEndPressures(_ tanks: [TankData], _ a: Int, _ b: Int) -> [TankData] {
+        guard a != b, tanks.indices.contains(a), tanks.indices.contains(b) else { return tanks }
+        var result = tanks
+        result[a] = withPressures(tanks[a], start: tanks[b].startPressure, end: tanks[b].endPressure)
+        result[b] = withPressures(tanks[b], start: tanks[a].startPressure, end: tanks[a].endPressure)
+        return result
+    }
+
+    private static func withPressures(_ tank: TankData, start: Double?, end: Double?) -> TankData {
+        TankData(id: tank.id, o2: tank.o2, he: tank.he, volume: tank.volume,
+                 startPressure: start, endPressure: end, workingPressure: tank.workingPressure,
+                 tankMaterial: tank.tankMaterial, tankType: tank.tankType,
+                 usageStartTime: tank.usageStartTime, usageEndTime: tank.usageEndTime)
+    }
+}
+
+/// Gas tab → Tank Tools → Move Tank (`TankToolsSheet`), and Remove Tank: keeps the profile's
+/// per-tank readings and gas switches (`currentGas`, an index into `Dive.tanks`) on their tanks
+/// when the tank list changes. A move removes the tank, then inserts it, so the tanks in between
+/// shift by one.
+enum TankSlotMove {
+    /// The new position of the tank that was at `old` once the tank at `from` moves to `to`.
+    static func newIndex(_ old: Int, from: Int, to: Int) -> Int {
+        if old == from { return to }
+        if from < to {
+            // Moving forward: elements in (from, to] shift one position earlier.
+            if old > from && old <= to { return old - 1 }
+        } else {
+            // Moving backward: elements in [to, from) shift one position later.
+            if old >= to && old < from { return old + 1 }
+        }
+        return old
+    }
+
+    /// The tanks with the one at `from` moved to `to`.
+    static func movingTank(_ tanks: [TankData], from: Int, to: Int) -> [TankData] {
+        guard from != to, tanks.indices.contains(from), tanks.indices.contains(to) else { return tanks }
+        var result = tanks
+        let moved = result.remove(at: from)
+        result.insert(moved, at: to)
+        return result
+    }
+
+    /// The profile after moving the tank at `from` to `to`: every reading and gas switch keeps its
+    /// tank, at that tank's new position, and every sample gets a new id (`replacingTankData`).
+    /// A legacy single pressure (no per-tank readings) is tank 0's, as the decoder reads it: it
+    /// follows that tank when the move changes its position. Likewise the gas before the first
+    /// gas switch: samples without `currentGas` carry the last gas forward, starting from tank 0
+    /// (`buhlmannInputs`, `buildPPO2Map`), so when the move changes tank 0's position the first
+    /// sample is given that tank's new position and the start of the dive keeps its gas.
+    static func remappingSamples(_ points: [DiveProfilePoint], from: Int, to: Int) -> [DiveProfilePoint] {
+        let firstTankPosition = newIndex(0, from: from, to: to)
+        return points.enumerated().map { offset, point in
+            let newCurrentGas = point.currentGas.map { newIndex($0, from: from, to: to) }
+                ?? (offset == 0 && firstTankPosition != 0 ? firstTankPosition : nil)
+            let readings = point.perTankReadings
+                ?? (firstTankPosition != 0 ? point.readingsByTank : nil)
+            guard let readings else {
+                return point.replacingTankData(tankPressure: point.tankPressure,
+                                               tankPressures: point.tankPressures, currentGas: newCurrentGas)
+            }
+            // newIndex is one-to-one, so no two readings land on the same tank.
+            let renumbered = Dictionary(uniqueKeysWithValues: readings.map { (newIndex($0.key, from: from, to: to), $0.value) })
+            return point.replacingTankData(tankPressure: DiveProfilePoint.primaryPressure(renumbered),
+                                           tankPressures: renumbered, currentGas: newCurrentGas)
+        }
+    }
+
+    /// The profile after tank `index` is removed: its readings are dropped, the tanks after it
+    /// move one position earlier, and a gas switch to it is cleared (no tank is left to point
+    /// to); every sample gets a new id (`replacingTankData`). A legacy single pressure (no
+    /// per-tank readings) is tank 0's, as the decoder reads it: removed with tank 0, else kept.
+    static func removingTank(_ points: [DiveProfilePoint], at index: Int) -> [DiveProfilePoint] {
+        points.map { point in
+            let newCurrentGas: Int? = point.currentGas.flatMap { gas in
+                gas == index ? nil : (gas > index ? gas - 1 : gas)
+            }
+            guard let readings = point.perTankReadings else {
+                return point.replacingTankData(tankPressure: index == 0 ? nil : point.tankPressure,
+                                               tankPressures: point.tankPressures, currentGas: newCurrentGas)
+            }
+            var kept: [Int: Double] = [:]
+            for (key, value) in readings where key != index {
+                kept[key > index ? key - 1 : key] = value
+            }
+            return point.replacingTankData(tankPressure: DiveProfilePoint.primaryPressure(kept),
+                                           tankPressures: kept.isEmpty ? nil : kept, currentGas: newCurrentGas)
+        }
+    }
+}
+
+// MARK: - Tank Tools Actions
+
+extension Dive {
+    /// Tank Tools → Move Tank: moves the tank at `from` to `to`. With `movesSamples`, its
+    /// pressure readings and gas switches move with it; without, the profile is left as it is
+    /// (only the tank's details move). Returns false, changing nothing, for an invalid or
+    /// no-op move. A dive without a profile gets none written. The caller commits.
+    @discardableResult
+    func moveTank(from: Int, to: Int, movesSamples: Bool) -> Bool {
+        let current = tanks
+        guard from != to, current.indices.contains(from), current.indices.contains(to) else { return false }
+        tanks = TankSlotMove.movingTank(current, from: from, to: to)
+        if movesSamples {
+            let samples = profileSamples
+            if !samples.isEmpty {
+                profileSamples = TankSlotMove.remappingSamples(samples, from: from, to: to)
+            }
+        }
+        return true
+    }
+
+    /// Tank Tools → Swap Pressure Readings: tanks `a` and `b` exchange their readings and their
+    /// start and end pressures; each keeps its gas. Returns false, changing nothing, for an
+    /// invalid or no-op swap. The caller commits.
+    @discardableResult
+    func swapTankReadings(_ a: Int, _ b: Int) -> Bool {
+        let current = tanks
+        guard a != b, current.indices.contains(a), current.indices.contains(b) else { return false }
+        tanks = TankPressureSwap.swappingStartEndPressures(current, a, b)
+        let samples = profileSamples
+        if !samples.isEmpty {
+            profileSamples = TankPressureSwap.swappingReadings(samples, a, b)
+        }
+        return true
+    }
+
+    /// The Gas tab's selection after Remove Tank: the tank now at the removed one's position,
+    /// else the last tank (the last one was removed).
+    static func selectionAfterRemovingTank(at index: Int, remaining: Int) -> Int {
+        max(0, min(index, remaining - 1))
+    }
+
+    /// Gas tab → Remove Tank: removes the tank at `index` with its readings; the tanks after it
+    /// keep their own (see `TankSlotMove.removingTank`). The last tank cannot be removed.
+    /// Returns false, changing nothing, otherwise. The caller commits.
+    @discardableResult
+    func removeTank(at index: Int) -> Bool {
+        var current = tanks
+        guard current.count > 1, current.indices.contains(index) else { return false }
+        current.remove(at: index)
+        tanks = current
+        let samples = profileSamples
+        if !samples.isEmpty {
+            profileSamples = TankSlotMove.removingTank(samples, at: index)
+        }
+        return true
+    }
+}
+
+// MARK: - Gauge segments
+
+/// One part of an oxygen exposure bar: its share of the bar's full scale and its colour.
+struct GaugeSegment {
+    let fraction: Double
+    let color: Color
+
+    /// `segments` without negative parts, cut where their sum reaches the full scale.
+    static func clamped(_ segments: [GaugeSegment]) -> [GaugeSegment] {
+        var remaining = 1.0
+        return segments.map { segment in
+            let fraction = min(max(segment.fraction, 0), remaining)
+            remaining -= fraction
+            return GaugeSegment(fraction: fraction, color: segment.color)
         }
     }
 }

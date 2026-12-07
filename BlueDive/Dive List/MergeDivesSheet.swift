@@ -66,9 +66,9 @@ struct MergeDivesSheet: View {
         let summary = String(
             format: format,
             earlier.siteName,
-            earlier.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)),
+            earlier.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(earlier.importTimeZone)),
             later.siteName,
-            later.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+            later.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(later.importTimeZone))
         )
         // Disclose that combined stats span the surface interval: the merged profile keeps
         // the surface interval between the two dives, so duration, average depth and SAC are
@@ -126,7 +126,6 @@ struct MergeDivesSheet: View {
             Button("Merge") {
                 showConfirmation = true
             }
-            .buttonStyle(.borderedProminent)
             .disabled(selectedDiveA == nil || selectedDiveB == nil || selectionIsImportingPhotos)
         }
     }
@@ -330,7 +329,7 @@ struct MergeDivesSheet: View {
                             .lineLimit(1)
                     }
                     Text("•")
-                    Text(dive.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)))
+                    Text(verbatim: dive.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(dive.importTimeZone)))
                     Text("•")
                     // Same "0h 42m" format as the dive list rows.
                     Text(verbatim: dive.shortFormattedDuration)
@@ -404,7 +403,7 @@ struct MergeDivesSheet: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                Text(dive.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)))
+                Text(verbatim: dive.timestamp.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale).inTimeZone(dive.importTimeZone)))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

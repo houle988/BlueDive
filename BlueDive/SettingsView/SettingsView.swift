@@ -291,12 +291,13 @@ enum WeightUnit: String, CaseIterable {
 // MARK: - Switch Start Mode
 
 /// How a sheet's switch starts when the sheet opens: Edit Site Details' "Include GPS Coordinates
-/// (Entry & Exit)" (Settings → Dive Profile) and Edit Conditions' "Replace existing weather"
-/// (Settings → Online Services).
+/// (Entry & Exit)" (Settings → Dive Profile), Edit Conditions' "Replace existing weather"
+/// (Settings → Online Services) and the import options' "Continue Numbering" (Settings → File
+/// Import).
 enum SwitchStartMode: String, CaseIterable {
     case off      = "off"
     case on       = "on"
-    /// The state the user last gave the switch in the sheet; off until they have.
+    /// The state the user last gave the switch in the sheet; `firstValue` until they have.
     case lastUsed = "lastUsed"
 
     var label: LocalizedStringKey {
@@ -308,12 +309,12 @@ enum SwitchStartMode: String, CaseIterable {
     }
 
     /// The switch's initial state, given the last choice recorded for it (nil until the user
-    /// first changes the switch).
-    func initialValue(lastChoice: Bool?) -> Bool {
+    /// first changes the switch) and the state Last Used starts in before any choice.
+    func initialValue(lastChoice: Bool?, firstValue: Bool = false) -> Bool {
         switch self {
         case .off:      false
         case .on:       true
-        case .lastUsed: lastChoice ?? false
+        case .lastUsed: lastChoice ?? firstValue
         }
     }
 }
@@ -552,6 +553,13 @@ class UserPreferences {
     }
     static let tripGapDaysRange = 1...30
     static let defaultTripGapDays = 3
+    /// Trips (`TripBuilder`): a group of fewer dives than this is not shown as a trip (My Trips,
+    /// the PDF logbook's Trip field). `Defaults.tripMinimumDives` (every group, as before) by
+    /// default, `tripMinimumDivesRange` in Settings. No App Group write: the widget does not show trips.
+    var tripMinimumDives: Int {
+        didSet { UserDefaults.standard.set(tripMinimumDives, forKey: "tripMinimumDives") }
+    }
+    static let tripMinimumDivesRange = 1...10
     /// When true, a dive whose country differs from the previous dive's starts a new trip (dives
     /// without a country never split one). Off by default, so trips stay grouped by date only.
     var splitTripsOnCountryChange: Bool {
@@ -620,6 +628,32 @@ class UserPreferences {
     var initialReplaceExistingWeather: Bool {
         replaceWeatherMode.initialValue(lastChoice: replaceWeatherLastChoice)
     }
+    /// How the import options' "Continue Numbering" switch starts each time a dive file is
+    /// imported (`initialContinueNumbering`). When the switch is on, the imported dives are
+    /// numbered after their diver's highest dive number instead of keeping the file's numbers
+    /// (BlueDive XML always keeps them). Last Used by default, starting on.
+    /// No App Group write: the widget shows no dive numbers.
+    var continueNumberingMode: SwitchStartMode {
+        didSet { UserDefaults.standard.set(continueNumberingMode.rawValue, forKey: "continueNumberingMode") }
+    }
+    /// The state that switch had when the user last confirmed an import showing it, recorded
+    /// whatever the mode so that choosing Last Used later starts from it. Absent (nil) until
+    /// then, so Last Used starts on (`Defaults.continueNumberingFirstValue`).
+    /// Not observed, for the same reason as `copySiteGPSLastChoice`.
+    @ObservationIgnored var continueNumberingLastChoice: Bool? {
+        didSet {
+            if let continueNumberingLastChoice {
+                UserDefaults.standard.set(continueNumberingLastChoice, forKey: "continueNumberingLastChoice")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "continueNumberingLastChoice")
+            }
+        }
+    }
+    /// The state the import options' "Continue Numbering" switch starts in.
+    var initialContinueNumbering: Bool {
+        continueNumberingMode.initialValue(lastChoice: continueNumberingLastChoice,
+                                           firstValue: Defaults.continueNumberingFirstValue)
+    }
     /// When true, the main dive list shows the profile chart of the selected dive above the
     /// list; a click (macOS) or a tap (iPad) selects a dive, a double-click or Return (macOS) or
     /// a second tap (iPad) opens it. When false, the list has no chart and a click or tap opens
@@ -635,39 +669,83 @@ class UserPreferences {
         WideWindowLayout.isSupportedOnDevice
     }
 
+    /// The default value of each preference shown in Settings: read by `init` (an absent key),
+    /// `resetToDefaults()`, the `@AppStorage` preferences and the "Default:" captions of
+    /// Getting Started, so a caption can never show a value other than the real default.
+    /// The trip gap and the profile preview keep their own (`defaultTripGapDays`,
+    /// `defaultShowsDiveListProfilePreview`).
+    enum Defaults {
+        static let depthUnit: DepthUnit = .meters
+        static let pressureUnit: PressureUnit = .bar
+        static let temperatureUnit: TemperatureUnit = .celsius
+        static let volumeUnit: VolumeUnit = .liters
+        static let weightUnit: WeightUnit = .kilograms
+        static let appearanceMode: AppearanceMode = .system
+        static let languageMode: AppLanguage = .system
+        static let hideClearedDecoStops = false
+        static let showPhotosOnProfile = true
+        static let searchDiveNotes = false
+        static let formatNotesAsMarkdown = false
+        static let wideSpeciesImages = true
+        static let splitTripsOnCountryChange = false
+        static let tripMinimumDives = 1
+        static let copySiteGPSMode: SwitchStartMode = .lastUsed
+        static let replaceWeatherMode: SwitchStartMode = .lastUsed
+        static let continueNumberingMode: SwitchStartMode = .lastUsed
+        /// The state Continue Numbering's Last Used starts in, before any import recorded one.
+        static let continueNumberingFirstValue = true
+        static let fetchWeatherOnline = false
+        static let fetchTaxonomyOnline = false
+        /// Empty: the app language.
+        static let taxonomyNameLanguage = ""
+        static let useINaturalistCommonNames = true
+        static let useAlternativeINaturalistPhoto = true
+        // Preferences kept in @AppStorage by their views.
+        static let notificationsEnabled = false
+        static let gearMaintenanceReminders = true
+        static let certificationReminders = true
+        static let insuranceReminders = true
+        static let milestoneNotifications = false
+        static let autoSequenceEnabled = false
+        static let filterUnusedTanks = false
+        static let iCloudSyncEnabled = true
+    }
+
     init() {
-        self.depthUnit        = DepthUnit(rawValue: UserDefaults.standard.string(forKey: "depthUnit") ?? "meters") ?? .meters
-        self.pressureUnit     = PressureUnit(rawValue: UserDefaults.standard.string(forKey: "pressureUnit") ?? "bar") ?? .bar
-        self.temperatureUnit  = TemperatureUnit(rawValue: UserDefaults.standard.string(forKey: "temperatureUnit") ?? "celsius") ?? .celsius
-        self.volumeUnit       = VolumeUnit(rawValue: UserDefaults.standard.string(forKey: "volumeUnit") ?? "liters") ?? .liters
-        self.weightUnit       = WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "kilograms") ?? .kilograms
-        self.appearanceMode   = AppearanceMode(rawValue: UserDefaults.standard.string(forKey: "appearanceMode") ?? "system") ?? .system
-        self.languageMode     = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "languageMode") ?? "system") ?? .system
-        // bool(forKey:) returns false when the key is absent, which is exactly the required
-        // OFF default — no registerDefaults entry needed.
-        self.hideClearedDecoStops = UserDefaults.standard.bool(forKey: "hideClearedDecoStops")
+        self.depthUnit        = DepthUnit(rawValue: UserDefaults.standard.string(forKey: "depthUnit") ?? "") ?? Defaults.depthUnit
+        self.pressureUnit     = PressureUnit(rawValue: UserDefaults.standard.string(forKey: "pressureUnit") ?? "") ?? Defaults.pressureUnit
+        self.temperatureUnit  = TemperatureUnit(rawValue: UserDefaults.standard.string(forKey: "temperatureUnit") ?? "") ?? Defaults.temperatureUnit
+        self.volumeUnit       = VolumeUnit(rawValue: UserDefaults.standard.string(forKey: "volumeUnit") ?? "") ?? Defaults.volumeUnit
+        self.weightUnit       = WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "") ?? Defaults.weightUnit
+        self.appearanceMode   = AppearanceMode(rawValue: UserDefaults.standard.string(forKey: "appearanceMode") ?? "") ?? Defaults.appearanceMode
+        self.languageMode     = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "languageMode") ?? "") ?? Defaults.languageMode
+        // An absent key reads as the preference's default.
+        self.hideClearedDecoStops = UserDefaults.standard.object(forKey: "hideClearedDecoStops") as? Bool ?? Defaults.hideClearedDecoStops
         self.showSamplesTab = UserDefaults.standard.bool(forKey: "showSamplesTab")
         self.diveTabOrder = UserDefaults.standard.stringArray(forKey: "diveTabOrder") ?? []
         self.hiddenDiveTabs = UserDefaults.standard.stringArray(forKey: "hiddenDiveTabs") ?? []
         self.mainTabOrder = UserDefaults.standard.stringArray(forKey: Self.mainTabOrderKey) ?? []
         self.hiddenMainTabs = UserDefaults.standard.stringArray(forKey: Self.hiddenMainTabsKey) ?? []
-        self.searchDiveNotes = UserDefaults.standard.bool(forKey: "searchDiveNotes")
+        self.searchDiveNotes = UserDefaults.standard.object(forKey: "searchDiveNotes") as? Bool ?? Defaults.searchDiveNotes
         let storedTripGap = UserDefaults.standard.object(forKey: "tripGapDays") as? Int ?? Self.defaultTripGapDays
         self.tripGapDays = min(max(storedTripGap, Self.tripGapDaysRange.lowerBound), Self.tripGapDaysRange.upperBound)
-        self.splitTripsOnCountryChange = UserDefaults.standard.bool(forKey: "splitTripsOnCountryChange")
-        self.formatNotesAsMarkdown = UserDefaults.standard.bool(forKey: "formatNotesAsMarkdown")
-        self.copySiteGPSMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copySiteGPSMode") ?? "lastUsed") ?? .lastUsed
+        self.splitTripsOnCountryChange = UserDefaults.standard.object(forKey: "splitTripsOnCountryChange") as? Bool ?? Defaults.splitTripsOnCountryChange
+        let storedTripMinimum = UserDefaults.standard.object(forKey: "tripMinimumDives") as? Int ?? Defaults.tripMinimumDives
+        self.tripMinimumDives = min(max(storedTripMinimum, Self.tripMinimumDivesRange.lowerBound), Self.tripMinimumDivesRange.upperBound)
+        self.formatNotesAsMarkdown = UserDefaults.standard.object(forKey: "formatNotesAsMarkdown") as? Bool ?? Defaults.formatNotesAsMarkdown
+        self.copySiteGPSMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copySiteGPSMode") ?? "") ?? Defaults.copySiteGPSMode
         self.copySiteGPSLastChoice = UserDefaults.standard.object(forKey: "copySiteGPSLastChoice") as? Bool
-        self.replaceWeatherMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "replaceWeatherMode") ?? "lastUsed") ?? .lastUsed
+        self.replaceWeatherMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "replaceWeatherMode") ?? "") ?? Defaults.replaceWeatherMode
         self.replaceWeatherLastChoice = UserDefaults.standard.object(forKey: "replaceWeatherLastChoice") as? Bool
-        // On by default: an absent key reads as true.
-        self.wideSpeciesImages = UserDefaults.standard.object(forKey: "wideSpeciesImages") as? Bool ?? true
-        self.showPhotosOnProfile = UserDefaults.standard.object(forKey: "showPhotosOnProfile") as? Bool ?? true
-        self.fetchWeatherOnline = UserDefaults.standard.bool(forKey: "fetchWeatherOnline")
-        self.fetchTaxonomyOnline = UserDefaults.standard.bool(forKey: "fetchTaxonomyOnline")
-        self.taxonomyNameLanguage = UserDefaults.standard.string(forKey: "taxonomyNameLanguage") ?? ""
-        self.useINaturalistCommonNames = UserDefaults.standard.object(forKey: "useINaturalistCommonNames") as? Bool ?? true
-        self.useAlternativeINaturalistPhoto = UserDefaults.standard.object(forKey: "useAlternativeINaturalistPhoto") as? Bool ?? true
+        self.continueNumberingMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "continueNumberingMode") ?? "") ?? Defaults.continueNumberingMode
+        self.continueNumberingLastChoice = UserDefaults.standard.object(forKey: "continueNumberingLastChoice") as? Bool
+        self.wideSpeciesImages = UserDefaults.standard.object(forKey: "wideSpeciesImages") as? Bool ?? Defaults.wideSpeciesImages
+        self.showPhotosOnProfile = UserDefaults.standard.object(forKey: "showPhotosOnProfile") as? Bool ?? Defaults.showPhotosOnProfile
+        self.fetchWeatherOnline = UserDefaults.standard.object(forKey: "fetchWeatherOnline") as? Bool ?? Defaults.fetchWeatherOnline
+        self.fetchTaxonomyOnline = UserDefaults.standard.object(forKey: "fetchTaxonomyOnline") as? Bool ?? Defaults.fetchTaxonomyOnline
+        self.taxonomyNameLanguage = UserDefaults.standard.string(forKey: "taxonomyNameLanguage") ?? Defaults.taxonomyNameLanguage
+        self.useINaturalistCommonNames = UserDefaults.standard.object(forKey: "useINaturalistCommonNames") as? Bool ?? Defaults.useINaturalistCommonNames
+        self.useAlternativeINaturalistPhoto = UserDefaults.standard.object(forKey: "useAlternativeINaturalistPhoto") as? Bool ?? Defaults.useAlternativeINaturalistPhoto
         // An absent key reads as the platform default (on for macOS and iPad).
         self.showDiveListProfilePreview = UserDefaults.standard.object(forKey: "showDiveListProfilePreview") as? Bool
             ?? Self.defaultShowsDiveListProfilePreview
@@ -679,40 +757,43 @@ class UserPreferences {
     }
 
     func resetToDefaults() {
-        depthUnit       = .meters
-        pressureUnit    = .bar
-        temperatureUnit = .celsius
-        volumeUnit      = .liters
-        weightUnit      = .kilograms
-        appearanceMode  = .system
-        languageMode    = .system
-        hideClearedDecoStops = false
+        depthUnit       = Defaults.depthUnit
+        pressureUnit    = Defaults.pressureUnit
+        temperatureUnit = Defaults.temperatureUnit
+        volumeUnit      = Defaults.volumeUnit
+        weightUnit      = Defaults.weightUnit
+        appearanceMode  = Defaults.appearanceMode
+        languageMode    = Defaults.languageMode
+        hideClearedDecoStops = Defaults.hideClearedDecoStops
         showSamplesTab = false
         diveTabOrder = []
         hiddenDiveTabs = []
         mainTabOrder = []
         hiddenMainTabs = []
-        searchDiveNotes = false
+        searchDiveNotes = Defaults.searchDiveNotes
         tripGapDays = Self.defaultTripGapDays
-        splitTripsOnCountryChange = false
-        formatNotesAsMarkdown = false
-        wideSpeciesImages = true
-        showPhotosOnProfile = true
-        copySiteGPSMode = .lastUsed
+        splitTripsOnCountryChange = Defaults.splitTripsOnCountryChange
+        tripMinimumDives = Defaults.tripMinimumDives
+        formatNotesAsMarkdown = Defaults.formatNotesAsMarkdown
+        wideSpeciesImages = Defaults.wideSpeciesImages
+        showPhotosOnProfile = Defaults.showPhotosOnProfile
+        copySiteGPSMode = Defaults.copySiteGPSMode
         copySiteGPSLastChoice = nil
-        replaceWeatherMode = .lastUsed
+        replaceWeatherMode = Defaults.replaceWeatherMode
         replaceWeatherLastChoice = nil
-        fetchWeatherOnline = false
-        fetchTaxonomyOnline = false
-        taxonomyNameLanguage = ""
-        useINaturalistCommonNames = true
-        useAlternativeINaturalistPhoto = true
+        continueNumberingMode = Defaults.continueNumberingMode
+        continueNumberingLastChoice = nil
+        fetchWeatherOnline = Defaults.fetchWeatherOnline
+        fetchTaxonomyOnline = Defaults.fetchTaxonomyOnline
+        taxonomyNameLanguage = Defaults.taxonomyNameLanguage
+        useINaturalistCommonNames = Defaults.useINaturalistCommonNames
+        useAlternativeINaturalistPhoto = Defaults.useAlternativeINaturalistPhoto
         showDiveListProfilePreview = Self.defaultShowsDiveListProfilePreview
         SharedChartLineVisibility.shared.value = ChartLineVisibility()
         ChartLineVisibility().save()
         UserDefaults.standard.removeObject(forKey: DiverFilter.storageKey)
-        UserDefaults.standard.set(false, forKey: "filterUnusedTanks")
-        UserDefaults.standard.set(false, forKey: "autoSequenceEnabled")
+        UserDefaults.standard.set(Defaults.filterUnusedTanks, forKey: "filterUnusedTanks")
+        UserDefaults.standard.set(Defaults.autoSequenceEnabled, forKey: "autoSequenceEnabled")
         DiveSortOrder.resetPersisted()
     }
 }
@@ -726,6 +807,7 @@ struct SettingsView: View {
     @State private var showingAboutSheet = false
     @State private var showWelcomeWizard = false
     @State private var showDisclaimer = false
+    @Environment(\.showGettingStarted) private var showGettingStarted
 
     var body: some View {
         NavigationStack {
@@ -764,6 +846,13 @@ struct SettingsView: View {
                             .closeSheetButtonOnMac { dismiss() }
                     } label: {
                         SettingsListRow(title: "Bluetooth Import", icon: "antenna.radiowaves.left.and.right", color: .blue)
+                    }
+
+                    NavigationLink {
+                        FileImportSettingsView()
+                            .closeSheetButtonOnMac { dismiss() }
+                    } label: {
+                        SettingsListRow(title: "File Import", icon: "square.and.arrow.down", color: .teal)
                     }
 
                     NavigationLink {
@@ -827,6 +916,19 @@ struct SettingsView: View {
                     }
                     .foregroundStyle(.primary)
                     .listRowButton()
+
+                    if let showGettingStarted {
+                        // The window presents the guide, not Settings: a language change from or
+                        // to System there rebuilds the window, which would close Settings with it.
+                        Button {
+                            showGettingStarted()
+                            dismiss()
+                        } label: {
+                            SettingsListRow(title: "Getting Started", icon: "slider.horizontal.3", color: .cyan)
+                        }
+                        .foregroundStyle(.primary)
+                        .listRowButton()
+                    }
 
                     Button {
                         dismiss()
@@ -968,6 +1070,40 @@ struct SettingsLinkCard<Destination: View>: View {
                 )
         )
         .padding(.horizontal)
+    }
+}
+
+// MARK: - Default Captions
+
+extension EnvironmentValues {
+    /// True in Getting Started: the settings cards it shares with the Settings pages add a
+    /// "Default: …" caption under each control, and footers that refer to the Settings page
+    /// itself use the guide's wording. False in Settings.
+    @Entry var isInGettingStarted = false
+    /// Opens Getting Started in the window once Settings has closed; set by `MainTabView` on
+    /// the Settings sheet. Nil elsewhere, which hides the Settings → About row.
+    @Entry var showGettingStarted: ShowSheetAction? = nil
+}
+
+/// The "Default: …" caption under a control of a shared settings card, shown only where
+/// `isInGettingStarted` is set. The value comes from
+/// `UserPreferences.Defaults` (or the preference's own default constant).
+struct SettingDefaultCaption: View {
+    @Environment(\.isInGettingStarted) private var showsDefaults
+    private let value: Text
+
+    init(_ value: LocalizedStringKey) { self.value = Text(value) }
+    init(verbatim value: String) { self.value = Text(verbatim: value) }
+    /// For a switch: "On" or "Off".
+    init(isOn: Bool) { self.value = isOn ? Text("On") : Text("Off") }
+
+    var body: some View {
+        if showsDefaults {
+            Text("Default: \(value)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

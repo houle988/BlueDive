@@ -169,22 +169,60 @@ struct TankData: Identifiable, Sendable {
     var o2Percentage: Int { Int((o2 * 100).rounded()) }
     var hePercentage: Int { Int((he * 100).rounded()) }
 
+    /// The number of cylinders the tank stands for: 2 for a twinset (two manifolded cylinders,
+    /// "Twinset" or an older "double" value), else 1. `volume` is one cylinder's, so the gas
+    /// used, RMV and SAC multiply it by this count. Sidemount cylinders are separate tanks.
+    var cylinderCount: Double {
+        let type = tankType?.lowercased() ?? ""
+        return type.contains("twin") || type.contains("double") ? 2 : 1
+    }
+
+    /// A drysuit inflation bottle: its gas (e.g. argon) is not breathed, so it is not listed as
+    /// one of the dive's gases (list row, gas filters, Overview tiles).
+    var isDrysuit: Bool {
+        tankType?.caseInsensitiveCompare("Drysuit") == .orderedSame
+    }
+
+    /// True for a tank whose pressure drop does not measure the diver's breathing, so it is
+    /// left out of every RMV/SAC calculation: a drysuit inflation bottle ("Drysuit"), whose gas
+    /// feeds the suit, and a closed-circuit rebreather's diluent ("Diluent") and oxygen ("O2")
+    /// cylinders, whose gas is breathed again on the loop. A bailout tank keeps its own format.
+    /// "CCR" is what the Garmin FIT import stored for a diluent before "Diluent" existed.
+    var isExcludedFromRMV: Bool {
+        guard let type = tankType else { return false }
+        return ["Drysuit", "Diluent", "O2", "CCR"].contains { type.caseInsensitiveCompare($0) == .orderedSame }
+    }
+
     var gasName: String {
         if hePercentage > 0 {
             if 100 - o2Percentage - hePercentage <= 0 { return "Heliox" }
             return "Trimix"
         }
+        // 98–99 % is how divers often enter an oxygen fill (allowing for a little air in it).
+        if o2Percentage >= 98 { return "Oxygen" }
         if o2Percentage > 21 { return "Nitrox" }
         if o2Percentage < 21 { return "Hypoxic" }
         return "Air"
     }
 
     func gasDisplayName() -> String {
+        Self.gasDisplayName(o2Percentage: o2Percentage, hePercentage: hePercentage)
+    }
+
+    /// The name of a mix from its whole O₂ and He percentages ("Nitrox 32 %", "Trimix 21/35"),
+    /// shared by the tank's own name and the Edit Gas mix picker.
+    static func gasDisplayName(o2Percentage: Int, hePercentage: Int) -> String {
         if hePercentage > 0 {
             if 100 - o2Percentage - hePercentage <= 0 {
                 return String(format: NSLocalizedString("Heliox %d/%d", bundle: .forAppLanguage(), comment: "Heliox gas mix label showing oxygen/helium percentages e.g. Heliox 21/79"), o2Percentage, hePercentage)
             }
             return String(format: NSLocalizedString("Trimix %d/%d", bundle: .forAppLanguage(), comment: "Trimix gas mix label showing oxygen/helium percentages e.g. Trimix 21/35"), o2Percentage, hePercentage)
+        } else if o2Percentage >= 100 {
+            return NSLocalizedString("Oxygen", bundle: .forAppLanguage(), value: "Oxygen", comment: "Gas type: oxygen (98% O2 or more), e.g. a CCR oxygen supply or an O2 deco gas")
+        } else if o2Percentage >= 98 {
+            // Oxygen as entered below 100 %: the percentage stays visible.
+            let pct = (Double(o2Percentage) / 100.0).formatted(.percent.locale(.current))
+            return String(format: NSLocalizedString("Oxygen (%@)", bundle: .forAppLanguage(), value: "Oxygen (%@)", comment: "Oxygen gas label for a 98% or 99% oxygen fill, %@ is the pre-formatted oxygen percentage e.g. Oxygen (98%)"), pct)
         } else if o2Percentage > 21 {
             let pct = (Double(o2Percentage) / 100.0).formatted(.percent.locale(.current))
             return String(format: NSLocalizedString("Nitrox %@", bundle: .forAppLanguage(), comment: "Nitrox gas mix label, %@ is the pre-formatted oxygen percentage e.g. Nitrox 32%"), pct)
@@ -356,6 +394,19 @@ final class Dive {
     // MARK: Metadata
     
     var timestamp: Date = Date.now
+    /// The UTC offset, in seconds east of UTC, that turns `timestamp` back into the clock time
+    /// the dive computer (or the imported file) recorded: `timestamp` is that clock time read
+    /// in the importing device's time zone, and this is the offset it was read with. Nil for
+    /// dives saved before it existed, which are read in the device's current time zone as
+    /// before; never back-filled or estimated. It is not the dive site's time zone. Only
+    /// display text and calendar days use it; every comparison between dives stays on
+    /// `timestamp`. Stored through `validatedImportOffset(_:)`; read through `importTimeZone`.
+    var importUTCOffsetSeconds: Int?
+    /// The time zone `importUTCOffsetSeconds` was taken from (e.g. "Europe/Zurich"), to show the
+    /// choice again in the editor (and carried by BlueDive XML), and to give an edited start its
+    /// offset in that zone (`applyEditedStart`). The offset is the one source of truth for
+    /// reading `timestamp`; this is ignored when the offset is nil.
+    var importTimeZoneIdentifier: String?
     var location: String = ""
     var siteName: String = ""
     var diveTypes: String? // Multiple types comma-separated (Night, Wreck, etc.)
@@ -427,7 +478,18 @@ final class Dive {
     /// `PPO2Setup` uses only in its calculation when this is nil. Stored through
     /// `validatedSurfacePressure(_:)`; shown with `formattedSurfacePressure`.
     var surfacePressure: Double?
-    
+
+    // MARK: Tide
+
+    /// The tide height at the dive start as the user entered it from a local tide table: above
+    /// that table's chart datum, in the dive's `importDistanceUnit` (metres or feet, like depth
+    /// and altitude). Nil when none is known; never fetched, calculated or estimated. Stored
+    /// through `validatedTideHeight(_:inFeet:)`; shown with `formattedTideHeight`.
+    var tideHeight: Double?
+    /// The tide's phase at the dive start: low, rising, high or falling
+    /// (`DiveConditionOptions.tideState` values), as picked by the user.
+    var tideState: String?
+
     // MARK: Gas & Cylinder — stored in TankData array
     
     // MARK: Advanced Gas & Decompression
@@ -542,11 +604,21 @@ final class Dive {
     //   -1   → decoded when Data was nil → return []
     //   else → key of the Data that was decoded → return cached if the key is unchanged
     // Tanks and deco stops are small and key on a hash of every byte (contentKey), so a
-    // same-length change (e.g. EAN32 → EAN36) re-decodes. The profile blob is large and
-    // read often, so it keys on its byte count; it is not used by any list summary.
+    // same-length change (e.g. EAN32 → EAN36) re-decodes. The profile blob is large and read
+    // on every chart redraw, so it keeps the Data it was decoded from and compares with `==`:
+    // SwiftData returns the same storage on every read until the object is refreshed, so the
+    // comparison is an identity check (~0 µs); after a merge it is one memcmp (~18 µs/MB), and
+    // the cache is kept only when the bytes are identical. A same-length rewrite (Tank Tools
+    // swap or move every sample's readings under new ids) is detected, which a byte-count key
+    // is not; hashing every byte would cost ~0.5 ms/MB per read. It keeps one blob alive per
+    // decoded dive until its next read (a re-fetch hands new storage), beside the decoded
+    // samples it already keeps. Not used by any list summary.
 
     @Transient private var _cachedProfileSamples: [DiveProfilePoint] = []
     @Transient private var _profileCacheKey: Int? = nil
+    /// The `profileData` the cache was decoded from (shares storage with the stored value, so
+    /// comparing it is an identity check; see `profileSamples`).
+    @Transient private var _profileCacheData: Data? = nil
 
     @Transient private var _cachedTanks: [TankData] = []
     @Transient private var _tanksCacheKey: Int? = nil
@@ -559,14 +631,21 @@ final class Dive {
     /// Accès au profil de plongée
     var profileSamples: [DiveProfilePoint] {
         get {
-            let currentKey = profileData?.count ?? -1
-            if let k = _profileCacheKey, k == currentKey { return _cachedProfileSamples }
-            guard let data = profileData else {
-                _cachedProfileSamples = []; _profileCacheKey = -1; return []
+            let data = profileData
+            let currentKey = data?.count ?? -1
+            if let k = _profileCacheKey, k == currentKey, data == _profileCacheData {
+                // Same bytes. Re-point at the current storage so the next comparison is the
+                // identity fast path again when a merge delivered identical bytes.
+                _profileCacheData = data
+                return _cachedProfileSamples
+            }
+            guard let data else {
+                _cachedProfileSamples = []; _profileCacheKey = -1; _profileCacheData = nil; return []
             }
             let decoded = (try? JSONDecoder().decode([DiveProfilePoint].self, from: data)) ?? []
             _cachedProfileSamples = decoded
             _profileCacheKey = data.count
+            _profileCacheData = data
             return decoded
         }
         set {
@@ -575,6 +654,7 @@ final class Dive {
             profileData = encoded
             _cachedProfileSamples = newValue
             _profileCacheKey = encoded?.count ?? -1
+            _profileCacheData = encoded
         }
     }
 
@@ -600,8 +680,8 @@ final class Dive {
         }
     }
 
-    /// Cache key over every byte of a small JSON blob (-1 for nil). Not `Data.hashValue`:
-    /// Foundation's Data hash covers only the count and the first 80 bytes.
+    /// Cache key over every byte of a small JSON blob (-1 for nil). Not `Data.hashValue`, which
+    /// hashes every byte on current OS versions and is unspecified on others.
     private static func contentKey(_ data: Data?) -> Int {
         guard let data else { return -1 }
         var hasher = Hasher()
@@ -908,6 +988,15 @@ final class Dive {
     }
 
 
+    /// A tank's volume in the user's display unit. A twinset's volume is stored per cylinder (as
+    /// RMV/SAC use it), so its pair's total follows in parentheses, e.g. "12.9 L (25.8 L)".
+    func formattedTankVolume(_ tank: TankData) -> String? {
+        guard let volume = tank.volume else { return nil }
+        let single = formattedVolume(volume, workingPressureRaw: tank.workingPressure)
+        guard tank.cylinderCount > 1 else { return single }
+        return "\(single) (\(formattedVolume(volume * tank.cylinderCount, workingPressureRaw: tank.workingPressure)))"
+    }
+
     /// The cylinder size as a formatted string in the user's display unit.
     var formattedCylinderSize: String? {
         guard let size = tanks.first?.volume else { return nil }
@@ -1006,12 +1095,14 @@ final class Dive {
         guard duration > 0 || consistentDurationSeconds != nil,
               index >= 0, index < tanks.count else { return 0.0 }
         let tank = tanks[index]
+        // A drysuit or CCR diluent/O₂ tank has no RMV/SAC.
+        guard !tank.isExcludedFromRMV else { return 0.0 }
 
         let samples = profileSamples
         let hasSamples = (samples.last?.time ?? 0) > 0
 
-        // Manual dive (no samples): only supported for single tank
-        if !hasSamples && tanks.count > 1 { return 0.0 }
+        // Manual dive (no samples): only supported for a single breathing tank
+        if !hasSamples && tanks.filter({ !$0.isExcludedFromRMV }).count > 1 { return 0.0 }
 
         // The dive's end in minutes: the last sample, else the computer/file time, else the
         // stored duration (manual dive).
@@ -1043,9 +1134,6 @@ final class Dive {
             ? effectiveAvgDepth / 3.28084
             : effectiveAvgDepth
         let avgAtmosphere = (effectiveAvgDepthMeters / 10.0) + 1.0
-        let tankTypeLC = tank.tankType?.lowercased() ?? ""
-        let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-
         guard let volume = tank.volume,
               let pStart = tank.startPressure,
               let pEnd = tank.endPressure,
@@ -1055,7 +1143,7 @@ final class Dive {
         let pEndBar   = PressureUnit.bar.convert(pEnd,   from: storedPressureUnit)
         let consumedBar = pStartBar - pEndBar
         let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-        let totalLiters = consumedBar * volumeLiters * tankMultiplier
+        let totalLiters = consumedBar * volumeLiters * tank.cylinderCount
         let rmv = totalLiters / divisor / avgAtmosphere
         return rmv > 0 && rmv < 100 ? rmv : 0.0
     }
@@ -1066,7 +1154,9 @@ final class Dive {
         guard rmv > 0, index >= 0, index < tanks.count else { return 0.0 }
         let tank = tanks[index]
         guard let volume = tank.volume, volume > 0 else { return 0.0 }
-        let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
+        // The RMV counts both cylinders of a twinset, so its SAC (the pair's pressure drop per
+        // minute at the surface) divides by the pair's volume.
+        let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure) * tank.cylinderCount
         let sac = rmv / volumeLiters
         return sac > 0 && sac < 20 ? sac : 0.0
     }
@@ -1104,7 +1194,8 @@ final class Dive {
 
         // Decode profileSamples and tanks exactly once for the entire calculation.
         let samples = profileSamples
-        let tankList = tanks
+        // Drysuit and CCR diluent/O₂ tanks never count in the combined RMV.
+        let tankList = tanks.filter { !$0.isExcludedFromRMV }
         let hasSamples = (samples.last?.time ?? 0) > 0
 
         // Manual dive (no samples): only supported for single tank
@@ -1157,9 +1248,7 @@ final class Dive {
                 let pEndBar   = PressureUnit.bar.convert(pEnd,   from: storedPressureUnit)
                 let consumedBar = pStartBar - pEndBar
                 let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-                let tankTypeLC = tank.tankType?.lowercased() ?? ""
-                let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-                let tankSurfaceGas = consumedBar * volumeLiters * tankMultiplier / avgAtmosphere
+                let tankSurfaceGas = consumedBar * volumeLiters * tank.cylinderCount / avgAtmosphere
 
                 surfaceGasSum += tankSurfaceGas
                 anyContribution = true
@@ -1189,9 +1278,7 @@ final class Dive {
                 let pEndBar   = PressureUnit.bar.convert(pEnd,   from: storedPressureUnit)
                 let consumedBar = pStartBar - pEndBar
                 let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-                let tankTypeLC = tank.tankType?.lowercased() ?? ""
-                let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-                totalLiters += consumedBar * volumeLiters * tankMultiplier
+                totalLiters += consumedBar * volumeLiters * tank.cylinderCount
             }
 
             guard totalLiters > 0 else { return 0.0 }
@@ -1216,7 +1303,7 @@ final class Dive {
 
     /// Check using pre-decoded tanks (avoids redundant JSON decoding).
     private func combinedRMVNeedsUsageTime(for tankList: [TankData]) -> Bool {
-        let validTanks = tankList.filter { ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
+        let validTanks = tankList.filter { !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
         guard validTanks.count > 1 else { return false }
         if validTanks.allSatisfy({ $0.tankType?.lowercased().contains("sidemount") == true }) { return false }
         return validTanks.contains { $0.usageStartTime == nil || $0.usageEndTime == nil }
@@ -1226,19 +1313,20 @@ final class Dive {
     /// making an accurate combined SAC impossible to compute.
     /// Sidemount-only tanks are exempt — they are breathed simultaneously for the full dive.
     var combinedSACNeedsUsageTime: Bool {
-        let validTanks = tanks.filter { ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
+        let validTanks = tanks.filter { !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 && $0.startPressure != nil && $0.endPressure != nil }
         guard validTanks.count > 1 else { return false }
         if validTanks.allSatisfy({ $0.tankType?.lowercased().contains("sidemount") == true }) { return false }
         return validTanks.contains { $0.usageStartTime == nil || $0.usageEndTime == nil }
     }
 
-    /// Combined SAC: combinedRMV divided by the usage-time-weighted average tank volume.
+    /// Combined SAC: combinedRMV divided by the usage-time-weighted average tank volume, a
+    /// twinset counting as its pair's volume (`cylinderCount`), as in the RMV.
     /// For a single tank, usage time is not required.
     /// For multiple tanks, all tanks must have usage time recorded — returns 0 otherwise.
     var combinedSAC: Double {
         let rmv = combinedRMV
         guard rmv > 0 else { return 0.0 }
-        let validTanks = tanks.filter { ($0.volume ?? 0) > 0 }
+        let validTanks = tanks.filter { !$0.isExcludedFromRMV && ($0.volume ?? 0) > 0 }
         guard !validTanks.isEmpty else { return 0.0 }
 
         let tanksWithTime = validTanks.filter { $0.usageStartTime != nil && $0.usageEndTime != nil }
@@ -1257,17 +1345,17 @@ final class Dive {
             let totalWeight = tanksWithTime.reduce(0.0) { $0 + effectiveDuration($1) }
             if totalWeight > 0 {
                 avgVolumeLiters = tanksWithTime.reduce(0.0) { sum, tank in
-                    let vol = waterVolumeLiters(rawVolume: tank.volume!, workingPressureRaw: tank.workingPressure)
+                    let vol = waterVolumeLiters(rawVolume: tank.volume!, workingPressureRaw: tank.workingPressure) * tank.cylinderCount
                     return sum + vol * (effectiveDuration(tank) / totalWeight)
                 }
             } else {
                 // All usage durations are zero — use simple average as last resort.
-                let total = validTanks.reduce(0.0) { $0 + waterVolumeLiters(rawVolume: $1.volume!, workingPressureRaw: $1.workingPressure) }
+                let total = validTanks.reduce(0.0) { $0 + waterVolumeLiters(rawVolume: $1.volume!, workingPressureRaw: $1.workingPressure) * $1.cylinderCount }
                 avgVolumeLiters = total / Double(validTanks.count)
             }
         } else if validTanks.count == 1 {
             // Single tank: usage time not needed.
-            avgVolumeLiters = waterVolumeLiters(rawVolume: validTanks[0].volume!, workingPressureRaw: validTanks[0].workingPressure)
+            avgVolumeLiters = waterVolumeLiters(rawVolume: validTanks[0].volume!, workingPressureRaw: validTanks[0].workingPressure) * validTanks[0].cylinderCount
         } else if validTanks.allSatisfy({ $0.tankType?.lowercased().contains("sidemount") == true }) {
             // All-sidemount without usage times: assume full dive usage → simple average volume.
             let total = validTanks.reduce(0.0) { $0 + waterVolumeLiters(rawVolume: $1.volume!, workingPressureRaw: $1.workingPressure) }
@@ -1450,6 +1538,10 @@ final class Dive {
         siteLatitude: Double? = nil,
         siteLongitude: Double? = nil,
         surfacePressure: Double? = nil,
+        tideHeight: Double? = nil,
+        tideState: String? = nil,
+        importUTCOffsetSeconds: Int? = nil,
+        importTimeZoneIdentifier: String? = nil,
         profileSamples: [DiveProfilePoint] = [],
         decoStops: [DecoStop] = []
     ) {
@@ -1505,6 +1597,11 @@ final class Dive {
         self.siteLatitude = siteLatitude
         self.siteLongitude = siteLongitude
         self.surfacePressure = Self.validatedSurfacePressure(surfacePressure)
+        self.tideHeight = Self.validatedTideHeight(tideHeight, inFeet: importDistanceUnit == "feet")
+        self.tideState = tideState
+        self.importUTCOffsetSeconds = Self.validatedImportOffset(importUTCOffsetSeconds)
+        let zoneID = importTimeZoneIdentifier?.trimmingCharacters(in: .whitespaces) ?? ""
+        self.importTimeZoneIdentifier = self.importUTCOffsetSeconds == nil || zoneID.isEmpty ? nil : zoneID
         self.photosData = []
         self.seenFish = []
         self.usedGear = []
@@ -1548,10 +1645,211 @@ extension Dive {
         surfacePressure.map { $0.localizedString(decimals: 3, minDecimals: 3) + " bar" }
     }
 
+    /// Accepted clock offsets: real time zones are whole quarter hours within ±14 h of UTC.
+    nonisolated static let validImportOffsetSeconds: ClosedRange<Int> = -14 * 3600...14 * 3600
+
+    /// `value` when it is a plausible UTC offset (within `validImportOffsetSeconds`, a whole
+    /// quarter hour), else nil. Used by every path that stores `importUTCOffsetSeconds`.
+    nonisolated static func validatedImportOffset(_ value: Int?) -> Int? {
+        guard let value, validImportOffsetSeconds.contains(value), value % 900 == 0 else { return nil }
+        return value
+    }
+
+    /// Stores the offset `timestamp` was stored with and the zone it came from, validated as in
+    /// `init` (an identifier is kept only with a valid offset). Every writer after `init` uses it.
+    func setImportTimeZone(offsetSeconds: Int?, identifier: String?) {
+        importUTCOffsetSeconds = Self.validatedImportOffset(offsetSeconds)
+        let zoneID = identifier?.trimmingCharacters(in: .whitespaces) ?? ""
+        importTimeZoneIdentifier = importUTCOffsetSeconds == nil || zoneID.isEmpty ? nil : zoneID
+    }
+
+    /// The offset a timestamp stored on a device in `zone` was stored with: the zone's offset at
+    /// that moment (`Date` → clock time is unique, unlike the reverse).
+    nonisolated static func importOffset(of zone: TimeZone, at timestamp: Date) -> Int? {
+        validatedImportOffset(zone.secondsFromGMT(for: timestamp))
+    }
+
+    /// A zone the diver picks as the dive's Import Time Zone, with the start the editor shows
+    /// (`pickedStart`, shown with `shownOffset`, nil = the device's zone): the offset to record
+    /// and the start to save with `applyEditedStart` afterwards. An unchanged start keeps
+    /// `timestamp` and takes the zone's offset at it, so picking a zone never moves the dive; an
+    /// edited start takes the zone's offset at the edited clock time (a date moved across the
+    /// zone's daylight-saving change gets that date's offset) and that clock time read with it.
+    /// Nil when the zone's offset cannot be stored.
+    func importZoneChoice(_ zone: TimeZone, pickedStart: Date,
+                          shownOffset: Int?) -> (offsetSeconds: Int, start: Date)? {
+        let minuteFields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
+        let picked = WallClock.components(ofStored: pickedStart, offsetSeconds: shownOffset)
+        let current = WallClock.components(ofStored: timestamp, offsetSeconds: shownOffset)
+        if minuteFields.allSatisfy({ picked.value(for: $0) == current.value(for: $0) }) {
+            return Self.importOffset(of: zone, at: timestamp).map { ($0, timestamp) }
+        }
+        var minute = picked
+        minute.second = 0
+        guard let stored = WallClock.storedDateAndOffset(from: minute, in: zone),
+              let offset = Self.validatedImportOffset(stored.offsetSeconds) else { return nil }
+        return (offset, stored.date)
+    }
+
+    /// Camera-clock corrections that keep each photo at its place on the profile when
+    /// `offsetSeconds` replaces the dive's offset, its start unchanged
+    /// (`PhotoTiming.correctionsKeepingPositions`). Empty when nothing would move.
+    func photoCorrections(forImportOffset offsetSeconds: Int?) -> [UUID: Double] {
+        photoCorrections(forImportOffset: offsetSeconds, startShift: 0)
+    }
+
+    /// The same when the start also moves by `startShift` seconds (a clock correction in Review
+    /// Older Dive Times): the corrections that keep each photo at its place on the profile.
+    func photoCorrections(forImportOffset offsetSeconds: Int?, startShift: TimeInterval) -> [UUID: Double] {
+        guard offsetSeconds != importUTCOffsetSeconds || startShift != 0 else { return [:] }
+        return PhotoTiming.correctionsKeepingPositions(of: storedCaptures,
+                                                       from: (timestamp, importUTCOffsetSeconds),
+                                                       to: (timestamp.addingTimeInterval(startShift), offsetSeconds))
+    }
+
+    /// The corrections that keep each photo where it was on the profile when the dive started at
+    /// `oldStart` with `oldOffset`, now that its start and offset are the current ones.
+    func photoCorrections(keepingPositionsFromStart oldStart: Date, offset oldOffset: Int?) -> [UUID: Double] {
+        PhotoTiming.correctionsKeepingPositions(of: storedCaptures, from: (oldStart, oldOffset),
+                                                to: (timestamp, importUTCOffsetSeconds))
+    }
+
+    private var storedCaptures: [PhotoTiming.StoredCapture] {
+        (self.photos ?? []).compactMap { photo in
+            photo.captureDate.map {
+                PhotoTiming.StoredCapture(id: photo.id, captureDate: $0, captureOffset: photo.importUTCOffsetSeconds)
+            }
+        }
+    }
+
+    /// Adds camera-clock corrections (seconds, by photo) to the photos'.
+    func addPhotoClockCorrections(_ corrections: [UUID: Double]) {
+        guard !corrections.isEmpty else { return }
+        for photo in photos ?? [] {
+            if let correction = corrections[photo.id] { photo.clockAdjustmentSeconds += correction }
+        }
+    }
+
+    /// Records a zone the diver picked (`setImportTimeZone`) and adds the accepted
+    /// `photoCorrections` (from `photoCorrections(forImportOffset:)`, computed before) to the
+    /// photos' camera-clock corrections. `timestamp` is unchanged.
+    func applyImportTimeZone(offsetSeconds: Int, identifier: String?, photoCorrections: [UUID: Double] = [:]) {
+        setImportTimeZone(offsetSeconds: offsetSeconds, identifier: identifier)
+        addPhotoClockCorrections(photoCorrections)
+    }
+
+    /// Review Older Dive Times' record step for one dive: records its zone, then moves its start
+    /// by `clockCorrection` (seconds, a Dive Computer Clock correction) in that zone, as the
+    /// editor's start-time edit does (`applyEditedStart`). With `movePhotos` (Move Photos with
+    /// the Dive), each photo then keeps its place on the profile across both changes: the
+    /// corrections are computed from the start and offset before, to the ones saved. Returns
+    /// whether the start moved.
+    @discardableResult
+    func recordReviewedZone(offsetSeconds: Int, identifier: String?, clockCorrection: Int?, movePhotos: Bool) -> Bool {
+        let previous = (start: timestamp, offset: importUTCOffsetSeconds)
+        applyImportTimeZone(offsetSeconds: offsetSeconds, identifier: identifier)
+        var moved = false
+        if let clockCorrection {
+            moved = applyEditedStart(timestamp.addingTimeInterval(Double(clockCorrection)))
+        }
+        if movePhotos {
+            addPhotoClockCorrections(photoCorrections(keepingPositionsFromStart: previous.start, offset: previous.offset))
+        }
+        return moved
+    }
+
+    /// Applies a start time picked in the editor, whose picker shows the clock time in
+    /// `importTimeZone`: the picked day, hour and minute in that zone, with the stored seconds
+    /// kept (the picker has none). The dive keeps its zone — the user corrects the clock time,
+    /// not the zone:
+    /// - a dive with a recorded zone (`importTimeZoneIdentifier`) keeps its offset while it is
+    ///   still the zone's at the edited time (in the hour repeated when clocks go back, the
+    ///   occurrence the dive is in), else takes the zone's offset at the edited clock time, so a
+    ///   date moved across its daylight-saving change gets that date's offset and stays in order
+    ///   with that date's other dives (except a time typed inside the hour skipped when clocks go
+    ///   forward, which does not exist: it reads back as typed, at the later offset);
+    /// - a dive with an offset only (a UDDF `±HH:MM` time) keeps it;
+    /// - a dive without one records the device's, the zone the time was picked in.
+    /// An unchanged start changes nothing, the offset included. Returns whether `timestamp`
+    /// changed (to the second); the offset alone can change when it no longer matched the zone.
+    @discardableResult
+    func applyEditedStart(_ picked: Date) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = importTimeZone
+        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: picked)
+        components.second = calendar.component(.second, from: timestamp)
+        guard let rebuilt = calendar.date(from: components),
+              floor(rebuilt.timeIntervalSinceReferenceDate) != floor(timestamp.timeIntervalSinceReferenceDate)
+        else { return false }
+        if let current = importUTCOffsetSeconds, let zoneID = importTimeZoneIdentifier,
+           let zone = TimeZone(identifier: zoneID),
+           zone.secondsFromGMT(for: rebuilt) != current,
+           let stored = WallClock.storedDateAndOffset(from: components, in: zone),
+           let offset = Self.validatedImportOffset(stored.offsetSeconds) {
+            let moved = floor(stored.date.timeIntervalSinceReferenceDate) != floor(timestamp.timeIntervalSinceReferenceDate)
+            timestamp = stored.date
+            setImportTimeZone(offsetSeconds: offset, identifier: zoneID)
+            return moved
+        }
+        timestamp = rebuilt
+        if importUTCOffsetSeconds == nil {
+            setImportTimeZone(offsetSeconds: Self.importOffset(of: .current, at: rebuilt),
+                             identifier: TimeZone.current.identifier)
+        }
+        return true
+    }
+
+    /// The time zone the dive's clock time is read in: the fixed offset `timestamp` was
+    /// stored with, or the device's current time zone for a dive without one (as before).
+    var importTimeZone: TimeZone {
+        WallClock.zone(offsetSeconds: importUTCOffsetSeconds) ?? .autoupdatingCurrent
+    }
+
+    /// The dive's clock time as a date in the device's zone, for grouping by day, month and year
+    /// (`WallClock.calendarDate`); `timestamp` itself for a dive without an offset. Never for
+    /// comparing dives.
+    var calendarDate: Date {
+        WallClock.calendarDate(of: timestamp, offsetSeconds: importUTCOffsetSeconds)
+    }
+
+    /// The clock time the dive computer (or the imported file) recorded at the dive start.
+    var clockComponents: DateComponents {
+        WallClock.components(ofStored: timestamp, offsetSeconds: importUTCOffsetSeconds)
+    }
+
+    /// Accepted tide heights above chart datum, per stored unit. Tide tables are referenced to
+    /// a low-water datum, so values are rarely below zero (a little at very low spring tides);
+    /// the largest tidal ranges on Earth (Bay of Fundy) reach about 16 m above it. −5…20 m
+    /// (−15…65 ft) leaves a margin. A value outside it (or not finite) is not a reading.
+    static let validTideHeightMeters: ClosedRange<Double> = -5...20
+    static let validTideHeightFeet: ClosedRange<Double> = -15...65
+
+    /// `value` when it is a plausible tide height in metres or feet (finite, within
+    /// `validTideHeightMeters` / `validTideHeightFeet`), else nil. Used by every path that
+    /// stores `tideHeight` (the editor, file import through `init`), with the dive's unit.
+    static func validatedTideHeight(_ value: Double?, inFeet: Bool) -> Double? {
+        guard let value, value.isFinite,
+              (inFeet ? validTideHeightFeet : validTideHeightMeters).contains(value) else { return nil }
+        return value
+    }
+
+    /// The tide height for display in the user's depth unit (converted from the dive's stored
+    /// unit by `displayDepth`) with two decimals in the OS region's format, as a tide table
+    /// shows it (e.g. "2.10 m", "−0.30 m"), or nil when none is known.
+    var formattedTideHeight: String? {
+        guard let tideHeight else { return nil }
+        let unit = UserPreferences.shared.depthUnit
+        let value = displayDepth(tideHeight)
+        let magnitude = abs(value).localizedString(decimals: 2, minDecimals: 2)
+        // A value that rounds to zero shows no sign.
+        let negative = value < 0 && magnitude != 0.0.localizedString(decimals: 2, minDecimals: 2)
+        return (negative ? "−" : "") + magnitude + " " + unit.symbol
+    }
+
     /// Accepted dive times in seconds: below the value that would round to 3600 minutes
     /// (60 hours, which the legacy "≥ 3600 is seconds" rule would misread). Anything else is
     /// garbage (MacDive files can hold e.g. 1159792640) and stores no duration.
-    static let validDurationSeconds = 0..<(3600 * 60 - 30)
+    nonisolated static let validDurationSeconds = 0..<(3600 * 60 - 30)
 
     /// Stores a dive time recorded by the dive computer or an imported file, and the minutes
     /// rounded from it (`roundedMinutes`). Zero or a value outside `validDurationSeconds`
@@ -1645,7 +1943,7 @@ extension Dive {
     /// (42:29 → 42, 42:30 → 43). Used to store `duration` from a computer's or file's dive
     /// time. A value outside `validDurationSeconds` (negative, or reaching 3600 minutes) gives
     /// 0, no duration, and Int arithmetic stays safe.
-    static func roundedMinutes(fromSeconds seconds: Int) -> Int {
+    nonisolated static func roundedMinutes(fromSeconds seconds: Int) -> Int {
         guard validDurationSeconds.contains(seconds) else { return 0 }
         return (seconds + 30) / 60
     }
@@ -1719,9 +2017,7 @@ extension Dive {
             let endBar       = PressureUnit.bar.convert(ep, from: storedPressureUnit)
             let consumedBar  = startBar - endBar
             let volumeLiters = waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
-            let tankTypeLC   = tank.tankType?.lowercased() ?? ""
-            let tankMultiplier: Double = (tankTypeLC.contains("twin") || tankTypeLC.contains("double")) ? 2.0 : 1.0
-            totalLiters += consumedBar * volumeLiters * tankMultiplier
+            totalLiters += consumedBar * volumeLiters * tank.cylinderCount
         }
         return totalLiters
     }

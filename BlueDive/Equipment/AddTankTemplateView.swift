@@ -22,7 +22,7 @@ struct AddTankTemplateView: View {
     @State private var validationMessage = ""
 
     private let materialOptions = ["Steel", "Galvanized Steel", "Aluminium", "Carbon"]
-    private let formatOptions   = ["Single tank", "Twinset", "Sidemount", "Pony", "Rebreather", "Other"]
+    private let formatOptions   = ["Single tank", "Twinset", "Sidemount", "Pony", "Stage", "Bailout", "Drysuit", "Rebreather", "Diluent", "O2", "Other"]
 
     // MARK: - Computed Properties
 
@@ -312,7 +312,6 @@ struct AddTankTemplateView: View {
                 .disabled(!isFormValid)
                 #if os(iOS)
                 .fontWeight(.semibold)
-                .buttonStyle(.borderedProminent)
                 #endif
         }
     }

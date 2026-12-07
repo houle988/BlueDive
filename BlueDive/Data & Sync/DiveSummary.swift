@@ -8,6 +8,10 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
 
     // MARK: - Scalars (direct column reads, no faults)
     let timestamp: Date
+    /// `Dive.importUTCOffsetSeconds`: reads `timestamp` as the dive computer's clock time.
+    let importUTCOffsetSeconds: Int?
+    /// `Dive.calendarDate`: for grouping by day, month and year, never for comparing dives.
+    let calendarDate: Date
     let diverName: String          // trimmed
     let siteName: String
     let location: String
@@ -31,7 +35,7 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
     // MARK: - Pre-split facets
     let diveTypes: [String]        // split + trimmed from dive.diveTypes
     let tags: [String]             // split + trimmed from dive.tags
-    let year: Int                  // Calendar.component(.year, from: timestamp)
+    let year: Int                  // Calendar.current year of `calendarDate`
     let gasType: String            // dive.gasType
     let gasNames: [String]         // distinct TankData.gasName per tank, in tank order
 
@@ -41,6 +45,12 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
     var seenFishNames: [String]
 
     // MARK: - Computed helpers
+
+    /// The time zone the dive's clock time is read in, as `Dive.importTimeZone`: its fixed
+    /// offset, or the device's current zone for a dive without one.
+    nonisolated var importTimeZone: TimeZone {
+        importUTCOffsetSeconds.flatMap { TimeZone(secondsFromGMT: $0) } ?? .autoupdatingCurrent
+    }
 
     var displayMaxDepth: Double {
         let storedInFeet = importDistanceUnit == "feet"
@@ -112,11 +122,15 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
     }
 
     /// Every gas used on a dive, one per distinct gas in tank order (`TankData.gasName`:
-    /// "Air", "Nitrox", "Trimix", "Heliox", "Hypoxic"). Empty when the dive has no tanks.
+    /// "Air", "Nitrox", "Oxygen", "Trimix", "Heliox", "Hypoxic"). Empty when the dive has no tanks.
+    /// A drysuit inflation bottle is left out: its gas (e.g. argon) is not breathed.
     /// Shared by the summary and the gas filters that work on `Dive`.
     static func gasNames(of dive: Dive) -> [String] {
         var seen = Set<String>()
-        return dive.tanks.map(\.gasName).filter { seen.insert($0).inserted }
+        return dive.tanks
+            .filter { !$0.isDrysuit }
+            .map(\.gasName)
+            .filter { seen.insert($0).inserted }
     }
 
     /// Localized label for a stored gas name (list and filter chips); the stored English name
@@ -127,6 +141,8 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
             return NSLocalizedString("Air", bundle: .forAppLanguage(), value: "Air", comment: "Gas type label: 21% oxygen")
         case "Nitrox":
             return NSLocalizedString("Nitrox", bundle: .forAppLanguage(), value: "Nitrox", comment: "Gas type label: oxygen above 21%")
+        case "Oxygen":
+            return NSLocalizedString("Oxygen", bundle: .forAppLanguage(), value: "Oxygen", comment: "Gas type: oxygen (98% O2 or more), e.g. a CCR oxygen supply or an O2 deco gas")
         case "Trimix":
             return NSLocalizedString("Trimix", bundle: .forAppLanguage(), value: "Trimix", comment: "Gas type label: helium present")
         case "Heliox":
@@ -143,6 +159,8 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
         id = dive.id
         diveNumber = dive.diveNumber
         timestamp = dive.timestamp
+        importUTCOffsetSeconds = dive.importUTCOffsetSeconds
+        calendarDate = dive.calendarDate
         diverName = dive.diverName.trimmingCharacters(in: .whitespaces)
         siteName = dive.siteName
         location = dive.location
@@ -166,7 +184,7 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        year = Calendar.current.component(.year, from: dive.timestamp)
+        year = Calendar.current.component(.year, from: dive.calendarDate)
         gasType = dive.gasType
         gasNames = Self.gasNames(of: dive)
         hasFish = false      // patched by store after membership sweep
@@ -180,5 +198,13 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
         self.init(from: dive)
         self.hasFish = hasFish
         self.hasPhotos = hasPhotos
+    }
+}
+
+extension DiveSummary {
+    /// The dive list row's start date and time in `locale`, read in the dive computer's clock
+    /// time (`importTimeZone`).
+    func formattedStart(locale: Locale) -> String {
+        timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(importTimeZone))
     }
 }

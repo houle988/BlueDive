@@ -131,6 +131,8 @@ struct GearServiceView: View {
                     
                     serviceHistorySection
                     #endif
+
+                    GearAttachmentsSection(gear: gear)
                 }
                 .padding(.vertical, 20)
                 .padding(.bottom, 20) // Espace supplémentaire en bas pour éviter le débordement
@@ -1040,7 +1042,7 @@ struct GearServiceView: View {
                                 .fontWeight(.semibold)
                                 .foregroundStyle(.primary)
                             
-                            Text(dive.timestamp, format: .dateTime.day().month().year().locale(locale))
+                            Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().locale(locale).inTimeZone(dive.importTimeZone)))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

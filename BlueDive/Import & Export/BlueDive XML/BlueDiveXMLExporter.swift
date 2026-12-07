@@ -206,7 +206,16 @@ enum BlueDiveXMLExporter {
 
         // Basic Info
         lines.append("    <!-- BlueDiveGlobalData: Basic Info -->")
-        lines.append(xmlTag("date",           formatDate(dive.timestamp),                    indent: 4))
+        // The dive computer's clock time: with its offset, written in that offset plus the
+        // offset itself (and its zone), so a re-import in any time zone reads it back exactly;
+        // without one, in the device's zone as before.
+        lines.append(xmlTag("date",           formatDate(dive.timestamp, offsetSeconds: dive.importUTCOffsetSeconds), indent: 4))
+        if let offset = dive.importUTCOffsetSeconds {
+            lines.append(xmlTag("importUTCOffsetSeconds", String(offset),                   indent: 4))
+            if let zone = dive.importTimeZoneIdentifier {
+                lines.append(xmlTag("importTimeZone",     zone,                             indent: 4))
+            }
+        }
         lines.append(xmlTag("id",               dive.id.uuidString,                            indent: 4))
         lines.append(xmlTag("identifier",      dive.identifier ?? "",                         indent: 4))
         lines.append(xmlTag("diveNumber",     dive.diveNumber.map(String.init) ?? "",        indent: 4))
@@ -263,6 +272,14 @@ enum BlueDiveXMLExporter {
         lines.append(xmlTag("surfaceConditions", dive.surfaceConditions ?? "",   indent: 4))
         lines.append(xmlTag("wind",              dive.wind ?? "",                indent: 4))
         lines.append(xmlTag("windDirection",     dive.windDirection ?? "",       indent: 4))
+        // Tide height above chart datum (from a tide table) in <distanceFormat>, only when set, written in full
+        // (`String(Double)`, like <surfacePressure>) so a re-import keeps it exactly.
+        if let tideHeight = dive.tideHeight {
+            lines.append(xmlTag("tideHeight",    String(tideHeight),             indent: 4))
+        }
+        if let tideState = dive.tideState {
+            lines.append(xmlTag("tideState",     tideState,                      indent: 4))
+        }
         lines.append(xmlTag("entryType",         dive.entryType ?? "",           indent: 4))
 
         // Operator
@@ -506,10 +523,13 @@ enum BlueDiveXMLExporter {
         String(format: "%.7f", value)
     }
 
-    static func formatDate(_ date: Date) -> String {
+    /// `yyyy-MM-dd HH:mm:ss` in the device's zone, or with a fixed `offsetSeconds` (a dive's
+    /// recorded clock offset).
+    static func formatDate(_ date: Date, offsetSeconds: Int? = nil) -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = offsetSeconds.flatMap { TimeZone(secondsFromGMT: $0) } ?? TimeZone.current
         return f.string(from: date)
     }
 

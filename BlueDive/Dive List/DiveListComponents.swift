@@ -2,6 +2,23 @@ import SwiftUI
 
 // MARK: - Dive Row View
 
+/// The mark after a dive's start time when its import time zone is not recorded (a dive saved
+/// before BlueDive recorded it, read in this device's zone; Review Older Dive Times records it).
+enum MissingTimeZoneMark {
+    /// A small orange clock with a question mark, read by VoiceOver as "Time zone missing".
+    static var text: Text {
+        Text(Image(systemName: "clock.badge.questionmark"))
+            .foregroundStyle(.orange)
+            .accessibilityLabel(Text("Time zone missing"))
+    }
+
+    /// The formatted start time, followed by the mark when the zone is not recorded. One Text,
+    /// so the mark moves and truncates with the date.
+    static func date(_ formatted: String, recorded: Bool) -> Text {
+        recorded ? Text(verbatim: formatted) : Text(verbatim: formatted + " ") + text
+    }
+}
+
 struct DiveRowView: View {
     let summary: DiveSummary
     let diveNumber: Int   // fallback when diveNumber is nil
@@ -277,9 +294,10 @@ struct DiveRowView: View {
     }
 
     private var dateText: some View {
-        Text(summary.timestamp, format: .dateTime.day().month().year().hour().minute().locale(locale))
+        MissingTimeZoneMark.date(summary.formattedStart(locale: locale), recorded: summary.importUTCOffsetSeconds != nil)
             .font(.caption)
             .foregroundStyle(.gray)
+            .helpOnMac(summary.importUTCOffsetSeconds == nil ? Text("Time zone missing") : nil)
     }
     
     private var locationText: Text {
