@@ -35,6 +35,14 @@ struct MergeDivesSheet: View {
     @State private var searchText = ""
     @State private var searchCache = DivePickerSearchCache<Dive>()
 
+    /// `initialDive` is chosen as the first dive when the sheet opens (the dive list's
+    /// Options → Merge with…).
+    init(dives: [Dive], initialDive: Dive? = nil, onMerge: @escaping (Dive, Dive) -> Void) {
+        self.dives = dives
+        self.onMerge = onMerge
+        _selectedDiveA = State(initialValue: initialDive)
+    }
+
     private var filteredDives: [Dive] {
         searchCache.shown(dives, query: searchText.trimmingCharacters(in: .whitespaces)) { search, dive in
             DivePicker.matches(search, siteName: dive.siteName, location: dive.location,

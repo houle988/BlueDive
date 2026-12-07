@@ -41,6 +41,21 @@ struct ContentView: View {
     @State private var diveToDeleteDirectly: Dive?
     @State private var showDeleteSingleConfirmation = false
     @State private var diveToMove: Dive?
+    /// The dive whose Options sheet is shown (swipe → Options).
+    @State private var diveForOptions: Dive?
+    /// The action chosen in the Options sheet, run once the sheet has closed (most of them
+    /// present another sheet, which cannot be presented while this one is closing).
+    @State private var pendingDiveOption: (option: DiveOption, dive: Dive)?
+    /// The dive editor shown from the dive list (Options → Edit Dive → a tab's editor).
+    @State private var diveEditor: DiveEditorTarget?
+    /// Merge Dives, open while set: from the … menu (no dive chosen), or from a dive's Options
+    /// (Merge with…, that dive as the first). The starting dive travels in the item, so the sheet
+    /// is built with it: with `isPresented` and a separate state, the first opening read the
+    /// value from before it was set and showed nothing selected.
+    @State private var mergeRequest: DiveSheetRequest?
+    /// Edit Multiple Dives, open while set (likewise: the … menu, or a dive's Options with that
+    /// dive selected).
+    @State private var bulkEditRequest: DiveSheetRequest?
     @State var isImporting = false
     @State var importProgressFileName: String = ""
     @State var importProgressCurrent: Int = 0
@@ -52,8 +67,6 @@ struct ContentView: View {
     @State var exportFileName: String = ""
     @State var showFileExporter = false
     @State var exportContentType: UTType = .xml
-    @State private var showMergeDivesSheet = false
-    @State private var showBulkEditSheet = false
     @State private var showFingerprintDebug = false
     /// Bundles everything the import-format picker needs in a single optional.
     /// The sheet is driven by this value so SwiftUI always has the data ready
@@ -132,14 +145,100 @@ struct ContentView: View {
     /// pushed through `navigationDestination(item:)`.
     @State private var openedDiveTarget: DiveNavTarget?
 
-    @ViewBuilder
-    private func moveButton(for summaryID: UUID) -> some View {
+    /// Opens the dive's Options sheet.
+    private func optionsSwipeButton(for summaryID: UUID) -> some View {
         Button {
-            diveToMove = store.diveByID[summaryID]
+            diveForOptions = store.diveByID[summaryID]
         } label: {
-            Label("Move", systemImage: "person.fill")
+            Label("Options", systemImage: "ellipsis")
         }
-        .tint(.blue)
+        .tint(.gray)
+    }
+
+    /// The row's context menu: the Options sheet's actions, then Delete. Its content is built
+    /// with the row (not when the menu opens), so it reads only the summary: each action looks
+    /// the dive up when it is chosen.
+    @ViewBuilder
+    private func diveContextMenu(for summary: DiveSummary, offersMultiDiveActions: Bool) -> some View {
+        let summaryID = summary.id
+        Menu {
+            ForEach(DiveOption.editableTabs, id: \.self) { tab in
+                Button { performDiveOption(.edit(tab), summaryID: summaryID) } label: {
+                    Label(tab.localizedName, systemImage: tab.icon)
+                }
+            }
+        } label: {
+            Label("Edit Dive", systemImage: "pencil")
+        }
+        Button { performDiveOption(.move, summaryID: summaryID) } label: {
+            Label("Move to Diver", systemImage: "person.fill")
+        }
+        if offersMultiDiveActions {
+            Button { performDiveOption(.merge, summaryID: summaryID) } label: {
+                Label("Merge with…", systemImage: "arrow.triangle.merge")
+            }
+            Button { performDiveOption(.bulkEdit, summaryID: summaryID) } label: {
+                Label("Edit Multiple Dives", systemImage: "square.and.pencil")
+            }
+        }
+        Menu {
+            Button { performDiveOption(.export(.blueDiveXML), summaryID: summaryID) } label: {
+                Label("Export to BlueDive XML", systemImage: "doc.text")
+            }
+            Button { performDiveOption(.export(.uddf), summaryID: summaryID) } label: {
+                Label("Export to UDDF", systemImage: "doc.badge.gearshape")
+            }
+            Button { performDiveOption(.export(.pdf), summaryID: summaryID) } label: {
+                Label("Export to PDF", systemImage: "doc.richtext")
+            }
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        }
+        Divider()
+        Button(role: .destructive) { performDiveOption(.delete, summaryID: summaryID) } label: {
+            Label("Delete dive", systemImage: "trash")
+        }
+    }
+
+    /// Runs an action of the row's context menu on its dive, looked up now.
+    private func performDiveOption(_ option: DiveOption, summaryID: UUID) {
+        guard let dive = store.diveByID[summaryID] else { return }
+        performDiveOption(option, on: dive)
+    }
+
+    /// Runs an action of a dive's Options (the sheet, once closed, or the context menu).
+    private func performDiveOption(_ option: DiveOption, on dive: Dive) {
+        // The dive may have been deleted (here or on another device) while the sheet was open.
+        guard !dive.isDeleted, dive.modelContext != nil else { return }
+        switch option {
+        case .edit(let tab):
+            diveEditor = DiveEditorTarget(dive: dive, tab: tab)
+        case .move:
+            diveToMove = dive
+        case .merge:
+            mergeRequest = DiveSheetRequest(dive: dive)
+        case .bulkEdit:
+            bulkEditRequest = DiveSheetRequest(dive: dive)
+        case .export(let format):
+            exportDive(dive, as: format)
+        case .delete:
+            diveToDeleteDirectly = dive
+            showDeleteSingleConfirmation = true
+        }
+    }
+
+    /// Exports one dive as the dive page's export menu does.
+    private func exportDive(_ dive: Dive, as format: DiveFileExport) {
+        guard let data = format.data(for: dive, allDives: dives) else { return }
+        let fileName = DiveExportFileName.make(for: dive, extension: format.fileExtension)
+        #if os(macOS)
+        format.save(data, fileName: fileName)
+        #else
+        exportDocument = ExportableFileDocument(data: data)
+        exportFileName = fileName
+        exportContentType = format.contentType
+        showFileExporter = true
+        #endif
     }
 
     /// Opens the dive detail view: a tap on a row (iOS), a double-click or Return on the
@@ -325,6 +424,8 @@ struct ContentView: View {
     ) -> some View {
         let firstID = summaries.first?.id
         let lastID = summaries.last?.id
+        // Read once, not per row: Merge and Edit Multiple Dives need two dives, as in the … menu.
+        let offersMultiDiveActions = store.dives.count >= 2
         return ForEach(summaries) { summary in
             row(summary)
             .listRowBackground(rowBackground(summary.id),
@@ -336,7 +437,8 @@ struct ContentView: View {
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             #endif
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                moveButton(for: summary.id)
+                // Options only (Move to Diver is in it): a full swipe opens it.
+                optionsSwipeButton(for: summary.id)
             }
             #if os(macOS)
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -344,14 +446,7 @@ struct ContentView: View {
             }
             #endif
             .contextMenu {
-                Button(role: .destructive) {
-                    if let dive = store.diveByID[summary.id] {
-                        diveToDeleteDirectly = dive
-                        showDeleteSingleConfirmation = true
-                    }
-                } label: {
-                    Label("Delete dive", systemImage: "trash")
-                }
+                diveContextMenu(for: summary, offersMultiDiveActions: offersMultiDiveActions)
             }
         }
         .onDelete(perform: onDelete)
@@ -553,18 +648,33 @@ struct ContentView: View {
             .onReceive(NotificationCenter.default.publisher(for: .addDiveBluetooth)) { _ in
                 showScannerSheet = true
             }
-            .sheet(isPresented: $showMergeDivesSheet) {
-                MergeDivesSheet(dives: store.cachedFilteredDives) { diveA, diveB in
+            .sheet(item: $mergeRequest) { request in
+                MergeDivesSheet(dives: store.cachedFilteredDives, initialDive: request.dive) { diveA, diveB in
                     mergeDives(diveA, with: diveB)
                 }
                 .standardSheetPresentation()
             }
-            .sheet(isPresented: $showBulkEditSheet) {
-                BulkEditDivesSheet()
+            .sheet(item: $bulkEditRequest) { request in
+                BulkEditDivesSheet(initialDiveID: request.dive?.id)
                     .standardSheetPresentation()
             }
             .sheet(item: $diveToMove) { dive in
                 MoveDiverSheet(dive: dive)
+                    .standardSheetPresentation()
+            }
+            .sheet(item: $diveForOptions, onDismiss: {
+                if let pending = pendingDiveOption {
+                    pendingDiveOption = nil
+                    performDiveOption(pending.option, on: pending.dive)
+                }
+            }) { dive in
+                DiveOptionsSheet(dive: dive) { option in
+                    pendingDiveOption = (option, dive)
+                }
+                .standardSheetPresentation(halfHeight: true)
+            }
+            .sheet(item: $diveEditor) { target in
+                target.editor
                     .standardSheetPresentation()
             }
             #if os(iOS)
@@ -1166,10 +1276,10 @@ struct ContentView: View {
             }
             if store.dives.count >= 2 {
                 Divider()
-                Button(action: { showMergeDivesSheet = true }) {
+                Button(action: { mergeRequest = DiveSheetRequest(dive: nil) }) {
                     Label("Merge Dives", systemImage: "arrow.triangle.merge")
                 }
-                Button(action: { showBulkEditSheet = true }) {
+                Button(action: { bulkEditRequest = DiveSheetRequest(dive: nil) }) {
                     Label("Edit Multiple Dives", systemImage: "square.and.pencil")
                 }
             }
@@ -1650,3 +1760,34 @@ private struct ExtendedUpwardShape: Shape {
     }
 }
 #endif
+
+/// A sheet that may open with a dive already chosen (Merge Dives, Edit Multiple Dives): the
+/// dive is part of the presented item, so the sheet is always built with it.
+struct DiveSheetRequest: Identifiable {
+    let id = UUID()
+    let dive: Dive?
+}
+
+/// A dive editor opened from the dive list (Options → Edit Dive): the same editors as the dive
+/// page's Edit button on that tab.
+struct DiveEditorTarget: Identifiable {
+    let id = UUID()
+    let dive: Dive
+    /// One of `DiveOption.editableTabs`.
+    let tab: DiveTab
+
+    @ViewBuilder
+    var editor: some View {
+        switch tab {
+        case .menu: EditMenuStatsView(dive: dive)
+        case .siteDetails: EditSiteDetailsView(dive: dive)
+        case .conditions: EditConditionsView(dive: dive)
+        case .equipment: EditEquipmentView(dive: dive)
+        case .notes: EditNotesView(dive: dive)
+        default:
+            // Not in `DiveOption.editableTabs`: a tab added there needs its editor here.
+            let _ = assertionFailure("No dive-list editor for the \(tab) tab")
+            EditMenuStatsView(dive: dive)
+        }
+    }
+}

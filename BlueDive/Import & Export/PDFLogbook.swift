@@ -489,11 +489,8 @@ struct PDFDiveLogbook {
 
         // Find the trip this dive belongs to
         let tripStr: String = {
-            let trips = TripBuilder.buildTrips(from: allDives)
-            if let trip = trips.first(where: { $0.dives.contains(where: { $0.id == dive.id }) }) {
-                return trip.name
-            }
-            return "—"
+            // allDives is newest first (DiveStore.currentDives): only this dive's trip is grouped.
+            TripBuilder.trip(containing: dive, newestFirst: allDives)?.name ?? "—"
         }()
 
         var fields: [Field] = [

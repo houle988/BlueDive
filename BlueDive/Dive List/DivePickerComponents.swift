@@ -170,13 +170,6 @@ struct DivePickerNoMatches: View {
 /// One dive: its country's flag (or a slot number) in a circle, its number and site, then its
 /// place, then its start and duration (as the dive list rows). A selected row is outlined and checked.
 struct DivePickerRow: View {
-    /// What the circle shows.
-    enum Marker {
-        case flag
-        /// A slot number (Merge Dives' first and second dive).
-        case number(Int)
-    }
-
     let country: String?
     let diveNumber: Int?
     let siteName: String
@@ -185,55 +178,16 @@ struct DivePickerRow: View {
     /// From `DiveSummary.startText` (the dive list's format, in the dive's clock time).
     let start: String
     let duration: String
-    let marker: Marker
+    let marker: DivePickerRowContent.Marker
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                markerCircle
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        if let diveNumber {
-                            Text(verbatim: "#" + Double(diveNumber).localizedString(decimals: 0))
-                                .font(.system(.caption, design: .monospaced))
-                                .fontWeight(.bold)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.cyan.opacity(0.2))
-                                .foregroundStyle(Color.readableCyan)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .layoutPriority(1)
-                        }
-
-                        Text(verbatim: siteName)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isSelected ? .cyan : .primary)
-                            .lineLimit(1)
-                    }
-
-                    // The place on its own line, then the start and the duration, as the dive
-                    // list's rows show them.
-                    Group {
-                        if !place.isEmpty {
-                            Text(verbatim: place)
-                        }
-                        HStack(spacing: 5) {
-                            Text(verbatim: start)
-                            Text(verbatim: "•")
-                                .accessibilityHidden(true)
-                            Text(verbatim: duration)
-                                .layoutPriority(1)
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                }
-                // Takes the row's free width, so the place line uses all of it.
-                .frame(maxWidth: .infinity, alignment: .leading)
+                DivePickerRowContent(country: country, diveNumber: diveNumber, siteName: siteName,
+                                     place: place, start: start, duration: duration,
+                                     marker: marker, isSelected: isSelected)
 
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
@@ -257,6 +211,78 @@ struct DivePickerRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// What a dive picker row shows of its dive (the circle and the text), also the header of a
+/// dive's Options sheet, so both describe a dive the same way.
+struct DivePickerRowContent: View {
+    /// What the circle shows.
+    enum Marker {
+        case flag
+        /// A slot number (Merge Dives' first and second dive).
+        case number(Int)
+    }
+
+    let country: String?
+    let diveNumber: Int?
+    let siteName: String
+    let place: String
+    let start: String
+    let duration: String
+    let marker: Marker
+    var isSelected = false
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        HStack(spacing: 12) {
+            markerCircle
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    if let diveNumber {
+                        Text(verbatim: "#" + Double(diveNumber).localizedString(decimals: 0))
+                            .font(.system(.caption, design: .monospaced))
+                            .fontWeight(.bold)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.cyan.opacity(0.2))
+                            .foregroundStyle(Color.readableCyan)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .layoutPriority(1)
+                    }
+
+                    Text(verbatim: siteName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isSelected ? .cyan : .primary)
+                        .lineLimit(1)
+                }
+
+                // The place on its own line, then the start and the duration, as the dive
+                // list's rows show them.
+                Group {
+                    if !place.isEmpty {
+                        Text(verbatim: place)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(verbatim: start)
+                            // At the accessibility text sizes the start wraps instead of losing
+                            // its time.
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        Text(verbatim: "•")
+                            .accessibilityHidden(true)
+                        Text(verbatim: duration)
+                            .layoutPriority(1)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            // Takes the row's free width, so the place line uses all of it.
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var markerCircle: some View {

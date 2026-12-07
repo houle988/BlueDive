@@ -181,6 +181,53 @@ struct TripBuilder {
             .sorted { $0.startDate > $1.startDate } // most recent first
     }
 
+    /// The trip containing `dive` using the Trips settings (Settings → Dive Sequence), or nil
+    /// when it is in none (a group below the minimum number of dives).
+    @MainActor
+    static func trip(containing dive: Dive, newestFirst dives: [Dive]) -> DiveTrip? {
+        let prefs = UserPreferences.shared
+        return trip(containing: dive, newestFirst: dives, maxGapDays: prefs.tripGapDays,
+                    splitOnCountryChange: prefs.splitTripsOnCountryChange, minimumDives: prefs.tripMinimumDives)
+    }
+
+    /// The trip containing `dive`, exactly as `buildTrips` makes it, from the dives around it
+    /// only (the PDF logbook's Trip field, without grouping a 10 000-dive logbook for one name).
+    /// A gap longer than `maxGapDays` always ends a trip, whatever the countries, so the trip
+    /// lies between the first such gap on each side of the dive: only that stretch is grouped.
+    /// `dives` should be sorted by `timestamp`, newest first, as `DiveStore.currentDives` is
+    /// (not the list's own sort order); any other order gets the full grouping, so the trip is
+    /// right whatever a caller passes.
+    static func trip(containing dive: Dive, newestFirst dives: [Dive], maxGapDays: Int,
+                     splitOnCountryChange: Bool, minimumDives: Int = 1) -> DiveTrip? {
+        // One pass over the dates: the scan below finds the trip's ends only in this order.
+        guard zip(dives, dives.dropFirst()).allSatisfy({ $0.timestamp >= $1.timestamp }) else {
+            return buildTrips(from: dives, maxGapDays: maxGapDays,
+                              splitOnCountryChange: splitOnCountryChange, minimumDives: minimumDives)
+                .first { $0.dives.contains { $0 === dive || $0.id == dive.id } }
+        }
+        // By identity first: the main context's dives are unique objects, and reading `id`
+        // would load every dive in the logbook.
+        guard let index = dives.firstIndex(where: { $0 === dive })
+                ?? dives.firstIndex(where: { $0.id == dive.id }) else { return nil }
+        let found = dives[index]
+        /// Whether the two dives in a row are too far apart to share a trip (as `buildTrips`).
+        func isGap(older: Dive, newer: Dive) -> Bool {
+            let days = Calendar.current.dateComponents([.day], from: older.timestamp, to: newer.timestamp).day ?? 999
+            return days > maxGapDays
+        }
+        var oldest = index
+        while oldest + 1 < dives.count, !isGap(older: dives[oldest + 1], newer: dives[oldest]) {
+            oldest += 1
+        }
+        var newest = index
+        while newest > 0, !isGap(older: dives[newest], newer: dives[newest - 1]) {
+            newest -= 1
+        }
+        return buildTrips(from: Array(dives[newest...oldest]), maxGapDays: maxGapDays,
+                          splitOnCountryChange: splitOnCountryChange, minimumDives: minimumDives)
+            .first { $0.dives.contains { $0 === found } }
+    }
+
     /// A country for comparison only ("Egypt" and "egypt " are the same), nil when empty.
     private static func countryKey(_ country: String?) -> String? {
         guard let trimmed = country?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }

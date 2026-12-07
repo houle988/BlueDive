@@ -20,6 +20,12 @@ struct BulkEditDivesSheet: View {
     @State private var searchText = ""
     @State private var searchCache = DivePickerSearchCache<DiveSummary>()
 
+    /// `initialDiveID` is selected when the sheet opens (the dive list's Options → Edit
+    /// Multiple Dives).
+    init(initialDiveID: UUID? = nil) {
+        _selection = State(initialValue: initialDiveID.map { [$0] } ?? [])
+    }
+
     /// The dives the list shows, in its order.
     private var summaries: [DiveSummary] { store.cachedFilteredSummaries }
 

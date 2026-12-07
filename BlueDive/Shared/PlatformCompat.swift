@@ -706,20 +706,34 @@ extension View {
     /// on the main window (`LanguageOverrideModifier` in `BlueDiveApp`) doesn't reach sheets,
     /// including sheets presented from another sheet. On iOS sheets inherit the override and
     /// this is exactly the three presentation modifiers.
-    func standardSheetPresentation(dragIndicator: Visibility = .visible) -> some View {
+    ///
+    /// `halfHeight` is for a short action sheet (the dive list's Options): on iPhone it opens at
+    /// the medium detent and can be pulled up to large; on macOS it keeps the page's width and
+    /// fits its height to the content (macOS has no detents). iPad shows a page sheet either way
+    /// (detents apply only at compact width).
+    @ViewBuilder
+    func standardSheetPresentation(dragIndicator: Visibility = .visible, halfHeight: Bool = false) -> some View {
         #if os(macOS)
-        self.modifier(AppLanguageSheetLocale())
+        let localized = self.modifier(AppLanguageSheetLocale())
             // A sheet window inherits custom environment values: its root starts outside any
             // pushed-in-sheet context (`sheetDismiss` of the page that presented it) and
             // without the Marine Life tab's `showDiveList`.
             .environment(\.sheetDismiss, nil)
             .environment(\.showDiveList, nil)
-            .presentationSizing(.page)
-            .presentationDetents([.large])
-            .presentationDragIndicator(dragIndicator)
+        if halfHeight {
+            localized
+                .presentationSizing(.page.fitted(horizontal: false, vertical: true))
+                .presentationDetents([.large])
+                .presentationDragIndicator(dragIndicator)
+        } else {
+            localized
+                .presentationSizing(.page)
+                .presentationDetents([.large])
+                .presentationDragIndicator(dragIndicator)
+        }
         #else
         self.presentationSizing(.page)
-            .presentationDetents([.large])
+            .presentationDetents(halfHeight ? [.medium, .large] : [.large])
             .presentationDragIndicator(dragIndicator)
         #endif
     }
