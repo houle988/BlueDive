@@ -522,7 +522,7 @@ final class Dive {
     
     var id: UUID = UUID()
     var diveNumber: Int? // Dive number in logbook
-    var identifier: String? // Unique computer identifier (e.g., "20251004185216-ABC976F1")
+    var identifier: String? // Unique computer identifier (e.g., "20251004185216-1A2B3C4D")
     
     // MARK: Metadata
     

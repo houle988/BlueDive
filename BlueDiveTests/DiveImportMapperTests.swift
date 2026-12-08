@@ -81,11 +81,11 @@ struct DiveImportMapperTests {
     @Test func newDiveTakesTheCatalogNameThenTheConnectedNameThenTheDefault() {
         let data = threeMixDive()
         let catalog = DiveImportMapper.makeDive(from: data, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                                context: context(catalogName: "Aqualung i300C", connectedName: "FH021857"))
+                                                context: context(catalogName: "Aqualung i300C", connectedName: "FH012345"))
         #expect(catalog.computerName == "Aqualung i300C")
         let connected = DiveImportMapper.makeDive(from: data, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                                  context: context(connectedName: "FH021857"))
-        #expect(connected.computerName == "FH021857")
+                                                  context: context(connectedName: "FH012345"))
+        #expect(connected.computerName == "FH012345")
         let unknown = DiveImportMapper.makeDive(from: data, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
                                                 context: context())
         #expect(unknown.computerName == NSLocalizedString("Dive Computer", bundle: Bundle.forAppLanguage(), value: "Dive Computer",
@@ -109,9 +109,9 @@ struct DiveImportMapperTests {
         dive.computerName = "My i300C"
         DiveImportMapper.merge(threeMixDive(), into: dive, context: context())
         #expect(dive.computerName == "My i300C")
-        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(connectedName: "FH021857"))
-        #expect(dive.computerName == "FH021857")
-        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(catalogName: "Aqualung i300C", connectedName: "FH021857"))
+        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(connectedName: "FH012345"))
+        #expect(dive.computerName == "FH012345")
+        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(catalogName: "Aqualung i300C", connectedName: "FH012345"))
         #expect(dive.computerName == "Aqualung i300C")
     }
 
