@@ -80,4 +80,19 @@ struct DiveComputerSerialTests {
         dive.computerSerialNumber = "  "
         #expect(dive.displayComputerSerial() == nil)
     }
+
+    @MainActor @Test func aDownloadedPelagicDiveShowsItsSerialInDecimal() throws {
+        // End to end: the mapper stores the serial as DiveComputerKit reports it (0x00003039 = 12345)
+        // with the computer's catalog name, and the dive shows it as the computer does.
+        let model = try #require(DeviceCatalog.supportedModels.first { $0.family == .oceanicAtom2 })
+        let context = DiveImportContext(deviceFamily: .oceanicAtom2, catalogComputerName: model.name,
+                                        connectedDeviceName: nil, computerSerial: "00003039",
+                                        filterUnusedTanks: false, importWeightUnit: "lb")
+        let data = DiveData(number: 1, datetime: Date(timeIntervalSince1970: 1_800_000_000),
+                            maxDepth: 18, avgDepth: 11, divetime: 2400, temperature: 12)
+        let dive = DiveImportMapper.makeDive(from: data, diveNumber: 1, previousDiveEndTime: nil,
+                                             diverName: "", context: context)
+        #expect(dive.computerSerialNumber == "00003039")
+        #expect(dive.displayComputerSerial() == "012345")
+    }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SwiftData
 @testable import BlueDive
 
 /// `gearComputerSerialKeys`: a dive computer serial typed in Equipment matches the computer's
@@ -49,5 +50,24 @@ struct GearSerialKeysTests {
         #expect(gearComputerSerialKeys("99999999999") == ["99999999999"])
         #expect(gearComputerSerialKeys("SN-1234") == ["sn-1234"])
         #expect(gearComputerSerialKeys("   ").isEmpty)
+    }
+
+    @MainActor @Test func tenDigitLabelAssignsTheDiverUnlessAnotherComputerClaimsTheSameSerial() throws {
+        let container = try ModelContainer(for: Schema(BlueDiveApp.appModelTypes),
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true,
+                                                                              cloudKitDatabase: .none))
+        let context = container.mainContext
+        func computer(_ serial: String, diver: String) {
+            let gear = Gear(name: "Computer", category: GearCategory.computer.rawValue, serialNumber: serial,
+                            diverName: diver)
+            context.insert(gear)
+        }
+        // A downloaded serial 0x00BC614E (12345678) matches the label 1234567812 typed in Equipment.
+        computer("1234567812", diver: "Diver A")
+        #expect(resolveGearDiverName(forSerial: "00bc614e", in: context) == "Diver A")
+        // The accepted trade-off: another computer typed as 12345678 for another diver makes the
+        // serial ambiguous, so neither diver is assigned.
+        computer("12345678", diver: "Diver B")
+        #expect(resolveGearDiverName(forSerial: "00bc614e", in: context) == "")
     }
 }
