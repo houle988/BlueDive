@@ -116,7 +116,7 @@ struct DeviceRow: View {
                     }
 
                     if let serial = stored?.serial {
-                        Text(verbatim: String(format: NSLocalizedString("Serial: %@", bundle: Bundle.forAppLanguage(), comment: "A subheading displaying the serial number of a device. The argument is the serial number of the device."), serial.uppercased()))
+                        Text(verbatim: String(format: NSLocalizedString("Serial: %@", bundle: Bundle.forAppLanguage(), comment: "A subheading displaying the serial number of a device. The argument is the serial number of the device."), DiveComputerSerial.displayText(serial, family: stored?.family)))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -197,6 +197,8 @@ struct KnownDeviceRow: View {
     /// The name the icon is picked from (the catalog model's, so it follows family + model).
     var iconName: String? = nil
     let serial: String
+    /// The computer's family, to show its serial as the computer does (`DiveComputerSerial`).
+    let family: DeviceFamily?
     let lastSynced: Date
     let diverName: String?
     /// A backup dive computer: a sync only sets its clock.
@@ -238,7 +240,7 @@ struct KnownDeviceRow: View {
                         .foregroundStyle(.teal)
                     }
 
-                    Text(verbatim: String(format: NSLocalizedString("Serial: %@", bundle: Bundle.forAppLanguage(), comment: "A subheading displaying the serial number of a device. The argument is the serial number of the device."), serial.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()))
+                    Text(verbatim: String(format: NSLocalizedString("Serial: %@", bundle: Bundle.forAppLanguage(), comment: "A subheading displaying the serial number of a device. The argument is the serial number of the device."), DiveComputerSerial.displayText(serial, family: family)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -312,7 +314,7 @@ struct DeviceReassociationPickerSheet: View {
                                         Text(candidate.computerName)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(.primary)
-                                        Text(verbatim: String(format: NSLocalizedString("Serial: %@", bundle: Bundle.forAppLanguage(), comment: "A subheading displaying the serial number of a device. The argument is the serial number of the device."), candidate.serial.uppercased()))
+                                        Text(verbatim: String(format: NSLocalizedString("Serial: %@", bundle: Bundle.forAppLanguage(), comment: "A subheading displaying the serial number of a device. The argument is the serial number of the device."), DiveComputerSerial.displayText(candidate.serial, family: candidate.family)))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }

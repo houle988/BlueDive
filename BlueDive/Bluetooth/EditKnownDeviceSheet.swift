@@ -266,7 +266,7 @@ struct EditKnownDeviceSheet: View {
                     .font(.headline)
             }
             LabeledContent("Serial") {
-                Text(verbatim: device.serial.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
+                Text(verbatim: DiveComputerSerial.displayText(device.serial, family: selectedModel?.family ?? device.family))
                     .monospaced()
             }
             LabeledContent("Last Synced") {

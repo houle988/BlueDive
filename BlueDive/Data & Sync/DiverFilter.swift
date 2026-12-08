@@ -315,15 +315,25 @@ enum DiverFilter {
 /// (`%08x`), while some computers and their apps show it in decimal (a Halcyon Symbios shows
 /// 305419896 for 12345678). Both keys are kept, so a hexadecimal serial made only of digits
 /// still matches as typed.
+///
+/// A 10-digit serial also matches through its first 8 digits, as text and in hexadecimal: a
+/// Scubapro G2's label adds 2 digits to the 8-digit serial the computer reports (checked on one
+/// G2; MacDive and Subsurface show those 8 digits too).
 func gearComputerSerialKeys(_ rawSerial: String) -> [String] {
     let serial = rawSerial.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     guard !serial.isEmpty else { return [] }
     var keys = [serial]
-    // Zero is the placeholder of a computer that reports no serial, never a real one.
-    if serial.allSatisfy(\.isASCII), serial.allSatisfy(\.isNumber), let value = UInt32(serial), value != 0 {
+    func addDecimal(_ digits: String, asText: Bool) {
+        // Zero is the placeholder of a computer that reports no serial, never a real one.
+        guard let value = UInt32(digits), value != 0 else { return }
+        if asText, !keys.contains(digits) { keys.append(digits) }
         let hex = String(format: "%08x", value)
-        if hex != serial { keys.append(hex) }
+        if !keys.contains(hex) { keys.append(hex) }
     }
+    guard serial.allSatisfy(\.isASCII), serial.allSatisfy(\.isNumber) else { return keys }
+    addDecimal(serial, asText: false)
+    // Not a zero-padded number (e.g. "0000000255"), which is a decimal serial, not a label.
+    if serial.count == 10, serial.first != "0" { addDecimal(String(serial.prefix(8)), asText: true) }
     return keys
 }
 

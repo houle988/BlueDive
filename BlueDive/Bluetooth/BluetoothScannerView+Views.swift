@@ -155,6 +155,7 @@ extension BluetoothScannerView {
                             computerName: device.computerName,
                             iconName: device.iconName,
                             serial: device.serial,
+                            family: device.family,
                             lastSynced: device.updatedAt,
                             diverName: diverNames[device.serial.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()],
                             isBackup: device.isEffectiveBackup,

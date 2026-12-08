@@ -1270,7 +1270,7 @@ extension DiveDetailView {
 
             DetailCard(
                 title: "SERIAL",
-                value: dive.computerSerialNumber?.isEmpty == false ? dive.computerSerialNumber!.uppercased() : "—",
+                value: dive.displayComputerSerial() ?? "—",
                 icon: "barcode",
                 color: .cyan
             )

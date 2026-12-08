@@ -1137,7 +1137,7 @@ struct PDFDiveLogbook {
         let weightsStr: String = dive.weights.map {
             UserPreferences.shared.weightUnit.formatted($0, from: dive.storedWeightUnit)
         } ?? "—"
-        let serialStr = dive.computerSerialNumber.flatMap { $0.isEmpty ? nil : $0.uppercased() } ?? "—"
+        let serialStr = dive.displayComputerSerial() ?? "—"
 
         let fields: [Field] = [
             (NSLocalizedString("Max Depth", bundle: loc, comment: ""),        maxDepthStr,   accentBlue),

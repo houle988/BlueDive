@@ -23,6 +23,22 @@ struct GearSerialKeysTests {
         #expect(gearComputerSerialKeys("12345678") == ["12345678", "00bc614e"])
     }
 
+    @Test func tenDigitLabelAlsoMatchesItsFirstEightDigits() {
+        // A Scubapro label adds 2 digits to the 8-digit serial: 12345678 = 0x00BC614E.
+        #expect(gearComputerSerialKeys("1234567812") == ["1234567812", "49960284", "12345678", "00bc614e"])
+        // Beyond 32 bits, only the first 8 digits give a number.
+        #expect(gearComputerSerialKeys("7654321099") == ["7654321099", "76543210", "048ff4ea"])
+        // Any 10-digit decimal serial (0x89ABCDEF here) also claims its first 8 digits: an accepted
+        // trade-off (CLAUDE.md, "Serial numbers").
+        #expect(gearComputerSerialKeys("2309737967") == ["2309737967", "89abcdef", "23097379", "01607023"])
+    }
+
+    @Test func serialShownInDecimalMatchesWhenTypedInEquipment() {
+        // A serial copied from the screen into Equipment matches the stored hexadecimal serial.
+        #expect(gearComputerSerialKeys("012345").contains("00003039"))
+        #expect(gearComputerSerialKeys("123456789").contains("075bcd15"))
+    }
+
     @Test func placeholderZeroDoesNotMatchAComputerWithoutSerial() {
         // A computer that reports no serial gives 00000000; a gear serial typed "0" must not claim it.
         #expect(gearComputerSerialKeys("0") == ["0"])

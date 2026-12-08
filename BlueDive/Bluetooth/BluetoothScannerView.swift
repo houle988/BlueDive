@@ -356,7 +356,7 @@ struct BluetoothScannerView: View {
                 }
             } message: {
                 if let device = deviceToDelete {
-                    Text("Remove \(device.computerName) (\(device.serial.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())) from known devices? The next sync will re-download all dives from this computer.")
+                    Text("Remove \(device.computerName) (\(DiveComputerSerial.displayText(device.serial, family: device.family))) from known devices? The next sync will re-download all dives from this computer.")
                 }
             }
             .alert("Update Bluetooth Pairing?", isPresented: $showingReassociationAlert) {
@@ -400,7 +400,7 @@ struct BluetoothScannerView: View {
                             bundle: Bundle.forAppLanguage(),
                             comment: "Reassociation alert message when a scanned device matches a known dive computer without a diver name. %1$@ = computer name, %2$@ = last 4 chars of serial, %3$@ = last sync date."),
                             candidate.computerName,
-                            String(candidate.serial.suffix(4)).uppercased(),
+                            String(DiveComputerSerial.displayText(candidate.serial, family: candidate.family).suffix(4)),
                             candidate.lastSynced.formatted(.dateTime.locale(locale).day().month(.wide).year())))
                     }
                 }
