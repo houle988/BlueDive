@@ -37,6 +37,13 @@ struct EditMenuStatsView: View {
     /// Suggestions for the single-value fields, built once when the sheet appears.
     @State private var fieldSuggestions = DiveFieldSuggestions()
     @State private var newBuddy: String = ""
+    /// The buddy, dive type and tag fields, for `keepsSuggestionsAboveKeyboard`.
+    @FocusState private var buddyFieldFocused: Bool
+    @FocusState private var diveTypeFieldFocused: Bool
+    @FocusState private var tagFieldFocused: Bool
+    @State private var buddyScrollID = UUID()
+    @State private var diveTypeScrollID = UUID()
+    @State private var tagScrollID = UUID()
     @State private var newType: String = ""
     @State private var workingMaxDepthText: String
     @State private var workingAvgDepthText: String
@@ -447,12 +454,17 @@ struct EditMenuStatsView: View {
                         }
 
                         // Add new buddy
+                        let filteredBuddySuggestions = newBuddy.isEmpty ? [] : uniqueBuddyNames.filter { name in
+                            name.localizedCaseInsensitiveContains(newBuddy) && name.lowercased() != newBuddy.lowercased()
+                                && !buddiesArray.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame })
+                        }
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 8) {
                                 Image(systemName: "plus.circle")
                                     .foregroundStyle(.green)
                                 formTextField("Add a buddy", text: $newBuddy)
                                     .autocorrectionDisabled()
+                                    .focused($buddyFieldFocused)
                                     .foregroundStyle(.primary)
                                 if !newBuddy.isEmpty {
                                     Button {
@@ -471,10 +483,6 @@ struct EditMenuStatsView: View {
                                 .buttonStyle(.borderless)
                                 .foregroundStyle(newBuddy.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : Color.green)
                                 .disabled(newBuddy.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-                            let filteredBuddySuggestions = newBuddy.isEmpty ? [] : uniqueBuddyNames.filter { name in
-                                name.localizedCaseInsensitiveContains(newBuddy) && name.lowercased() != newBuddy.lowercased()
-                                    && !buddiesArray.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame })
                             }
                             if !filteredBuddySuggestions.isEmpty {
                                 VStack(alignment: .leading, spacing: 0) {
@@ -501,6 +509,8 @@ struct EditMenuStatsView: View {
                                 .padding(.top, 4)
                             }
                         }
+                        .revealsSuggestionsAboveKeyboard(id: buddyScrollID, isFocused: buddyFieldFocused,
+                                                         showsSuggestions: !filteredBuddySuggestions.isEmpty, text: newBuddy)
                     } header: {
                         MenuSectionHeader(title: "Buddies", icon: "person.2", color: .green)
                     }
@@ -580,12 +590,17 @@ struct EditMenuStatsView: View {
                         }
 
                         // Add new dive type
+                        let filteredDiveTypeSuggestions = newType.isEmpty ? [] : uniqueDiveTypeNames.filter { name in
+                            name.localizedCaseInsensitiveContains(newType) && name.lowercased() != newType.lowercased()
+                                && !diveTypesArray.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame })
+                        }
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 8) {
                                 Image(systemName: "plus.circle")
                                     .foregroundStyle(.purple)
                                 formTextField("Add a dive type", text: $newType)
                                     .autocorrectionDisabled()
+                                    .focused($diveTypeFieldFocused)
                                     .foregroundStyle(.primary)
                                 if !newType.isEmpty {
                                     Button {
@@ -604,10 +619,6 @@ struct EditMenuStatsView: View {
                                 .buttonStyle(.borderless)
                                 .foregroundStyle(newType.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : Color.purple)
                                 .disabled(newType.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-                            let filteredDiveTypeSuggestions = newType.isEmpty ? [] : uniqueDiveTypeNames.filter { name in
-                                name.localizedCaseInsensitiveContains(newType) && name.lowercased() != newType.lowercased()
-                                    && !diveTypesArray.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame })
                             }
                             if !filteredDiveTypeSuggestions.isEmpty {
                                 VStack(alignment: .leading, spacing: 0) {
@@ -634,6 +645,8 @@ struct EditMenuStatsView: View {
                                 .padding(.top, 4)
                             }
                         }
+                        .revealsSuggestionsAboveKeyboard(id: diveTypeScrollID, isFocused: diveTypeFieldFocused,
+                                                         showsSuggestions: !filteredDiveTypeSuggestions.isEmpty, text: newType)
 
                         HStack {
                             Image(systemName: "star")
@@ -707,12 +720,17 @@ struct EditMenuStatsView: View {
                         }
 
                         // Add new tag
+                        let filteredTagSuggestions = newTag.isEmpty ? [] : uniqueTagNames.filter { name in
+                            name.localizedCaseInsensitiveContains(newTag) && name.lowercased() != newTag.lowercased()
+                                && !tagsArray.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame })
+                        }
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 8) {
                                 Image(systemName: "plus.circle")
                                     .foregroundStyle(.cyan)
                                 formTextField("Add a tag", text: $newTag)
                                     .autocorrectionDisabled()
+                                    .focused($tagFieldFocused)
                                     .foregroundStyle(.primary)
                                 if !newTag.isEmpty {
                                     Button {
@@ -731,10 +749,6 @@ struct EditMenuStatsView: View {
                                 .buttonStyle(.borderless)
                                 .foregroundStyle(newTag.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : Color.cyan)
                                 .disabled(newTag.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-                            let filteredTagSuggestions = newTag.isEmpty ? [] : uniqueTagNames.filter { name in
-                                name.localizedCaseInsensitiveContains(newTag) && name.lowercased() != newTag.lowercased()
-                                    && !tagsArray.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame })
                             }
                             if !filteredTagSuggestions.isEmpty {
                                 VStack(alignment: .leading, spacing: 0) {
@@ -761,12 +775,15 @@ struct EditMenuStatsView: View {
                                 .padding(.top, 4)
                             }
                         }
+                        .revealsSuggestionsAboveKeyboard(id: tagScrollID, isFocused: tagFieldFocused,
+                                                         showsSuggestions: !filteredTagSuggestions.isEmpty, text: newTag)
                     } header: {
                         MenuSectionHeader(title: "Tags", icon: "tag", color: .pink)
                     }
                 }
                 .groupedFormStyleOnMac()
                 .scrollContentBackground(.hidden)
+                .keepsSuggestionsAboveKeyboard()
             }
             .navigationTitle("Edit Dive")
             #if os(iOS)
@@ -1551,6 +1568,7 @@ struct EditEquipmentView: View {
                                         recents: recentCopyCandidates(candidates),
                                         candidates: candidates)
                 }
+                .suggestionScrollTarget()
 
                 quickAddButton("Copy Equipment", systemImage: "doc.on.doc", isEnabled: copySource != nil) {
                     copyEquipment()
@@ -1664,6 +1682,7 @@ struct EditEquipmentView: View {
                     }
                 }
                 .scrollContentBackground(.hidden)
+                .keepsSuggestionsAboveKeyboard()
             }
             .navigationTitle("Edit Equipment")
             #if os(iOS)
@@ -2466,6 +2485,7 @@ struct EditSiteDetailsView: View {
                 }
                 .groupedFormStyleOnMac()
                 .scrollContentBackground(.hidden)
+                .keepsSuggestionsAboveKeyboard()
             }
             .navigationTitle("Edit Site Details")
             #if os(iOS)
@@ -2783,6 +2803,7 @@ struct EditConditionsView: View {
                 }
                 .groupedFormStyleOnMac()
                 .scrollContentBackground(.hidden)
+                .keepsSuggestionsAboveKeyboard()
             }
             .navigationTitle("Edit Conditions")
             .onAppear {

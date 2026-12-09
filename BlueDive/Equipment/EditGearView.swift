@@ -141,7 +141,9 @@ struct EditGearView: View {
                     }
                 }
                 .padding()
+                .suggestionKeyboardSpace()
             }
+            .keepsSuggestionsAboveKeyboard(inScrollView: true)
             // Same background as the detail screens and the tabs.
             .background(AppBackground().ignoresSafeArea())
             .toolbar { toolbarContent }

@@ -510,6 +510,7 @@ private struct BulkEditFieldsPage: View {
             }
             .groupedFormStyleOnMac()
             .scrollContentBackground(.hidden)
+            .keepsSuggestionsAboveKeyboard()
             // Scrolling to another field ends text editing, so a focused field no longer pulls
             // the form back to it when a menu opens or a switch is turned on.
             .scrollDismissesKeyboard(.immediately)
@@ -1772,6 +1773,10 @@ private struct BulkNameListEditor: View {
     /// Dive types: the dive editor's "None" placeholder is never added, as in the dive editor.
     var refusesNoneType = false
 
+    @FocusState private var isFocused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
+
     private var filteredSuggestions: [String] {
         guard !newName.isEmpty else { return [] }
         return suggestions.filter { name in
@@ -1822,6 +1827,7 @@ private struct BulkNameListEditor: View {
                 }
             }
         }
+        let matches = filteredSuggestions
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "plus.circle")
@@ -1829,6 +1835,7 @@ private struct BulkNameListEditor: View {
                 formTextField(placeholder, text: $newName)
                     .autocorrectionDisabled()
                     .foregroundStyle(.primary)
+                    .focused($isFocused)
                     .onSubmit { add(newName) }
                 if !newName.isEmpty {
                     Button {
@@ -1843,7 +1850,6 @@ private struct BulkNameListEditor: View {
                     .foregroundStyle(newName.trimmingCharacters(in: .whitespaces).isEmpty ? Color.secondary : color)
                     .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            let matches = filteredSuggestions
             if !matches.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(matches.prefix(5), id: \.self) { suggestion in
@@ -1866,5 +1872,7 @@ private struct BulkNameListEditor: View {
                 .padding(.top, 4)
             }
         }
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: isFocused,
+                                         showsSuggestions: !matches.isEmpty, text: newName)
     }
 }

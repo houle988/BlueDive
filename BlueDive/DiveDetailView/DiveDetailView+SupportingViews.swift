@@ -544,6 +544,8 @@ struct AutocompleteMenuTextField: View {
 
     @State private var showSuggestions = false
     @FocusState private var isFocused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
 
     private var filtered: [String] {
         guard !text.isEmpty else { return [] }
@@ -611,13 +613,210 @@ struct AutocompleteMenuTextField: View {
                 }
             }
         }
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: isFocused,
+                                         showsSuggestions: showSuggestions && !filtered.isEmpty, text: text)
     }
 }
+
+// MARK: - Suggestions Above the Keyboard
+
+/// The text field with suggestions that has keyboard focus in a sheet using
+/// `keepsSuggestionsAboveKeyboard()`, or that keeps its space there without focus (`keepsSpace`).
+struct FocusedSuggestionField: Equatable {
+    let id: UUID
+    let isFocused: Bool
+    /// What the container scrolls to the top: the list row holding the field
+    /// (`suggestionScrollTarget()`), else the field itself.
+    let scrollTarget: UUID
+    /// The field's text while it lists suggestions below it (it changes whenever they may
+    /// change), nil while it lists none.
+    let revealKey: String?
+}
+
+/// Shared by a `keepsSuggestionsAboveKeyboard()` container and the suggestion fields inside it.
+@Observable
+final class SuggestionFieldFocus {
+    fileprivate(set) var field: FocusedSuggestionField?
+    /// The container's height: the empty space kept below its content while a field is active.
+    fileprivate var containerHeight: CGFloat = 0
+    /// When the focused field got focus: the keyboard is still sliding in for a moment.
+    @ObservationIgnored fileprivate var focusedSince = ContinuousClock.now
+
+    /// The empty space kept below the container's content.
+    fileprivate var spaceBelowContent: CGFloat { field == nil ? 0 : containerHeight }
+
+    fileprivate func update(id: UUID, to value: FocusedSuggestionField?) {
+        if let value {
+            // A field keeping its space without focus never replaces the one that has focus.
+            if !value.isFocused, let field, field.id != id, field.isFocused { return }
+            if value.isFocused, field?.id != id || field?.isFocused != true { focusedSince = .now }
+            if field != value { field = value }
+        } else if field?.id == id {
+            // Only the field that has focus clears it (another may have taken focus already).
+            field = nil
+        }
+    }
+}
+
+extension View {
+    /// iOS: on the scrolling container (`Form`, `List`, `ScrollView`) of a sheet holding text
+    /// fields that list suggestions below them. iOS scrolls only a focused field above the
+    /// on-screen keyboard, not what appears under it once typing starts, so a field in the lower
+    /// half of the sheet listed its suggestions behind the keyboard. Each such field
+    /// (`revealsSuggestionsAboveKeyboard`) scrolls to the top of the container whenever its
+    /// suggestions appear or change, and when it gets focus with suggestions already listed
+    /// (after the keyboard has slid in). While one has focus (or keeps its space, see
+    /// `revealsSuggestionsAboveKeyboard`), the container keeps empty space below its content, as
+    /// tall as the container, so a field near the end can reach the top and stays there when its
+    /// list gets shorter. Nothing scrolls while a field lists no suggestions. macOS has no
+    /// on-screen keyboard: unchanged.
+    /// - Parameter inScrollView: true on a `ScrollView`, whose content then carries
+    ///   `suggestionKeyboardSpace()`. A `Form` or `List` gets the space as a content margin; on a
+    ///   `ScrollView` a margin that tall broke its geometry once a field had focus (visible
+    ///   height and top inset read as zero), which scrolled the field under the top bar.
+    func keepsSuggestionsAboveKeyboard(inScrollView: Bool = false) -> some View {
+        #if os(iOS)
+        modifier(SuggestionKeyboardScroller(inScrollView: inScrollView))
+        #else
+        self
+        #endif
+    }
+
+    /// iOS: on a text field with suggestions (the view holding the field and its suggestions),
+    /// inside a `keepsSuggestionsAboveKeyboard()` container. `id` is the field's own, kept in
+    /// `@State` (e.g. `UUID()`); `text` is what the suggestions are listed for. Does nothing
+    /// outside such a container. In a `List` or `Form`, the field must be the row itself, or the
+    /// row holding it (e.g. with a caption) carries `suggestionScrollTarget()`: a list only
+    /// scrolls to its rows. `keepsSpace` keeps the container's empty space while the field does
+    /// not have focus (e.g. while a search is not empty), so the list does not slide back down
+    /// when the keyboard is hidden. macOS: unchanged.
+    func revealsSuggestionsAboveKeyboard(id: UUID, isFocused: Bool, showsSuggestions: Bool,
+                                         text: String, keepsSpace: Bool = false) -> some View {
+        #if os(iOS)
+        modifier(SuggestionFieldReporter(id: id, isFocused: isFocused, keepsSpace: keepsSpace,
+                                         revealKey: showsSuggestions ? text : nil))
+        #else
+        self
+        #endif
+    }
+
+    /// iOS: on a `List` or `Form` row that holds a `revealsSuggestionsAboveKeyboard` field
+    /// inside other content (e.g. under a caption), so the container scrolls this row: a list
+    /// only scrolls to its rows, not to views nested in them. macOS: unchanged.
+    func suggestionScrollTarget() -> some View {
+        #if os(iOS)
+        modifier(SuggestionScrollTarget())
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// iOS: on the content inside a `ScrollView` that carries
+    /// `keepsSuggestionsAboveKeyboard(inScrollView: true)`: the empty space below the content
+    /// while a field is active, as bottom padding. Nothing on macOS or outside such a container.
+    func suggestionKeyboardSpace() -> some View {
+        #if os(iOS)
+        modifier(SuggestionKeyboardSpace())
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(iOS)
+/// The content side of `suggestionKeyboardSpace`.
+private struct SuggestionKeyboardSpace: ViewModifier {
+    @Environment(SuggestionFieldFocus.self) private var focus: SuggestionFieldFocus?
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, focus?.spaceBelowContent ?? 0)
+    }
+}
+
+extension EnvironmentValues {
+    /// The row a `suggestionScrollTarget()` gives to the suggestion field inside it.
+    @Entry fileprivate var suggestionScrollTargetID: UUID? = nil
+}
+
+/// The container side of `keepsSuggestionsAboveKeyboard`.
+private struct SuggestionKeyboardScroller: ViewModifier {
+    /// How long the keyboard takes to slide in: iOS scrolls the field above it meanwhile.
+    private static let keyboardSlideIn = Duration.milliseconds(350)
+
+    let inScrollView: Bool
+    @State private var focus = SuggestionFieldFocus()
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content
+                // A `ScrollView` gets the space from `suggestionKeyboardSpace()` instead. The edge is
+                // listed only while there is space to keep: a margin of 0 replaces the list's own
+                // bottom spacing (20 pt measured on iPad), while no edge leaves it as it is.
+                .contentMargins(!inScrollView && focus.spaceBelowContent > 0 ? .bottom : [],
+                                focus.spaceBelowContent, for: .scrollContent)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { focus.containerHeight = $0 }
+                .task(id: focus.field) {
+                    guard let field = focus.field, field.isFocused, field.revealKey != nil else { return }
+                    let focusedFor = ContinuousClock.now - focus.focusedSince
+                    if focusedFor < Self.keyboardSlideIn {
+                        try? await Task.sleep(for: Self.keyboardSlideIn - focusedFor)
+                        guard !Task.isCancelled else { return }
+                    }
+                    withAnimation { proxy.scrollTo(field.scrollTarget, anchor: .top) }
+                }
+        }
+        .environment(focus)
+    }
+}
+
+/// The field side of `revealsSuggestionsAboveKeyboard`.
+private struct SuggestionFieldReporter: ViewModifier {
+    let id: UUID
+    let isFocused: Bool
+    let keepsSpace: Bool
+    let revealKey: String?
+    @Environment(SuggestionFieldFocus.self) private var focus: SuggestionFieldFocus?
+    @Environment(\.suggestionScrollTargetID) private var rowID
+
+    private var state: FocusedSuggestionField? {
+        guard isFocused || keepsSpace else { return nil }
+        return FocusedSuggestionField(id: id, isFocused: isFocused, scrollTarget: rowID ?? id,
+                                      revealKey: revealKey)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: state, initial: true) { _, value in focus?.update(id: id, to: value) }
+            // A list row scrolled out of view disappears while its field may keep focus, so
+            // disappearing clears nothing (the space would vanish under the user's finger); the
+            // row reports its state again when shown, e.g. focus lost while it was out of view.
+            // A field removed while focused (a field switched off in Edit Multiple Dives) leaves
+            // the space until another field takes focus and loses it, or the sheet closes.
+            .onAppear { focus?.update(id: id, to: state) }
+            // Last, as on a list row: a list scrolls only to ids on its rows.
+            .id(id)
+    }
+}
+
+/// The row side of `suggestionScrollTarget`.
+private struct SuggestionScrollTarget: ViewModifier {
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.suggestionScrollTargetID, id)
+            .id(id)
+    }
+}
+#endif
 
 // MARK: - Site Search Field (for Copy from Existing Site)
 // Note: shares the same focus/dismiss/clear-button pattern as AutocompleteMenuTextField (below),
 // DiverAutocompleteField (DiverFilter.swift), and GearAutocompleteField (AddGearView.swift).
-// Any fix to that shared skeleton needs to be applied in all four places.
+// Any fix to that shared skeleton needs to be applied in all four places (each also reveals its
+// suggestions above the keyboard with `revealsSuggestionsAboveKeyboard`).
 
 /// A site suggested in `SiteSearchField`'s Nearby group, with its distance already formatted.
 struct NearbySiteSuggestion {
@@ -644,6 +843,8 @@ struct SiteSearchField: View {
     @State private var searchText: String = ""
     @State private var showSuggestions: Bool = false
     @FocusState private var isFocused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
 
     private var selectedDisplayText: String {
         selection.map(siteLabel) ?? ""
@@ -753,12 +954,24 @@ struct SiteSearchField: View {
                             }
                         }
                         .frame(maxHeight: 260)
+                        #if os(iOS)
+                        // The sheet's `keepsSuggestionsAboveKeyboard` margin is inherited by nested scroll
+                        // views: this list keeps none.
+                        .contentMargins(.bottom, 0, for: .scrollContent)
+                        #endif
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
                         .padding(.top, 4)
                     }
                 }
             }
         }
+        // Typed results are not checked (that would scan every site a second time per redraw):
+        // the field moves to the top while searching, as the species searches do. A picked site
+        // lists nothing (its label stays in the field, which keeps focus).
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: isFocused,
+                                         showsSuggestions: showSuggestions && selection == nil
+                                            && (!searchText.isEmpty || !nearby.isEmpty || !recents.isEmpty),
+                                         text: searchText)
     }
 
     /// "Site — Location", or the site name alone.
@@ -817,6 +1030,8 @@ struct DiveCopySearchField: View {
     @State private var searchText: String = ""
     @State private var showSuggestions: Bool = false
     @FocusState private var isFocused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
 
     /// "#153 · Reef · 1 Aug 2026" (the number as the region formats it, the date in the
     /// app language; parts left out when empty).
@@ -913,11 +1128,23 @@ struct DiveCopySearchField: View {
                         }
                     }
                     .frame(maxHeight: 260)
+                    #if os(iOS)
+                    // The sheet's `keepsSuggestionsAboveKeyboard` margin is inherited by nested scroll
+                    // views: this list keeps none.
+                    .contentMargins(.bottom, 0, for: .scrollContent)
+                    #endif
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
                     .padding(.top, 4)
                 }
             }
         }
+        // Typed results are not checked (that would filter every dive a second time per redraw):
+        // the field moves to the top while searching, as the species searches do. A picked dive
+        // lists nothing (its label stays in the field, which keeps focus).
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: isFocused,
+                                         showsSuggestions: showSuggestions && selection == nil
+                                            && (!searchText.isEmpty || !recents.isEmpty),
+                                         text: searchText)
     }
 
     private func row(_ summary: DiveSummary, icon: String, iconColor: Color) -> some View {

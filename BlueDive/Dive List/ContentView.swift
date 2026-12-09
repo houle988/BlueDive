@@ -782,6 +782,7 @@ struct ContentView: View {
                             .autocorrectionDisabled()
                     }
                     .groupedFormStyleOnMac()
+                    .keepsSuggestionsAboveKeyboard()
                     .navigationTitle("New Dive Date")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {

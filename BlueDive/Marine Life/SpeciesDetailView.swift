@@ -716,16 +716,19 @@ struct SpeciesRowLabel: View {
     }
 }
 
-/// The search field of a species list, with its clear button.
+/// The search field of a species list, with its clear button. In a sheet using
+/// `keepsSuggestionsAboveKeyboard()`, it scrolls to the top of the list while it has rows
+/// below it, so the keyboard does not hide them.
 struct SpeciesSearchField: View {
-    /// The id a sheet gives this field's row, so `scrollsSpeciesSearchToTop` can scroll to it.
-    static let scrollID = "speciesSearchField"
-
     @Binding var text: String
-    /// Whether the field has keyboard focus, for the sheet's `scrollsSpeciesSearchToTop`.
-    var isFocused: Binding<Bool> = .constant(false)
+    /// Whether rows are listed below the field: results, the add-to-catalogue row or Recently
+    /// Seen. Read with the results of the current text once computed (the text alone would be
+    /// read with the previous text's results).
+    var hasRowsBelow = false
 
     @FocusState private var focused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
 
     var body: some View {
         HStack(spacing: 8) {
@@ -735,7 +738,6 @@ struct SpeciesSearchField: View {
             formTextField("Search species", text: $text)
                 .autocorrectionDisabled()
                 .focused($focused)
-                .onChange(of: focused) { _, value in isFocused.wrappedValue = value }
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -748,62 +750,14 @@ struct SpeciesSearchField: View {
                 .buttonStyle(.plain)
             }
         }
+        // The field stays at the top while the search is not empty, even without focus, so a
+        // search listing few or no rows does not slide the list back down.
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: focused, showsSuggestions: hasRowsBelow,
+                                         text: trimmedText, keepsSpace: !trimmedText.isEmpty)
     }
-}
 
-extension View {
-    /// iOS: scrolls the `SpeciesSearchField` row (`.id(SpeciesSearchField.scrollID)`) to the top
-    /// of the list so the rows listed below it (results, the add-to-catalogue row or Recently
-    /// Seen: `hasRowsBelow`) are not hidden by the on-screen keyboard, which only keeps the field
-    /// itself visible. Nothing scrolls while there are no rows below, so the sections above the
-    /// field stay in view.
-    /// - While typing: whenever the search text changes. It watches the text only while there
-    ///   are rows below, a value that reflects the results of the new text once computed (the
-    ///   text alone would be read with the previous text's results).
-    /// - When the field gets focus (e.g. a sheet opened with the search filled in, when linking a
-    ///   sighting): after the keyboard has slid in, as iOS scrolls the field above it meanwhile.
-    /// While the field has focus or the search is not empty, the list keeps empty space below its
-    /// rows, as tall as the list: the field stays at the top when a search lists few or no rows,
-    /// instead of the list sliding back down. Once the field is at the top, scrolling again moves
-    /// nothing. macOS has no on-screen keyboard: unchanged.
-    func scrollsSpeciesSearchToTop(_ proxy: ScrollViewProxy, searchText: String,
-                                   isFocused: Bool, hasRowsBelow: Bool) -> some View {
-        #if os(iOS)
-        modifier(SpeciesSearchScroller(proxy: proxy, searchText: searchText,
-                                       isFocused: isFocused, hasRowsBelow: hasRowsBelow))
-        #else
-        self
-        #endif
-    }
+    private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 }
-
-#if os(iOS)
-/// The iOS behaviour of `scrollsSpeciesSearchToTop`.
-private struct SpeciesSearchScroller: ViewModifier {
-    let proxy: ScrollViewProxy
-    let searchText: String
-    let isFocused: Bool
-    let hasRowsBelow: Bool
-    /// The list's height: the empty space kept below its rows while searching.
-    @State private var listHeight: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .contentMargins(.bottom, isFocused || !searchText.isEmpty ? listHeight : 0, for: .scrollContent)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
-            .onChange(of: hasRowsBelow ? searchText : "") { _, text in
-                guard !text.isEmpty else { return }
-                withAnimation { proxy.scrollTo(SpeciesSearchField.scrollID, anchor: .top) }
-            }
-            .task(id: isFocused) {
-                guard isFocused, hasRowsBelow else { return }
-                try? await Task.sleep(for: .milliseconds(350))
-                guard !Task.isCancelled else { return }
-                withAnimation { proxy.scrollTo(SpeciesSearchField.scrollID, anchor: .top) }
-            }
-    }
-}
-#endif
 
 // MARK: - Species Image
 

@@ -808,6 +808,8 @@ struct DiverAutocompleteField: View {
     @State private var showSuggestions = false
     @State private var cachedFiltered: [String] = []
     @FocusState private var isFocused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -883,6 +885,8 @@ struct DiverAutocompleteField: View {
                 }
             }
         }
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: isFocused,
+                                         showsSuggestions: showSuggestions && !cachedFiltered.isEmpty, text: text)
     }
 }
 

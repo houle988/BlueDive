@@ -56,6 +56,9 @@ struct DiveFilterSheet: View {
     private let prefs = UserPreferences.shared
 
     @State private var marineLifeInput: String = ""
+    /// The marine life field, for `keepsSuggestionsAboveKeyboard`.
+    @FocusState private var marineLifeFieldFocused: Bool
+    @State private var marineLifeScrollID = UUID()
     /// Custom was picked while the range was a whole year: the menu shows Custom (rather than
     /// the year) until another choice is made, so picking it is not silently undone.
     @State private var dateShowsCustom = false
@@ -96,7 +99,9 @@ struct DiveFilterSheet: View {
                     filterSections
                 }
                 .padding()
+                .suggestionKeyboardSpace()
             }
+            .keepsSuggestionsAboveKeyboard(inScrollView: true)
             .background(AppBackground().ignoresSafeArea())
             .navigationTitle(showSort ? NSLocalizedString("Filters & Sort", bundle: Bundle.forAppLanguage(), comment: "Title of the filter and sort sheet") : NSLocalizedString("Filters", bundle: Bundle.forAppLanguage(), comment: "Title of the filter sheet without sort"))
             #if os(iOS)
@@ -327,7 +332,9 @@ struct DiveFilterSheet: View {
     }
     
     private var marineLifeFilterSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        // Filtered once per redraw, for the chips and `revealsSuggestionsAboveKeyboard`.
+        let suggestions = marineLifeSuggestions
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 Image(systemName: "fish.fill")
                     .font(.title3)
@@ -389,6 +396,7 @@ struct DiveFilterSheet: View {
                         .frame(width: 20)
                     TextField(NSLocalizedString("Add marine life…", bundle: Bundle.forAppLanguage(), comment: "Placeholder for marine life filter input"), text: $marineLifeInput)
                         .textFieldStyle(.plain)
+                        .focused($marineLifeFieldFocused)
                         .onSubmit { addMarineLifeFromInput() }
                     if !marineLifeInput.isEmpty {
                         Button {
@@ -403,9 +411,9 @@ struct DiveFilterSheet: View {
                 .background(Color.platformSecondaryBackground)
                 .cornerRadius(12)
 
-                if !marineLifeSuggestions.isEmpty {
+                if !suggestions.isEmpty {
                     chipRow(spacing: 8) {
-                        ForEach(marineLifeSuggestions.prefix(8), id: \.self) { suggestion in
+                        ForEach(suggestions.prefix(8), id: \.self) { suggestion in
                             Button {
                                 withAnimation {
                                     if !filterMarineLife.contains(where: { $0.lowercased() == suggestion.lowercased() }) {
@@ -425,8 +433,8 @@ struct DiveFilterSheet: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    if marineLifeSuggestions.count > 8 {
-                        Text(String(format: NSLocalizedString("and %lld more…", bundle: Bundle.forAppLanguage(), comment: "Hint shown below marine life suggestions when more than 8 results match"), marineLifeSuggestions.count - 8))
+                    if suggestions.count > 8 {
+                        Text(String(format: NSLocalizedString("and %lld more…", bundle: Bundle.forAppLanguage(), comment: "Hint shown below marine life suggestions when more than 8 results match"), suggestions.count - 8))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
@@ -435,6 +443,9 @@ struct DiveFilterSheet: View {
             }
         }
         .filterCardStyle()
+        // The whole card scrolls up, so its "Marine life" title stays in view above the field.
+        .revealsSuggestionsAboveKeyboard(id: marineLifeScrollID, isFocused: marineLifeFieldFocused,
+                                         showsSuggestions: !suggestions.isEmpty, text: marineLifeInput)
     }
 
     private func addMarineLifeFromInput() {
