@@ -22,7 +22,7 @@ struct UserPreferencesDefaultsTests {
         "replaceWeatherMode", "replaceWeatherLastChoice", "fetchWeatherOnline",
         "fetchTaxonomyOnline", "taxonomyNameLanguage", "useINaturalistCommonNames",
         "useAlternativeINaturalistPhoto", "showDiveListProfilePreview",
-        "continueNumberingMode", "continueNumberingLastChoice",
+        "continueNumberingMode", "continueNumberingLastChoice", "statisticsMaxSurfaceIntervalHours",
     ]
 
     private static let appGroup = "group.app.bluedive.universal"
@@ -72,6 +72,7 @@ struct UserPreferencesDefaultsTests {
         prefs.wideSpeciesImages = !UserPreferences.Defaults.wideSpeciesImages
         prefs.tripGapDays = UserPreferences.defaultTripGapDays + 4
         prefs.splitTripsOnCountryChange = !UserPreferences.Defaults.splitTripsOnCountryChange
+        prefs.statisticsMaxSurfaceIntervalHours = UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours + 24
         prefs.copySiteGPSMode = .on
         prefs.replaceWeatherMode = .off
         prefs.continueNumberingMode = .off
@@ -100,6 +101,7 @@ struct UserPreferencesDefaultsTests {
         #expect(prefs.wideSpeciesImages == D.wideSpeciesImages)
         #expect(prefs.tripGapDays == UserPreferences.defaultTripGapDays)
         #expect(prefs.splitTripsOnCountryChange == D.splitTripsOnCountryChange)
+        #expect(prefs.statisticsMaxSurfaceIntervalHours == D.statisticsMaxSurfaceIntervalHours)
         #expect(prefs.copySiteGPSMode == D.copySiteGPSMode)
         #expect(prefs.replaceWeatherMode == D.replaceWeatherMode)
         #expect(prefs.continueNumberingMode == D.continueNumberingMode)
@@ -153,6 +155,34 @@ struct UserPreferencesDefaultsTests {
         }
     }
 
+    @Test func aSurfaceIntervalLimitOutsideItsRangeIsClamped() {
+        withSavedPreferences {
+            UserDefaults.standard.set(-5, forKey: "statisticsMaxSurfaceIntervalHours")
+            #expect(UserPreferences().statisticsMaxSurfaceIntervalHours == UserPreferences.statisticsMaxSurfaceIntervalHoursRange.lowerBound)
+            UserDefaults.standard.set(100_000, forKey: "statisticsMaxSurfaceIntervalHours")
+            #expect(UserPreferences().statisticsMaxSurfaceIntervalHours == UserPreferences.statisticsMaxSurfaceIntervalHoursRange.upperBound)
+        }
+    }
+
+    /// The Statistics surface-interval field: whole hours in range, empty is 0 (no limit), and
+    /// anything else keeps the last valid value (nil).
+    @Test func theSurfaceIntervalLimitFieldAcceptsOnlyWholeHoursInRange() {
+        typealias Cards = DiveSequenceSettingsCards
+        #expect(Cards.parsedMaxSurfaceIntervalHours("") == 0)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("  ") == 0)
+        #expect(Cards.parsedMaxSurfaceIntervalHours(" 24 ") == 24)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("8760") == 8760)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("8761") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("-1") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("1.5") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("1,5") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("abc") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("99999999999999999999") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("٢٤") == nil)
+        #expect(Cards.maxSurfaceIntervalText(0) == "")
+        #expect(Cards.maxSurfaceIntervalText(8760) == "8760")
+    }
+
     // MARK: - Reset to Defaults
 
     @Test func resetToDefaultsRestoresEveryDefault() {
@@ -200,6 +230,7 @@ struct UserPreferencesDefaultsTests {
             #expect(reloaded.wideSpeciesImages == !UserPreferences.Defaults.wideSpeciesImages)
             #expect(reloaded.tripGapDays == UserPreferences.defaultTripGapDays + 4)
             #expect(reloaded.splitTripsOnCountryChange == !UserPreferences.Defaults.splitTripsOnCountryChange)
+            #expect(reloaded.statisticsMaxSurfaceIntervalHours == UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours + 24)
             #expect(reloaded.copySiteGPSMode == .on)
             #expect(reloaded.replaceWeatherMode == .off)
             #expect(reloaded.continueNumberingMode == .off)

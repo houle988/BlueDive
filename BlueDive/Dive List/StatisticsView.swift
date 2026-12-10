@@ -68,6 +68,12 @@ struct StatisticsView: View {
     @State private var cachedLongestDive: Dive? = nil
     @State private var cachedShortestDive: Dive? = nil
     @State private var cachedAvgSurfaceInterval: String = "—"
+    /// The Settings limit the surface-interval values were computed with (0: none), so the
+    /// tile's caption always matches its numbers.
+    @State private var cachedSurfaceIntervalLimitHours = 0
+    /// The clock days of the first and last dive counted (`calendarDate`), shown at the top
+    /// when no Date filter is set; nil without dives.
+    @State private var cachedDiveDaySpan: (first: Date, last: Date)?
     @State private var cachedLongestSIDive: Dive? = nil
     @State private var cachedLongestSIFormatted: String = "—"
     @State private var cachedShortestSIDive: Dive? = nil
@@ -207,7 +213,7 @@ struct StatisticsView: View {
     }
 
     private var filterTaskId: String {
-        "\(store.dives.count):\(selectedDiver):\(String(describing: filterDateRange)):\(String(describing: filterGasType)):\(filterGasTypeNegate):\(filterMinDepth):\(filterMaxDepth):\(filterMinRating):\(String(describing: filterCountry)):\(filterCountryNegate):\(String(describing: filterDiveType)):\(filterDiveTypeNegate):\(String(describing: filterTag)):\(filterTagNegate):\(String(describing: filterBuddy)):\(filterBuddyNegate):\(filterMarineLife.joined(separator: ",")):\(filterMarineLifeMode):\(locale.identifier):\(statsVersion):\(store.liveDives.reduce(into: 0) { $0 += Int($1.timestamp.timeIntervalSinceReferenceDate) })"
+        "\(store.dives.count):\(selectedDiver):\(String(describing: filterDateRange)):\(String(describing: filterGasType)):\(filterGasTypeNegate):\(filterMinDepth):\(filterMaxDepth):\(filterMinRating):\(String(describing: filterCountry)):\(filterCountryNegate):\(String(describing: filterDiveType)):\(filterDiveTypeNegate):\(String(describing: filterTag)):\(filterTagNegate):\(String(describing: filterBuddy)):\(filterBuddyNegate):\(filterMarineLife.joined(separator: ",")):\(filterMarineLifeMode):\(locale.identifier):\(prefs.statisticsMaxSurfaceIntervalHours):\(statsVersion):\(store.liveDives.reduce(into: 0) { $0 += Int($1.timestamp.timeIntervalSinceReferenceDate) })"
     }
 
     private func computeStats(_ dives: [Dive], locale: Locale) async {
@@ -218,6 +224,9 @@ struct StatisticsView: View {
         let depthDives = dives.filter { $0.averageDepth > 0 }
         let avgDepth = depthDives.isEmpty ? 0 : depthDives.map(\.displayAverageDepth).reduce(0, +) / Double(depthDives.count)
         let sortedDives = dives.sorted { $0.timestamp > $1.timestamp }
+        // The days the numbers cover, as each dive's own clock day (display only, never sorted on).
+        let diveDays = dives.map(\.calendarDate)
+        let diveDaySpan = diveDays.min().flatMap { first in diveDays.max().map { (first: first, last: $0) } }
 
         // Same site rule as the Sites count: "Blue Hole" and "blue hole " are one site, and
         // dives without a site are not a Top Site.
@@ -347,7 +356,13 @@ struct StatisticsView: View {
             if m == 0 { return "\(d)\(daySuffix) \(h)\(hourSuffix)" }
             return "\(d)\(daySuffix) \(h)\(hourSuffix) \(String(format: "%02d", m))\(minuteSuffix)"
         }
-        let siDives = dives.filter { parseIntervalMinutes($0.surfaceInterval) > 0 }
+        // Settings → Dive Sequence → Statistics: intervals longer than the limit (e.g. the time
+        // between diving trips) are left out; 0 counts every interval.
+        let siLimitHours = prefs.statisticsMaxSurfaceIntervalHours
+        let siDives = dives.filter {
+            let minutes = parseIntervalMinutes($0.surfaceInterval)
+            return minutes > 0 && (siLimitHours == 0 || minutes <= siLimitHours * 60)
+        }
         let avgSIStr: String
         let longestSIDive: Dive?
         let longestSIFormatted: String
@@ -395,6 +410,8 @@ struct StatisticsView: View {
         cachedLongestDive = longestDive
         cachedShortestDive = shortestDive
         cachedAvgSurfaceInterval = avgSIStr
+        cachedSurfaceIntervalLimitHours = siLimitHours
+        cachedDiveDaySpan = diveDaySpan
         cachedLongestSIDive = longestSIDive
         cachedLongestSIFormatted = longestSIFormatted
         cachedShortestSIDive = shortestSIDive
@@ -560,6 +577,12 @@ struct StatisticsView: View {
                 } else {
                     ScrollView {
                         VStack(spacing: 24) {
+                            // The Date filter, else the days of the dives counted, so every
+                            // number below reads as for those dates.
+                            if !dateRangeText.isEmpty {
+                                dateRangeBanner
+                            }
+
                             // Career overview
                             careerOverviewSection
                                 .opacity(appeared ? 1.0 : 0.0)
@@ -628,7 +651,7 @@ struct StatisticsView: View {
                             #endif
 
                             #if os(macOS)
-                            // The Mac sheet is wide enough to show Favourite Sites (⅗) beside
+                            // The Mac sheet is wide enough to show Most Visited Sites (⅗) beside
                             // At a Glance (⅖, wide enough for long labels such as the German
                             // "Gesichtete Arten"); ProportionalHStack gives both the height of the
                             // taller one. A narrower sheet falls back to the iOS order, one under
@@ -803,6 +826,59 @@ struct StatisticsView: View {
         }
         .disabled(isCSVExportBusy || !statsReady || cachedFilteredDives.isEmpty)
         .accessibilityLabel(Text("Export CSV"))
+    }
+
+    /// The Date filter's days as text: the year for a whole year, else "from – to", "From …"
+    /// or "Until …" (calendar days, in the device's calendar as the filter picks them). Without
+    /// a Date filter, the first and last dives' clock days (one day when they are the same).
+    private var dateRangeText: String {
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated).year().locale(locale)
+        guard filterDateRange.isActive else {
+            guard let span = cachedDiveDaySpan else { return "" }
+            let first = span.first.formatted(style)
+            let last = span.last.formatted(style)
+            if first == last { return first }
+            return String(format: NSLocalizedString("%@ – %@", bundle: Bundle.forAppLanguage(), value: "%@ – %@", comment: "Statistics date range: first day – last day"), first, last)
+        }
+        if let year = filterDateRange.wholeYear() { return "\(year)" }
+        let from = filterDateRange.fromDay().map { $0.formatted(style) }
+        let to = filterDateRange.toDay().map { $0.formatted(style) }
+        switch (from, to) {
+        case let (from?, to?):
+            return String(format: NSLocalizedString("%@ – %@", bundle: Bundle.forAppLanguage(), value: "%@ – %@", comment: "Statistics date range: first day – last day"), from, to)
+        case let (from?, nil):
+            return String(format: NSLocalizedString("From %@", bundle: Bundle.forAppLanguage(), value: "From %@", comment: "Statistics date range with only a first day"), from)
+        case let (nil, to?):
+            return String(format: NSLocalizedString("Until %@", bundle: Bundle.forAppLanguage(), value: "Until %@", comment: "Statistics date range with only a last day"), to)
+        case (nil, nil):
+            return ""
+        }
+    }
+
+    /// Shown at the top: orange while a Date filter is set, else the neutral span of the dives
+    /// counted; opens the filters.
+    private var dateRangeBanner: some View {
+        let tint: Color = filterDateRange.isActive ? .orange : .secondary
+        return Button { showFilterSheet = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "calendar")
+                    .accessibilityHidden(true)
+                Text(verbatim: dateRangeText)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .font(.subheadline)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(filterDateRange.isActive ? Color.orange.opacity(0.12) : Color.primary.opacity(0.06)))
+            .contentShape(Capsule())
+        }
+        .borderlessButton()
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(Text("Date range: \(dateRangeText)"))
+        .accessibilityHint(Text("Opens the filters"))
     }
 
     private var filterButton: some View {
@@ -1090,9 +1166,24 @@ struct StatisticsView: View {
                     .foregroundStyle(.primary)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("Average")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.indigo.opacity(0.7))
+                HStack(spacing: 4) {
+                    Text("Average")
+                    if cachedSurfaceIntervalLimitHours > 0 {
+                        // The limit set in Settings → Dive Sequence, so the values are never
+                        // read as covering every interval.
+                        Text(verbatim: String(
+                            format: NSLocalizedString("≤ %@ h", bundle: Bundle.forAppLanguage(), value: "≤ %@ h", comment: "Statistics Surface Interval tile: only intervals up to this many hours are counted (Settings → Dive Sequence)"),
+                            Double(cachedSurfaceIntervalLimitHours).localizedString(decimals: 0)
+                        ))
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.indigo))
+                    }
+                }
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.indigo.opacity(0.7))
             }
 
             Divider()
@@ -1829,7 +1920,7 @@ struct StatisticsView: View {
         topSitesSection(sideBySide: true)
     }
 
-    /// Favourite Sites; `sideBySide: false` gives the macOS narrow-sheet fallback the
+    /// Most Visited Sites; `sideBySide: false` gives the macOS narrow-sheet fallback the
     /// standard side padding of a full-width card.
     private func topSitesSection(sideBySide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -1837,7 +1928,7 @@ struct StatisticsView: View {
                 Image(systemName: "mappin.and.ellipse")
                     .foregroundStyle(.cyan)
                     .accessibilityHidden(true)
-                Text("Favourite Sites")
+                Text("Most Visited Sites")
                     .font(.headline)
             }
             .padding(.horizontal, 4)
@@ -1935,7 +2026,7 @@ struct StatisticsView: View {
     // MARK: - More Stats Grid
 
     /// At a Glance grid: 2 columns, or 1 on macOS, where the card is the narrow
-    /// right-hand column beside Favourite Sites.
+    /// right-hand column beside Most Visited Sites.
     private var moreStatsColumns: [GridItem] {
         #if os(macOS)
         [GridItem(.flexible())]

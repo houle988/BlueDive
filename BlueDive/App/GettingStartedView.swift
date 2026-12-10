@@ -214,7 +214,7 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
         case .notifications:
             Text("Get reminders for equipment service and for certification and insurance expiry, and a notification for dive milestones.")
         case .diveSequence:
-            Text("Choose how dive numbers and surface intervals are kept up to date, and how dives are grouped into trips.")
+            Text("Choose how dive numbers and surface intervals are kept up to date, how dives are grouped into trips, and which surface intervals Statistics counts.")
         case .diveProfile:
             Text("Choose what the dive profile shows, how notes are searched and shown, and what copying a site includes.")
         case .bluetooth:

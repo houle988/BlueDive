@@ -560,6 +560,14 @@ class UserPreferences {
         didSet { UserDefaults.standard.set(tripMinimumDives, forKey: "tripMinimumDives") }
     }
     static let tripMinimumDivesRange = 1...10
+    /// Statistics' Surface Interval tile (average, shortest, longest) leaves out intervals longer
+    /// than this many hours, such as the time between diving trips. 0 (the default) includes
+    /// every interval, as before. Display only: stored surface intervals never change.
+    /// No App Group write: the widget does not show surface intervals.
+    var statisticsMaxSurfaceIntervalHours: Int {
+        didSet { UserDefaults.standard.set(statisticsMaxSurfaceIntervalHours, forKey: "statisticsMaxSurfaceIntervalHours") }
+    }
+    static let statisticsMaxSurfaceIntervalHoursRange = 0...8760
     /// When true, a dive whose country differs from the previous dive's starts a new trip (dives
     /// without a country never split one). Off by default, so trips stay grouped by date only.
     var splitTripsOnCountryChange: Bool {
@@ -713,6 +721,8 @@ class UserPreferences {
         static let groupSpeciesByCategoryMode: SwitchStartMode = .lastUsed
         static let splitTripsOnCountryChange = false
         static let tripMinimumDives = 1
+        /// 0: no limit, every surface interval counts in Statistics.
+        static let statisticsMaxSurfaceIntervalHours = 0
         static let copySiteGPSMode: SwitchStartMode = .lastUsed
         static let replaceWeatherMode: SwitchStartMode = .lastUsed
         static let continueNumberingMode: SwitchStartMode = .lastUsed
@@ -756,6 +766,8 @@ class UserPreferences {
         self.splitTripsOnCountryChange = UserDefaults.standard.object(forKey: "splitTripsOnCountryChange") as? Bool ?? Defaults.splitTripsOnCountryChange
         let storedTripMinimum = UserDefaults.standard.object(forKey: "tripMinimumDives") as? Int ?? Defaults.tripMinimumDives
         self.tripMinimumDives = min(max(storedTripMinimum, Self.tripMinimumDivesRange.lowerBound), Self.tripMinimumDivesRange.upperBound)
+        let storedMaxSurfaceInterval = UserDefaults.standard.object(forKey: "statisticsMaxSurfaceIntervalHours") as? Int ?? Defaults.statisticsMaxSurfaceIntervalHours
+        self.statisticsMaxSurfaceIntervalHours = min(max(storedMaxSurfaceInterval, Self.statisticsMaxSurfaceIntervalHoursRange.lowerBound), Self.statisticsMaxSurfaceIntervalHoursRange.upperBound)
         self.formatNotesAsMarkdown = UserDefaults.standard.object(forKey: "formatNotesAsMarkdown") as? Bool ?? Defaults.formatNotesAsMarkdown
         self.copySiteGPSMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copySiteGPSMode") ?? "") ?? Defaults.copySiteGPSMode
         self.copySiteGPSLastChoice = UserDefaults.standard.object(forKey: "copySiteGPSLastChoice") as? Bool
@@ -800,6 +812,7 @@ class UserPreferences {
         tripGapDays = Self.defaultTripGapDays
         splitTripsOnCountryChange = Defaults.splitTripsOnCountryChange
         tripMinimumDives = Defaults.tripMinimumDives
+        statisticsMaxSurfaceIntervalHours = Defaults.statisticsMaxSurfaceIntervalHours
         formatNotesAsMarkdown = Defaults.formatNotesAsMarkdown
         wideSpeciesImages = Defaults.wideSpeciesImages
         groupSpeciesByCategoryMode = Defaults.groupSpeciesByCategoryMode

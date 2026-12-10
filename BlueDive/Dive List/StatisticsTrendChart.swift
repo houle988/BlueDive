@@ -698,22 +698,11 @@ struct StatisticsTrendChart: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // The range beside the title when both fit on one line, else below it, so the
-            // title never wraps (French "Tendances sur 12 semaines" on iPhone). The title's slot
-            // is as wide as the longest of the three, so switching periods keeps the layout.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    titleLabel
-                        .fixedSize()
-                    Spacer(minLength: 8)
-                    rangeLabel
-                        .fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    titleLabel
-                    rangeLabel
-                }
-            }
+            // The range always below the title, so every period (and every language) has the
+            // same layout: beside it, a short range (years) moved up while a longer one stayed
+            // below.
+            titleLabel
+            rangeLabel
             // Every point is an average of the dives that have the value (a Max Depth point is
             // the average of the dives' maximum depths, not the period's deepest dive).
             Group {
@@ -1093,7 +1082,9 @@ private struct TrendChartPlot: View {
     @State private var selectedIndex: Int? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        // The top value label is centred on the plot's top line and rises above it: leave it
+        // room under the unit.
+        VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: content.unitSymbol)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(content.metric.color)
@@ -1258,6 +1249,11 @@ private struct TrendChartPlot: View {
 private struct TrendPlotLayer: View, Equatable {
     let content: TrendPlotContent
 
+    /// The dive chart's grid (`UnifiedDiveChartFixed`): solid 0.5 pt lines in the primary
+    /// colour at 20 %, visible on dark and light backgrounds, and no ticks (a short tick
+    /// beside a number reads as a minus sign).
+    private static let gridLineStyle = Color.primary.opacity(0.2)
+
     var body: some View {
         let metric = content.metric
         let scale = content.scale
@@ -1279,8 +1275,8 @@ private struct TrendPlotLayer: View, Equatable {
         .chartXScale(domain: (content.starts.first ?? content.end)...content.end)
         .chartYAxis {
             AxisMarks(position: .leading, values: scale.ticks) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
-                    .foregroundStyle(Color.primary.opacity(0.1))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                    .foregroundStyle(Self.gridLineStyle)
                 AxisValueLabel {
                     if content.tickLabels.indices.contains(value.index) {
                         Text(verbatim: content.tickLabels[value.index])
@@ -1292,6 +1288,9 @@ private struct TrendPlotLayer: View, Equatable {
         }
         .chartXAxis {
             AxisMarks(values: content.labelCenters) { value in
+                // A vertical line at each labelled period, as the value lines.
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
+                    .foregroundStyle(Self.gridLineStyle)
                 // Centred under the period's point and the tooltip's cursor line (the
                 // ticks are at period centres). Swift Charts starts a label at its tick
                 // and rejects `anchor: .top`, so with no extra spacing
