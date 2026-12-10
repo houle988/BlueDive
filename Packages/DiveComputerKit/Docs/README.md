@@ -1,6 +1,6 @@
 # DiveComputerKit — Design documents
 
-DiveComputerKit is the BlueDive-owned replacement for the LibDCSwift package (fork of deepsealabs/libdc-swift). It talks to dive computers over Bluetooth LE and parses their dives with the vendored libdivecomputer C library. It replaced LibDCSwift in the app on 2026-11-06 (commit `786a2ce`); libdivecomputer is upstream `54d077e`.
+DiveComputerKit is the BlueDive-owned replacement for the LibDCSwift package (fork of deepsealabs/libdc-swift). It talks to dive computers over Bluetooth LE and parses their dives with the vendored libdivecomputer C library. It replaced LibDCSwift in the app on 2026-11-06 (commit `786a2ce`); libdivecomputer is upstream `e42de16`.
 
 **New here? Read [`START_HERE.md`](START_HERE.md) first.**
 

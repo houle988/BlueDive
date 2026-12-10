@@ -6,14 +6,14 @@ This target is [libdivecomputer](https://github.com/libdivecomputer/libdivecompu
 
 | Field | Value |
 |---|---|
-| Upstream commit | `54d077e5089866c121fd3ef3aa4b092936159cfa` (2026-11-26, "Always convert a 20% O2 gas mix to air") |
+| Upstream commit | `e42de1676a8e224e0ebb5b371bde76c3c2847691` (2026-12-10, "hdlc: discard empty frames") |
 | Version (`version.h`) | 0.10.0 (upstream `0.10.0-devel`; the suffix is not used, see below) |
-| Previous snapshot | `0194f09` (2026-11-16), synced on 2026-11-20; before it `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
-| Synced on | 2026-11-28 |
+| Previous snapshot | `54d077e` (2026-11-26), synced on 2026-11-28; before it `0194f09` (2026-11-16), synced on 2026-11-20, `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
+| Synced on | 2026-12-10 |
 
 ### Changes since the previous snapshot
 
-Cumulative since the libdc-swift snapshot `9e6c3c8`; `5e2070e`, `d179568` and `54d077e` are the changes since `0194f09`.
+Cumulative since the libdc-swift snapshot `9e6c3c8`; `91730ec`, `c4d95a3`, `f4298ce` and `e42de16` are the changes since `54d077e`.
 
 | Upstream commit | File | Change |
 |---|---|---|
@@ -25,12 +25,16 @@ Cumulative since the libdc-swift snapshot `9e6c3c8`; `5e2070e`, `d179568` and `5
 | `5e2070e` | `src/divesystem_idive.c` | Adds bootloader signatures (iX5M, iX3M 2, iDive HD, iCastro, …) used only by the firmware update (`divesystem_idive_device_fwupdate`), which BlueDive never calls. No download change |
 | `d179568` | `src/oceanic_atom2_parser.c` | Oceanic Geo Air: gas mixes read like the i470TC (offset `0x28`, 3 mixes, step 2) instead of the generic layout (changes parsed gas mixes of Geo Air dives; no fixture has one) |
 | `54d077e` | `src/oceanic_atom2_parser.c` | Every Oceanic Atom 2 model without trimix (no helium offset) now reads an O₂ of 20 as 21 (air), not only the i330R. A dive stored before with 20 % gets 21 % on a re-download with the fingerprint ignored (`DiveImportMapper.merge` takes the computer's gases). The i300C goldens hold no 20 % mix, so they are unchanged |
+| `91730ec` | `src/divesystem_idive.c` | Removes the duplicate iDive HD bootloader signature `5e2070e` added. Firmware update only, which BlueDive never calls. No download change |
+| `c4d95a3` | `src/divesystem_idive_parser.c` | DiveSystem / Ratio models with the iX3M header (model `0x21` and up, the iDive HD models included; firmware 4.0.38 and later): reports `DC_FIELD_AVGDEPTH`, which `DiveParser` takes instead of the profile's average (`AverageDepth`). A re-download replaces the stored average depth (`DiveImportMapper.merge`). No fixture has a DiveSystem dive |
+| `f4298ce` | `src/divesystem_idive_parser.c` | iDive HD 2 (models `0x80`–`0x8F`): reports `DC_FIELD_TEMPERATURE_MINIMUM` / `MAXIMUM` from the header, in whole °C, which `DiveParser` takes instead of the samples' minimum and maximum. A re-download replaces the stored values. No fixture has a DiveSystem dive |
+| `e42de16` | `src/hdlc.c` | HDLC (Suunto EON Steel / Core, Divesoft Freedom): two flags in a row are taken as the opening flag of the next frame instead of an empty frame, so a read that started inside a frame is back in phase at the next frame. Transport only (the iostream calls are unchanged); goldens parse stored bytes and cannot see it |
 
 No new backends, `DC_FAMILY_*`, descriptor rows, BLE filters, `DC_IOCTL_*`, `dc_sample_type_t` or `dc_field_type_t` members.
 
-### Verification against upstream (2026-11-28)
+### Verification against upstream (2026-12-10)
 
-`diff -r` of this tree against a clone of upstream at `54d077e`:
+`diff -r` of this tree against a clone of upstream at `e42de16`:
 
 | Path | Result |
 |---|---|
