@@ -1464,6 +1464,8 @@ struct EditEquipmentView: View {
     @State private var copySource: DiveSummary?
     /// The gear group chosen in Quick Add's "From a Gear Group".
     @State private var selectedGroupID: PersistentIdentifier?
+    /// "Create Gear Group…" (shown while there is none) opens the new-group sheet.
+    @State private var showAddGroup = false
 
     init(dive: Dive) {
         self.dive = dive
@@ -1680,9 +1682,26 @@ struct EditEquipmentView: View {
                             }
                         }
                     }
+
+                    // While there is no group, Quick Add's gear-group card is not shown: this
+                    // row tells that groups exist (only with active gear to put in one). Last, so
+                    // the gear rows never move.
+                    if gearGroups.isEmpty && allGear.contains(where: { !$0.isInactive }) {
+                        Section {
+                            quickAddButton("Create Gear Group…", systemImage: "tray.2", isEnabled: true) {
+                                showAddGroup = true
+                            }
+                        } footer: {
+                            Text("Save a set of gear you often dive with, then add it to a dive with one tap.")
+                        }
+                    }
                 }
                 .scrollContentBackground(.hidden)
                 .keepsSuggestionsAboveKeyboard()
+            }
+            .sheet(isPresented: $showAddGroup) {
+                AddGearGroupView()
+                    .standardSheetPresentation()
             }
             .navigationTitle("Edit Equipment")
             #if os(iOS)
@@ -3153,6 +3172,8 @@ struct EditGazView: View {
     @Environment(DiveStore.self) private var store
     @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
     @State private var selectedTemplateName: String = ""
+    /// "Create Tank Template…" (shown while there is none) opens the new-template sheet.
+    @State private var showAddTemplate = false
 
     /// Original gas percentages as loaded — used in save() to avoid silently mutating
     /// imported fractions that the user never touched.
@@ -3752,9 +3773,36 @@ struct EditGazView: View {
                         Text("Optional. Specify when this tank was used during the dive for more accurate RMV/SAC calculation.")
                             .font(.caption2)
                     }
+
+                    // While there is no template, the Copy from Tank Template card above is not
+                    // shown: this row tells that templates exist. Last, so the fields never move.
+                    if templates.isEmpty {
+                        Section {
+                            Button {
+                                showAddTemplate = true
+                            } label: {
+                                HStack {
+                                    Image(systemName: "cylinder")
+                                        .accessibilityHidden(true)
+                                    Text("Create Tank Template…")
+                                }
+                                // On the label: macOS's list-row button style redraws the label
+                                // in the default text colour.
+                                .foregroundStyle(.orange)
+                            }
+                            .listRowButton()
+                        } footer: {
+                            Text("Save a tank you use often, then fill in its details here with one tap.")
+                                .font(.caption2)
+                        }
+                    }
                 }
                 .groupedFormStyleOnMac()
                 .scrollContentBackground(.hidden)
+            }
+            .sheet(isPresented: $showAddTemplate) {
+                AddTankTemplateView()
+                    .standardSheetPresentation()
             }
             .navigationTitle("Edit Gas")
 #if os(iOS)

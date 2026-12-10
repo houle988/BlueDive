@@ -29,6 +29,8 @@ struct GearListView: View {
     @State private var categoryCache = GearCategoryCache()
     /// The service banner's X: hides it until the app is relaunched.
     @State private var isServiceBannerDismissed = false
+    /// The tank templates and gear groups tip's X: hides it for good.
+    @AppStorage("presetsTipDismissed") private var isPresetsTipDismissed = false
     @State private var filterCategory: GearCategory?
     @State private var showInactive = false
     @State private var showFilterSheet = false
@@ -194,6 +196,7 @@ struct GearListView: View {
             
             withServiceBannerBar(contentSection)
                 .animation(.easeInOut(duration: 0.3), value: gearNeedingService.isEmpty)
+                .animation(.easeInOut(duration: 0.3), value: showsPresetsTip)
         }
         .overlay {
             if isImporting {
@@ -498,11 +501,91 @@ struct GearListView: View {
 
     @ViewBuilder
     private var serviceBannerBarContent: some View {
-        if !gearNeedingService.isEmpty && !isServiceBannerDismissed {
-            serviceAlertBanner
-                .padding(.vertical, 8)
-                .transition(.move(edge: .top).combined(with: .opacity))
+        let showsService = !gearNeedingService.isEmpty && !isServiceBannerDismissed
+        if showsService || showsPresetsTip {
+            VStack(spacing: 8) {
+                if showsPresetsTip {
+                    presetsTipBanner
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if showsService {
+                    serviceAlertBanner
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .padding(.vertical, 8)
+            // The first banner shown slides in with the bar, as the service banner always did.
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+
+    /// The tank templates and gear groups tip: shown once there is equipment, until the X is
+    /// tapped or the diver has made a template and a group (they found both).
+    private var showsPresetsTip: Bool {
+        !isPresetsTipDismissed && !allGear.isEmpty
+            && (allTankTemplates.isEmpty || allGearGroups.isEmpty)
+    }
+
+    /// Tells where tank templates and gear groups are (the More menu), with a link to each list.
+    private var presetsTipBanner: some View {
+        #if os(macOS)
+        let sideInset = MacListCard.margin
+        let cornerRadius = MacListCard.cornerRadius
+        #else
+        let sideInset: CGFloat = 16
+        let cornerRadius: CGFloat = 12
+        #endif
+        return DismissibleBanner(
+            color: .cyan,
+            cornerRadius: cornerRadius,
+            dismissLabel: Text("Dismiss Tank Templates and Gear Groups Tip", comment: "Accessibility label of the X button that permanently hides the Equipment tab's tip about tank templates and gear groups"),
+            isDismissed: $isPresetsTipDismissed
+        ) {
+            HStack(alignment: .top) {
+                Image(systemName: "lightbulb")
+                    .foregroundStyle(.cyan)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Save Time with Templates")
+                        .font(.subheadline)
+                        .fontWeight(.bold)
+                    Text("Reuse your tanks and sets of gear. Also in the More menu (…).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // Side by side when they fit, else one under the other (large text).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) { presetsTipLinks }
+                        VStack(alignment: .leading, spacing: 6) { presetsTipLinks }
+                    }
+                    .padding(.top, 4)
+                }
+
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, sideInset)
+    }
+
+    @ViewBuilder
+    private var presetsTipLinks: some View {
+        Button {
+            showTankTemplates = true
+        } label: {
+            Label("Tank Templates", systemImage: "cylinder")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.cyan)
+        }
+        .borderlessButton()
+        Button {
+            showGearGroups = true
+        } label: {
+            Label("Gear Groups", systemImage: "tray.2")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.cyan)
+        }
+        .borderlessButton()
     }
 
     /// Inset and rounded like the list's cards on macOS.

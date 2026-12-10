@@ -1858,7 +1858,7 @@ extension DiveDetailView {
     /// Tapping it opens that tab at its top; its X hides it for good (`isDismissed` is stored).
     private func movedToTabBanner(tab: DiveTab, title: LocalizedStringKey, message: LocalizedStringKey,
                                   hint: Text, dismissLabel: Text, isDismissed: Binding<Bool>) -> some View {
-        HStack {
+        DismissibleBanner(color: tab.color, dismissLabel: dismissLabel, isDismissed: isDismissed) {
             // The whole banner except its X opens the tab.
             Button {
                 scrollsToTopOnTabChange = true
@@ -1886,27 +1886,7 @@ extension DiveDetailView {
             }
             .buttonStyle(.plain)
             .accessibilityHint(hint)
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    isDismissed.wrappedValue = true
-                }
-            } label: {
-                // A 44 pt tap target (at least: it grows with Dynamic Type). The negative padding
-                // keeps it from making the banner taller and keeps the glyph near the trailing edge.
-                Image(systemName: "xmark")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .borderlessButton()
-            .padding(.vertical, -6)
-            .padding(.trailing, -10)
-            .accessibilityLabel(dismissLabel)
         }
-        .padding()
-        .background(tab.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         .padding(.horizontal)
     }
 

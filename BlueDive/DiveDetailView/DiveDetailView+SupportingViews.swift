@@ -299,6 +299,46 @@ struct DetailCard: View {
     }
 }
 
+// MARK: - Dismissible Banner
+
+/// A notice tinted with `color`, with an X that hides it (the caller stores `isDismissed`, e.g.
+/// in `@AppStorage` to hide it for good): the dive page's "has moved" banners, the Equipment
+/// tab's tank templates and gear groups tip. The content is the banner's own (a button opening
+/// a tab, or text with links); the caller adds the outer padding.
+struct DismissibleBanner<Content: View>: View {
+    let color: Color
+    var cornerRadius: CGFloat = 15
+    let dismissLabel: Text
+    @Binding var isDismissed: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack {
+            content
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    isDismissed = true
+                }
+            } label: {
+                // A 44 pt tap target (at least: it grows with Dynamic Type). The negative padding
+                // keeps it from making the banner taller and keeps the glyph near the trailing edge.
+                Image(systemName: "xmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .borderlessButton()
+            .padding(.vertical, -6)
+            .padding(.trailing, -10)
+            .accessibilityLabel(dismissLabel)
+        }
+        .padding()
+        .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
 // MARK: - Dive Gear Row
 
 /// One gear item in a dive's Equipment card: the brand logo or category symbol, the name, its
