@@ -35,16 +35,19 @@ struct DiveOptionsSheet: View {
     @ScaledMetric(relativeTo: .title2) private var tileIconHeight: CGFloat = 28
 
     /// The three large buttons share one row; at the accessibility text sizes each takes a row
-    /// of its own, so their labels are never broken mid-word.
-    private var tileColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 12), count: dynamicTypeSize.isAccessibilitySize ? 1 : 3)
+    /// of its own, so their labels are never broken mid-word. In a row they take the height of
+    /// the tallest one (`fixedSize` on the stack, `maxHeight: .infinity` on each tile).
+    private var tileLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
                 header
-                LazyVGrid(columns: tileColumns, spacing: 12) {
+                tileLayout {
                     Menu {
                         ForEach(DiveOption.editableTabs, id: \.self) { tab in
                             Button { select(.edit(tab)) } label: {
@@ -66,6 +69,7 @@ struct DiveOptionsSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 0) {
                     // Both need two dives, as in the dive list's … menu.
                     if store.dives.count >= 2 {
@@ -139,16 +143,15 @@ struct DiveOptionsSheet: View {
             Text(title)
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
-                // Side by side, every tile keeps room for two lines, so the tiles are the same
-                // height and their icons line up whatever each label's length (one per row at
-                // the accessibility sizes, where that space would only be empty).
-                .lineLimit(2, reservesSpace: !dynamicTypeSize.isAccessibilitySize)
+                .lineLimit(2)
                 .minimumScaleFactor(0.85)
         }
         .foregroundStyle(color)
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .padding(.vertical, 10)
+        .padding(.vertical, 16)
         .padding(.horizontal, 8)
+        // Every tile of a row takes the tallest one's height; the content stays at the top, so
+        // the icons line up when a label wraps to two lines, and is centred when none does.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(cardShape.fill(Color.primary.opacity(0.07)))
         .contentShape(cardShape)
     }
