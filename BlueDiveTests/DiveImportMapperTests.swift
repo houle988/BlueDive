@@ -843,3 +843,39 @@ struct DiveImportMapperTests {
         #expect(!TankData(o2: 1.0).gasDisplayName().contains("%"))
     }
 }
+
+// MARK: - Deco state of a merged point
+
+extension DiveImportMapperTests {
+
+    /// Points of the same time are merged; an event point built earlier in the interval (here a
+    /// gas change) still has the previous sample's deco state, so the NDL, the ceiling and the
+    /// synthesized deco stop event come from the interval's own (last) point, as the TTS does.
+    @Test func mergedPointTakesTheDecoStateFromTheIntervalsOwnPoint() {
+        let profile = [
+            ProfileSample(time: 0, depth: 20, ndl: 600),
+            ProfileSample(time: 10, depth: 21, events: [.gasChange], ndl: 600, currentGas: 1),
+            ProfileSample(time: 10, depth: 21, decoStop: 6, decoTime: 60, tts: 300, currentGas: 1),
+            ProfileSample(time: 20, depth: 9, events: [.bookmark], decoStop: 6, decoTime: 60, tts: 300),
+            ProfileSample(time: 20, depth: 9, ndl: 300, tts: 60)
+        ]
+        let points = DiveImportMapper.consolidateProfilePoints(profile)
+        #expect(points.count == 3)
+
+        // Entering deco: the gas change's point still had the NDL.
+        #expect(points[1].ndl == nil)
+        #expect(points[1].ceilingDepth == 6)
+        #expect(points[1].ceilingTime == 1)
+        #expect(points[1].events.contains(.gasChange))
+        #expect(points[1].events.contains(.decoStop))
+
+        // Leaving deco: the bookmark's point still had the ceiling.
+        #expect(points[2].ndl == 5)
+        #expect(points[2].ceilingDepth == nil)
+        #expect(points[2].ceilingTime == nil)
+        #expect(points[2].events == [.bookmark])
+
+        // The depth still comes from the first point of the group.
+        #expect(points[1].depth == 21)
+    }
+}

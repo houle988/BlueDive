@@ -342,7 +342,9 @@ enum DiveImportMapper {
     /// corresponding time-based points, and synthesising events from DC_SAMPLE_DECO data.
     ///
     /// Events are only added when the dive computer explicitly reports them via DC_SAMPLE_EVENT
-    /// or when a mandatory deco obligation is present (decoStop depth set for DC_DECO_DECOSTOP).
+    /// or when a mandatory deco obligation is present (decoStop depth set for DC_DECO_DECOSTOP, or,
+    /// on the EON Steel family, for a deep stop with the computer's ceiling:
+    /// `DiveParser.deepStopDepthIsCeiling`).
     /// NDL=0 alone does not generate a synthetic event.
     static func consolidateProfilePoints(
         _ profile: [ProfileSample]
@@ -365,6 +367,13 @@ enum DiveImportMapper {
         for group in pointsByTime {
             // Use the first point as the base (the DC_SAMPLE_TIME point)
             let base = group.points[0]
+            // The deco state (NDL, ceiling, stop time) comes from the group's last point — the
+            // interval's flush, which holds the state at the end of the sample — like the TTS,
+            // setpoint and RBT below: an event point built earlier in the interval (a gas change,
+            // a bookmark) still carries the previous sample's deco state when the computer sends
+            // its deco sample at the end of the interval (Suunto EON Steel since libdivecomputer
+            // bc5582c).
+            let decoPoint = group.points.last ?? base
             // Collect explicit events from all points at this timestamp, deduplicating by type
             // (a computer firing both SAMPLE_EVENT_GASCHANGE and DC_SAMPLE_GASMIX at the same
             // timestamp would otherwise produce two .gasChange entries)
@@ -374,12 +383,13 @@ enum DiveImportMapper {
                 .filter { seen.insert($0).inserted }
 
             // Synthesize a decoStop event from DC_SAMPLE_DECO data when the dive computer
-            // reports a mandatory deco obligation (decoStop depth is only set for DC_DECO_DECOSTOP).
+            // reports a mandatory deco obligation (decoStop depth is set for DC_DECO_DECOSTOP and,
+            // on the EON Steel family, for a deep stop with the computer's ceiling).
             // NDL=0 alone does not imply a deco obligation and must not generate a synthetic event.
             // Gated on > 0, not just non-nil: a reported-but-zero ceiling is not a real
             // obligation, matching the ceilingDepth/ceilingTime gate below.
-            if (base.decoStop ?? 0) > 0 {
-                // Mandatory deco stop (decoStop depth is only set for DC_DECO_DECOSTOP)
+            if (decoPoint.decoStop ?? 0) > 0 {
+                // Mandatory deco stop (see above)
                 if !allEvents.contains(.decoStop) {
                     allEvents.append(.decoStop)
                 }
@@ -427,18 +437,18 @@ enum DiveImportMapper {
                 temperature: base.temperature,
                 tankPressure: primaryPressure,
                 tankPressures: perTank,
-                ndl: base.ndl.map { Double($0) / 60.0 }, // Seconds to minutes
+                ndl: decoPoint.ndl.map { Double($0) / 60.0 }, // Seconds to minutes
                 // decoStop is the libdc per-sample ceiling in metres, and this path
                 // hardcodes importDistanceUnit = "meters". Gated on > 0 so a
                 // reported-but-zero ceiling never reaches the sample — a literal 0 is not a
                 // real obligation, and the Subsurface and Garmin importers already exclude
                 // it the same way (see the fuller rationale on hasCeilingData in
                 // UnifiedDiveChartFixed.swift).
-                ceilingDepth: (base.decoStop ?? 0) > 0 ? base.decoStop : nil,
+                ceilingDepth: (decoPoint.decoStop ?? 0) > 0 ? decoPoint.decoStop : nil,
                 // decoTime is the libdc per-sample remaining stop time in seconds. Also
                 // requires the ceiling depth to be valid so there can be no orphaned stop
                 // time with no matching ceiling.
-                ceilingTime: (base.decoStop ?? 0) > 0 ? base.decoTime.map { Double($0) / 60.0 } : nil,
+                ceilingTime: (decoPoint.decoStop ?? 0) > 0 ? decoPoint.decoTime.map { Double($0) / 60.0 } : nil,
                 cns: base.cns,
                 ppo2: base.po2,
                 sensorPPO2: sensorPPO2,
@@ -1050,7 +1060,8 @@ enum DiveImportMapper {
 
     /// Extracts all distinct decompression stops from the dive profile samples.
     ///
-    /// Each profile sample carries the dive computer's current deco obligation (DC_DECO_DECOSTOP):
+    /// Each profile sample carries the dive computer's current deco obligation (DC_DECO_DECOSTOP,
+    /// or, on the EON Steel family, a deep stop with the computer's ceiling):
     /// the required stop depth and remaining time at that stop, decreasing as the diver serves it.
     /// By collecting unique depths and keeping the peak remaining time per depth (the initial
     /// requirement before the diver begins the stop), we reconstruct all mandatory stops.
@@ -1076,7 +1087,8 @@ enum DiveImportMapper {
         }
 
         if !stopsByDepth.isEmpty {
-            // Sort deepest stop first; all profile deco stops are DC_DECO_DECOSTOP (type 2).
+            // Sort deepest stop first; all profile deco stops are deco obligations (type 2, or an
+            // EON Steel deep stop with the computer's ceiling, which is also an obligation).
             return stopsByDepth.values
                 .sorted { $0.depth > $1.depth }
                 .map { DecoStop(depth: $0.depth, time: $0.time, type: 2) }
