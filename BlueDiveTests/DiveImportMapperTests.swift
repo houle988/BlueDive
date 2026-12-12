@@ -874,8 +874,25 @@ extension DiveImportMapperTests {
         #expect(points[2].ceilingDepth == nil)
         #expect(points[2].ceilingTime == nil)
         #expect(points[2].events == [.bookmark])
+    }
 
-        // The depth still comes from the first point of the group.
-        #expect(points[1].depth == 21)
+    /// A gas change arrives before its interval's depth and tank pressures (Shearwater): the
+    /// merged point keeps the interval's own readings, not the event point's stale ones.
+    @Test func mergedPointTakesItsReadingsFromTheIntervalsOwnPoint() {
+        let profile = [
+            ProfileSample(time: 0, depth: 30, temperature: 18, pressure: 121, pressures: [0: 79, 1: 121], cns: 10),
+            ProfileSample(time: 5, depth: 30, temperature: 18, pressure: 121, events: [.gasChange], currentGas: 1, cns: 10),
+            ProfileSample(time: 5, depth: 29, temperature: 17, pressure: 120, pressures: [0: 78, 1: 120],
+                          po2: 1.2, currentGas: 1, cns: 11)
+        ]
+        let points = DiveImportMapper.consolidateProfilePoints(profile)
+        #expect(points.count == 2)
+        #expect(points[1].events == [.gasChange])
+        #expect(points[1].tankPressures == [0: 78, 1: 120])
+        #expect(points[1].tankPressure == 78)
+        #expect(points[1].depth == 29)
+        #expect(points[1].temperature == 17)
+        #expect(points[1].cns == 11)
+        #expect(points[1].ppo2 == 1.2)
     }
 }

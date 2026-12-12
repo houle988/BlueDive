@@ -365,15 +365,14 @@ enum DiveImportMapper {
         var result: [DiveProfilePoint] = []
 
         for group in pointsByTime {
-            // Use the first point as the base (the DC_SAMPLE_TIME point)
-            let base = group.points[0]
-            // The deco state (NDL, ceiling, stop time) comes from the group's last point — the
-            // interval's flush, which holds the state at the end of the sample — like the TTS,
-            // setpoint and RBT below: an event point built earlier in the interval (a gas change,
-            // a bookmark) still carries the previous sample's deco state when the computer sends
-            // its deco sample at the end of the interval (Suunto EON Steel since libdivecomputer
-            // bc5582c).
-            let decoPoint = group.points.last ?? base
+            // Every value comes from the group's last point — the interval's own point, written
+            // once the interval is complete — never from an event point built earlier in the
+            // interval (a gas change, a bookmark), which still carries the previous sample's
+            // depth, a stale single pressure without the per-tank readings, and the previous
+            // deco state (e.g. the deco sample the Suunto EON Steel sends at the end of the
+            // interval since libdivecomputer bc5582c). Only the events, the per-sensor PPO₂, the
+            // gas and the heart rate below are gathered from every point of the group.
+            let sample = group.points.last ?? group.points[0]
             // Collect explicit events from all points at this timestamp, deduplicating by type
             // (a computer firing both SAMPLE_EVENT_GASCHANGE and DC_SAMPLE_GASMIX at the same
             // timestamp would otherwise produce two .gasChange entries)
@@ -388,43 +387,42 @@ enum DiveImportMapper {
             // NDL=0 alone does not imply a deco obligation and must not generate a synthetic event.
             // Gated on > 0, not just non-nil: a reported-but-zero ceiling is not a real
             // obligation, matching the ceilingDepth/ceilingTime gate below.
-            if (decoPoint.decoStop ?? 0) > 0 {
+            if (sample.decoStop ?? 0) > 0 {
                 // Mandatory deco stop (see above)
                 if !allEvents.contains(.decoStop) {
                     allEvents.append(.decoStop)
                 }
             }
 
-            let perTank: [Int: Double]? = base.pressures.isEmpty ? nil : base.pressures
+            let perTank: [Int: Double]? = sample.pressures.isEmpty ? nil : sample.pressures
             // Derive tankPressure from per-tank dict when available:
             // prefer tank 0 (primary), then lowest-index tank, then legacy single value
             let primaryPressure: Double? = perTank.flatMap { dict in
                 dict[0] ?? dict.min(by: { $0.key < $1.key })?.value
-            } ?? base.pressure
+            } ?? sample.pressure
 
-            // Merge per-sensor PPO2 across all points at this timestamp; base wins on conflict.
+            // Merge per-sensor PPO2 across all points at this timestamp; the later point wins on
+            // conflict, so the interval's own point has the last word.
             var mergedSensors: [Int: Double] = [:]
             for p in group.points { mergedSensors.merge(p.sensorPPO2) { _, new in new } }
-            mergedSensors.merge(base.sensorPPO2) { _, new in new }
             let sensorPPO2: [Int: Double]? = mergedSensors.isEmpty ? nil : mergedSensors
 
             // Use the last non-nil currentGas from this group — carries the most recent gas context.
             let currentGas: Int? = group.points.compactMap { $0.currentGas }.last
 
             // CCR setpoint (DC_SAMPLE_SETPOINT, bar) in effect at this sample as DiveComputerKit
-            // reports it; nil when none is (e.g. on open-circuit bailout). Taken from the group's
-            // last point — the interval's flush, which holds the state at the end of the sample —
-            // not the last non-nil value: an event point built before a bailout cleared it would
-            // otherwise outlive the cleared state. Stored through DiveProfilePoint's rule
+            // reports it; nil when none is (e.g. on open-circuit bailout). The interval's own
+            // point's, not the last non-nil value: an event point built before a bailout cleared
+            // it would otherwise outlive the cleared state. Stored through DiveProfilePoint's rule
             // (0 or non-finite = no setpoint).
-            let setpoint: Double? = group.points.last?.setpoint
+            let setpoint: Double? = sample.setpoint
 
             // Time to surface (DC_SAMPLE_DECO, seconds) and remaining bottom time
-            // (DC_SAMPLE_RBT, minutes, reported in this interval only), from the same
-            // end-of-interval point. Stored through DiveProfilePoint's rules (a TTS of 0 is
+            // (DC_SAMPLE_RBT, minutes, reported in this interval only), from the interval's own
+            // point. Stored through DiveProfilePoint's rules (a TTS of 0 is
             // none: libdivecomputer backends write 0 when the computer reports no TTS).
-            let tts: Double? = group.points.last?.tts.map { Double($0) / 60.0 }
-            let rbt: Double? = group.points.last?.reportedRBT.map { Double($0) }
+            let tts: Double? = sample.tts.map { Double($0) / 60.0 }
+            let rbt: Double? = sample.reportedRBT.map { Double($0) }
 
             // Heart rate (bpm) reported in this interval only, never the value DiveComputerKit
             // carries forward. Stored through DiveProfilePoint's rule (0 bpm is no belt).
@@ -432,25 +430,25 @@ enum DiveImportMapper {
             let heartRate: Double? = group.points.compactMap(\.reportedHeartbeat).last.map { Double($0) }
 
             result.append(DiveProfilePoint(
-                time: base.time / 60.0, // DiveComputerKit uses seconds, BlueDive uses minutes
-                depth: base.depth,
-                temperature: base.temperature,
+                time: sample.time / 60.0, // DiveComputerKit uses seconds, BlueDive uses minutes
+                depth: sample.depth,
+                temperature: sample.temperature,
                 tankPressure: primaryPressure,
                 tankPressures: perTank,
-                ndl: decoPoint.ndl.map { Double($0) / 60.0 }, // Seconds to minutes
+                ndl: sample.ndl.map { Double($0) / 60.0 }, // Seconds to minutes
                 // decoStop is the libdc per-sample ceiling in metres, and this path
                 // hardcodes importDistanceUnit = "meters". Gated on > 0 so a
                 // reported-but-zero ceiling never reaches the sample — a literal 0 is not a
                 // real obligation, and the Subsurface and Garmin importers already exclude
                 // it the same way (see the fuller rationale on hasCeilingData in
                 // UnifiedDiveChartFixed.swift).
-                ceilingDepth: (decoPoint.decoStop ?? 0) > 0 ? decoPoint.decoStop : nil,
+                ceilingDepth: (sample.decoStop ?? 0) > 0 ? sample.decoStop : nil,
                 // decoTime is the libdc per-sample remaining stop time in seconds. Also
                 // requires the ceiling depth to be valid so there can be no orphaned stop
                 // time with no matching ceiling.
-                ceilingTime: (decoPoint.decoStop ?? 0) > 0 ? decoPoint.decoTime.map { Double($0) / 60.0 } : nil,
-                cns: base.cns,
-                ppo2: base.po2,
+                ceilingTime: (sample.decoStop ?? 0) > 0 ? sample.decoTime.map { Double($0) / 60.0 } : nil,
+                cns: sample.cns,
+                ppo2: sample.po2,
                 sensorPPO2: sensorPPO2,
                 events: allEvents,
                 currentGas: currentGas,
