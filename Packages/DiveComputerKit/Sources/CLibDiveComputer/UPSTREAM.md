@@ -6,14 +6,14 @@ This target is [libdivecomputer](https://github.com/libdivecomputer/libdivecompu
 
 | Field | Value |
 |---|---|
-| Upstream commit | `e42de1676a8e224e0ebb5b371bde76c3c2847691` (2026-12-10, "hdlc: discard empty frames") |
+| Upstream commit | `1146b8d2bc7efdea80d5a640478cb808d5f6f56a` (2026-12-10, "Enable timezone support for the Tern and Perdix 3") |
 | Version (`version.h`) | 0.10.0 (upstream `0.10.0-devel`; the suffix is not used, see below) |
-| Previous snapshot | `54d077e` (2026-11-26), synced on 2026-11-28; before it `0194f09` (2026-11-16), synced on 2026-11-20, `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
-| Synced on | 2026-12-10 |
+| Previous snapshot | `e42de16` (2026-12-10), synced on 2026-12-10; before it `54d077e` (2026-11-26), synced on 2026-11-28, `0194f09` (2026-11-16), synced on 2026-11-20, `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
+| Synced on | 2026-12-12 |
 
 ### Changes since the previous snapshot
 
-Cumulative since the libdc-swift snapshot `9e6c3c8`; `91730ec`, `c4d95a3`, `f4298ce` and `e42de16` are the changes since `54d077e`.
+Cumulative since the libdc-swift snapshot `9e6c3c8`; `bc5582c`, `8c96596` and `1146b8d` are the changes since `e42de16`.
 
 | Upstream commit | File | Change |
 |---|---|---|
@@ -29,12 +29,15 @@ Cumulative since the libdc-swift snapshot `9e6c3c8`; `91730ec`, `c4d95a3`, `f429
 | `c4d95a3` | `src/divesystem_idive_parser.c` | DiveSystem / Ratio models with the iX3M header (model `0x21` and up, the iDive HD models included; firmware 4.0.38 and later): reports `DC_FIELD_AVGDEPTH`, which `DiveParser` takes instead of the profile's average (`AverageDepth`). A re-download replaces the stored average depth (`DiveImportMapper.merge`). No fixture has a DiveSystem dive |
 | `f4298ce` | `src/divesystem_idive_parser.c` | iDive HD 2 (models `0x80`–`0x8F`): reports `DC_FIELD_TEMPERATURE_MINIMUM` / `MAXIMUM` from the header, in whole °C, which `DiveParser` takes instead of the samples' minimum and maximum. A re-download replaces the stored values. No fixture has a DiveSystem dive |
 | `e42de16` | `src/hdlc.c` | HDLC (Suunto EON Steel / Core, Divesoft Freedom): two flags in a row are taken as the opening flag of the next frame instead of an empty frame, so a read that started inside a frame is back in phase at the next frame. Transport only (the iostream calls are unchanged); goldens parse stored bytes and cannot see it |
+| `bc5582c` | `src/suunto_eonsteel_parser.c`, `src/suunto_vyper_parser.c`, `src/suunto_eon_parser.c`, `src/suunto_solution_parser.c`, `include/libdivecomputer/parser.h` | Suunto: deco, safety stop and deep stop reported in `DC_SAMPLE_DECO` instead of the legacy events, now marked deprecated in `parser.h` (the enum values are kept, so `DiveParser`'s event table still compiles). EON Steel family: one deco sample per sample (type from the computer's Deco / Safety Stop / Deep Stop state, the ceiling, NDL, and the computer's TTS); no more `SAMPLE_EVENT_SAFETYSTOP`, `SAFETYSTOP_MANDATORY` or `DEEPSTOP`. `SampleAccumulator` keeps only the NDL and deco stop types, so on new downloads and re-downloads EON Steel dives lose their safety/deep stop events and the NDL while a stop is active, and gain the computer's TTS. Accepted as-is, no Swift change (owner decision 2026-12-12; golden deviation in `Docs/GOLDEN_FORMAT.md`). Vyper, EON and Solution are not supported over BLE |
+| `8c96596` | `include/libdivecomputer/parser.h`, `src/oceanic_atom2_parser.c`, `src/oceanic_veo250_parser.c`, `src/oceanic_vtpro_parser.c`, `src/uwatec_memomouse_parser.c` | Removes `parser_sample_vendor_t` (`SAMPLE_VENDOR_*`); vendor samples now carry type 0. DiveComputerKit never read the vendor type (`DC_SAMPLE_VENDOR` is ignored). No output change |
+| `1146b8d` | `src/shearwater_predator_parser.c`, `src/shearwater_petrel.c` | Shearwater Tern, Tern TX and Perdix 3 (like the Teric): the parser reports the dive's UTC offset and DST (log version 9 and later), which only `DiveParser.clockTime` exposes (`DECISIONS.md` L14; `parse` ignores it); the clock sync writes UTC time, UTC offset and DST 0 (`ID_TIME_UTC`, `ID_TIME_OFFSET`, `ID_TIME_DST`) instead of the local time. Tested for upstream on the owner's Perdix 3 before the commit (2026-12-11: all three writes acknowledged, the computer then showed UTC −5:00, DST off and the correct local time). Each write goes through the same command path, so the backup-computer stop (L11) is unchanged |
 
-No new backends, `DC_FAMILY_*`, descriptor rows, BLE filters, `DC_IOCTL_*`, `dc_sample_type_t` or `dc_field_type_t` members.
+No new backends, `DC_FAMILY_*`, descriptor rows, BLE filters, `DC_IOCTL_*`, `dc_sample_type_t` or `dc_field_type_t` members. No change to how a supported family reports its serial (`DC_EVENT_DEVINFO`).
 
-### Verification against upstream (2026-12-10)
+### Verification against upstream (2026-12-12)
 
-`diff -r` of this tree against a clone of upstream at `e42de16`:
+`diff -r` of this tree against a clone of upstream at `1146b8d`:
 
 | Path | Result |
 |---|---|

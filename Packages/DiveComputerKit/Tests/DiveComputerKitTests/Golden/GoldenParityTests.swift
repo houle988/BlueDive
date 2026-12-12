@@ -59,9 +59,12 @@ struct GoldenParityTests {
             produced = GoldenEncoding.encodeError(error)
             expectedKey = "error"
         }
-        let expected = golden[expectedKey] ?? NSNull()
+        var expected = golden[expectedKey] ?? NSNull()
         var actual = try JSONSerialization.jsonObject(with: Data(produced.render().utf8), options: .fragmentsAllowed)
-        if expectedKey == "output" { actual = GoldenDiff.applyAcceptedDeviations(expected: expected, actual: actual) }
+        if expectedKey == "output" {
+            actual = GoldenDiff.applyAcceptedDeviations(expected: expected, actual: actual)
+            if family == .suuntoEonSteel { expected = GoldenDiff.eonSteelDecoSample(expected: expected, actual: actual) }
+        }
         if let difference = GoldenDiff.first(expected, actual, path: expectedKey) {
             Issue.record("\(file.lastPathComponent) (\(input["computerName"] ?? "")): \(difference)")
         }
@@ -71,8 +74,8 @@ struct GoldenParityTests {
 /// First difference between two JSON values, as "path: expected … got …".
 enum GoldenDiff {
 
-    /// The only accepted differences from the old library (Docs/GOLDEN_FORMAT.md,
-    /// "Accepted deviations"): `gasMixCount` / `tankCount` are nil when the computer does
+    /// Accepted differences from the old library (Docs/GOLDEN_FORMAT.md, "Accepted
+    /// deviations"; the EON Steel deco sample is `eonSteelDecoSample`): `gasMixCount` / `tankCount` are nil when the computer does
     /// not report them, where the old library stored 0. Neither value is read by the app.
     static func applyAcceptedDeviations(expected: Any, actual: Any) -> Any {
         guard let expected = expected as? [String: Any], var actual = actual as? [String: Any] else { return actual }
@@ -82,6 +85,42 @@ enum GoldenDiff {
             }
         }
         return actual
+    }
+
+    /// Suunto EON Steel family, libdivecomputer `bc5582c` (owner decision 2026-12-12,
+    /// Docs/GOLDEN_FORMAT.md, "Accepted deviations"): safety and deep stops are reported in the
+    /// deco sample instead of events, so the golden's safety stop / deep stop events (and the
+    /// event-only points that carried them) are gone; the NDL is not reported while a stop is
+    /// active (the golden's NDL is accepted as missing); the computer's TTS is reported on every
+    /// sample (a golden TTS of 0 is accepted as the produced value). Rewrites the expected profile
+    /// only in those three ways; every other field is still compared.
+    static func eonSteelDecoSample(expected: Any, actual: Any) -> Any {
+        guard var expected = expected as? [String: Any], let goldenProfile = expected["profile"] as? [[String: Any]],
+              let producedProfile = (actual as? [String: Any])?["profile"] as? [[String: Any]] else { return expected }
+        let stopEvents: Set<String> = ["safetyStop", "safetyStopMandatory", "deepStop"]
+        var profile: [[String: Any]] = []
+        for (index, var point) in goldenProfile.enumerated() {
+            let events = point["events"] as? [String] ?? []
+            let kept = events.filter { !stopEvents.contains($0) }
+            let isEventOnlyPoint = index + 1 < goldenProfile.count
+                && (goldenProfile[index + 1]["time"] as? String) == (point["time"] as? String)
+            if kept.isEmpty, events.count != kept.count, isEventOnlyPoint { continue }
+            point["events"] = kept
+            profile.append(point)
+        }
+        if profile.count == producedProfile.count {
+            for index in profile.indices {
+                let produced = producedProfile[index]
+                if (profile[index]["tts"] as? NSNumber)?.intValue == 0, produced["tts"] is NSNumber {
+                    profile[index]["tts"] = produced["tts"]
+                }
+                if profile[index]["ndl"] is NSNumber, produced["ndl"] is NSNull {
+                    profile[index]["ndl"] = NSNull()
+                }
+            }
+        }
+        expected["profile"] = profile
+        return expected
     }
 
     static func first(_ expected: Any, _ actual: Any, path: String) -> String? {
