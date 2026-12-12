@@ -5,9 +5,10 @@ import Testing
 /// The profile state machine, driven with scripted libdivecomputer sample streams.
 struct SampleAccumulatorTests {
 
-    private func run(_ samples: [SampleInput], setpointPerSample: Bool = false,
+    private func run(_ samples: [SampleInput], setpointPerSample: Bool = false, deepStopDepthIsCeiling: Bool = false,
                      diluents: Set<UInt32> = [], oxygens: Set<UInt32> = []) -> SampleAccumulator {
         let accumulator = SampleAccumulator(setpointPerSample: setpointPerSample,
+                                            deepStopDepthIsCeiling: deepStopDepthIsCeiling,
                                             diluentIndices: diluents, oxygenIndices: oxygens)
         samples.forEach(accumulator.add)
         accumulator.finish()
@@ -166,6 +167,86 @@ struct SampleAccumulatorTests {
         #expect(a.profile[1].decoTime == 120)
         #expect(a.profile[1].tts == 300)
         #expect(a.lastDeco?.type == 2)
+    }
+
+    /// Safety (1) and deep (3) stops in the deco state become events where the state enters and
+    /// leaves them, on the interval's own point with its new deco state; staying in a stop adds
+    /// nothing, and the NDL and deco stop types add no event.
+    @Test func stopDecoTypesBecomeEvents() {
+        let a = run([.time(milliseconds: 0), .depth(20), .deco(type: 0, time: 30, depth: 0, tts: 0),
+                     .time(milliseconds: 10_000), .depth(18), .deco(type: 3, time: 0, depth: 18, tts: 5),
+                     .time(milliseconds: 20_000), .deco(type: 3, time: 0, depth: 18, tts: 5),
+                     .time(milliseconds: 30_000), .deco(type: 2, time: 0, depth: 6, tts: 4),
+                     .time(milliseconds: 40_000), .deco(type: 1, time: 0, depth: 5, tts: 3),
+                     .time(milliseconds: 50_000), .deco(type: 0, time: 40, depth: 0, tts: 0)])
+        #expect(a.profile.count == 6)               // no point of their own
+        #expect(a.profile.map(\.events) == [[], [.deepStop], [], [.deepStop],
+                                            [.safetyStop(mandatory: false)], [.safetyStop(mandatory: false)]])
+        #expect(a.profile[1].ndl == nil)            // the new deco state on the event's point
+        #expect(a.profile[1].depth == 18)
+        #expect(a.profile[1].tts == 5)
+        #expect(a.profile[3].decoStop == 6)         // leaving a deep stop into deco keeps the stop
+        #expect(a.profile[5].ndl == 40)             // leaving a safety stop shows the NDL again
+    }
+
+    /// Two changes in one interval give each event once, on that interval's point.
+    @Test func stopChangesWithinOneInterval() {
+        let a = run([.time(milliseconds: 0), .deco(type: 3, time: 0, depth: 18, tts: 5),
+                     .deco(type: 1, time: 0, depth: 5, tts: 3), .deco(type: 0, time: 40, depth: 0, tts: 0),
+                     .time(milliseconds: 10_000)])
+        #expect(a.profile.map(\.events) == [[.deepStop, .safetyStop(mandatory: false)], []])
+        #expect(a.profile[0].ndl == 40)
+    }
+
+    /// When the family's deep stop depth is the computer's ceiling (EON Steel), a deep stop with
+    /// a ceiling is also a deco stop (both active); without a ceiling it is not. The deep stop
+    /// event is kept either way.
+    @Test func deepStopWithACeilingIsADecoStop() {
+        let a = run([.time(milliseconds: 0), .deco(type: 3, time: 0, depth: 9, tts: 600),
+                     .time(milliseconds: 10_000), .deco(type: 3, time: 0, depth: 0, tts: 60)],
+                    deepStopDepthIsCeiling: true)
+        #expect(a.profile[0].decoStop == 9)
+        #expect(a.profile[0].decoTime == 0)
+        #expect(a.profile[0].ndl == nil)
+        #expect(a.profile[1].decoStop == nil)
+        #expect(a.profile[1].decoTime == nil)
+        #expect(a.profile.map(\.events) == [[.deepStop], []])
+    }
+
+    /// Other families: a deep stop's depth is its own, never a deco stop.
+    @Test func deepStopDepthIsItsOwnElsewhere() {
+        let a = run([.time(milliseconds: 0), .deco(type: 3, time: 120, depth: 18, tts: 0),
+                     .time(milliseconds: 10_000)])
+        #expect(a.profile[0].decoStop == nil)
+        #expect(a.profile[0].decoTime == nil)
+        #expect(a.profile[0].events == [.deepStop])
+    }
+
+    @Test func deepStopCeilingOnlyForTheEonSteelFamily() {
+        #expect(DiveParser.deepStopDepthIsCeiling(.suuntoEonSteel))
+        #expect(DeviceFamily.allCases.filter(DiveParser.deepStopDepthIsCeiling) == [.suuntoEonSteel])
+    }
+
+    /// A deco sample before the first time still gives its event, on the first point.
+    @Test func stopTypeBeforeTheFirstTime() {
+        let a = run([.deco(type: 1, time: 0, depth: 5, tts: 0), .time(milliseconds: 0), .depth(5),
+                     .time(milliseconds: 10_000)])
+        #expect(a.profile.map(\.events) == [[.safetyStop(mandatory: false)], []])
+    }
+
+    /// Two intervals at the same time (a zero time delta): the event is written once, on the
+    /// interval it happened in.
+    @Test func stopEventWithAZeroTimeDelta() {
+        let a = run([.time(milliseconds: 0), .deco(type: 1, time: 0, depth: 5, tts: 0),
+                     .time(milliseconds: 0), .deco(type: 1, time: 0, depth: 5, tts: 0),
+                     .time(milliseconds: 10_000)])
+        #expect(a.profile.map(\.time) == [0, 0, 10])
+        #expect(a.profile.map(\.events) == [[.safetyStop(mandatory: false)], [], []])
+    }
+
+    @Test func stopTypeAtTheFirstDecoSampleIsAnEvent() {
+        let a = run([.time(milliseconds: 0), .deco(type: 1, time: 180, depth: 5, tts: 0)])
+        #expect(a.profile.map(\.events) == [[.safetyStop(mandatory: false)]])
     }
 }
 

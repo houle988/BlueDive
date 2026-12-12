@@ -37,6 +37,9 @@ final class SampleAccumulator {
     /// The computer reports the setpoint on every sample (Shearwater, Ratio, McLean);
     /// otherwise only on changes, and it is held until the next change or a bailout.
     let setpointPerSample: Bool
+    /// The computer's ceiling is the depth of a deep stop (Suunto EON Steel family): a deep stop
+    /// with a depth is then also a deco stop. Elsewhere the depth may be the stop's own depth.
+    let deepStopDepthIsCeiling: Bool
     /// Gas mixes flagged diluent / oxygen; empty unless the computer flags at least one
     /// diluent (without diluent flags a bailout cannot be detected).
     let diluentIndices: Set<UInt32>
@@ -60,6 +63,8 @@ final class SampleAccumulator {
     private var currentGas: Int?
     private var lastRealGas: UInt32?
     private var deco: (type: UInt32, time: UInt32, depth: Double, tts: UInt32)?
+    /// Stop events from deco state changes in the current interval, written on its point.
+    private var pendingStopEvents: [SampleEvent] = []
 
     // Dive-level results
     private(set) var maxDepth: Double = 0
@@ -83,8 +88,10 @@ final class SampleAccumulator {
     /// The last real gas mix index the computer switched to.
     var lastGasMix: Int? { lastRealGas.map { Int($0) } }
 
-    init(setpointPerSample: Bool, diluentIndices: Set<UInt32> = [], oxygenIndices: Set<UInt32> = []) {
+    init(setpointPerSample: Bool, deepStopDepthIsCeiling: Bool = false,
+         diluentIndices: Set<UInt32> = [], oxygenIndices: Set<UInt32> = []) {
         self.setpointPerSample = setpointPerSample
+        self.deepStopDepthIsCeiling = deepStopDepthIsCeiling
         self.diluentIndices = diluentIndices
         self.oxygenIndices = oxygenIndices
     }
@@ -139,6 +146,20 @@ final class SampleAccumulator {
             cns = fraction * 100
 
         case .deco(let type, let time, let depth, let tts):
+            // Safety and deep stops reported in the deco state (Suunto EON Steel since
+            // libdivecomputer bc5582c, Deep Six Excursion, Oceans S1) become events where the
+            // state enters or leaves them, as the old stop events did (begin and end alike).
+            // They go on the interval's own point (`flush`), not on a point of their own: the
+            // app merges points of the same time, and a point of their own would carry only
+            // the readings and deco state received before it in the interval.
+            let previousType = deco?.type
+            if previousType != type {
+                for stopType in [previousType, type].compactMap({ $0 }) {
+                    if let event = Self.stopEvent(stopType), !pendingStopEvents.contains(event) {
+                        pendingStopEvents.append(event)
+                    }
+                }
+            }
             deco = (type, time, depth, tts)
             lastDeco = deco
 
@@ -185,8 +206,19 @@ final class SampleAccumulator {
         if isReal { lastRealGas = index }
     }
 
+    /// The event a deco type stands for: 1 safety stop, 3 deep stop (`dc_deco_type_t`). The deco
+    /// state does not say whether a safety stop is mandatory.
+    private static func stopEvent(_ type: UInt32) -> SampleEvent? {
+        switch type {
+        case 1: return .safetyStop(mandatory: false)
+        case 3: return .deepStop
+        default: return nil
+        }
+    }
+
     private func flush() {
-        profile.append(makePoint(events: []))
+        profile.append(makePoint(events: pendingStopEvents))
+        pendingStopEvents = []
         currentPressures = [:]
         currentPPO2 = [:]
         currentVotedPPO2 = nil
@@ -202,9 +234,13 @@ final class SampleAccumulator {
         }
     }
 
-    /// deco types: 0 NDL, 2 deco stop (`dc_deco_type_t`).
+    /// deco types: 0 NDL, 2 deco stop (`dc_deco_type_t`). With `deepStopDepthIsCeiling`, a deep
+    /// stop (3) with a depth is also a deco stop: libdivecomputer reports a deep stop ahead of a
+    /// deco stop when both are active (Suunto EON Steel since `bc5582c`, as the Suunto D9), with
+    /// the computer's ceiling as its depth, which is 0 when there is no obligation.
     private func makePoint(events: [SampleEvent]) -> ProfileSample {
-        ProfileSample(
+        let isDecoStop = deco.map { $0.type == 2 || (deepStopDepthIsCeiling && $0.type == 3 && $0.depth > 0) } ?? false
+        return ProfileSample(
             time: time,
             depth: depth,
             temperature: temperature,
@@ -214,8 +250,8 @@ final class SampleAccumulator {
             sensorPPO2: currentPPO2,
             events: events,
             ndl: deco?.type == 0 ? deco?.time : nil,
-            decoStop: deco?.type == 2 ? deco?.depth : nil,
-            decoTime: deco?.type == 2 ? deco?.time : nil,
+            decoStop: isDecoStop ? deco?.depth : nil,
+            decoTime: isDecoStop ? deco?.time : nil,
             tts: deco?.tts,
             currentGas: currentGas,
             cns: cns,
