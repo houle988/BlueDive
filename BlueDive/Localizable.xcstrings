@@ -10983,7 +10983,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lest associé"
+            "value" : "Poids associé"
           }
         },
         "nb" : {
@@ -57899,7 +57899,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notes et Lestage"
+            "value" : "Notes et poids"
           }
         },
         "nb" : {
@@ -57910,8 +57910,8 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notities & Gewichten"
+            "state" : "needs_review",
+            "value" : "Notities & gewicht"
           }
         }
       }
@@ -65808,8 +65808,8 @@
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blei entfernen"
+            "state" : "needs_review",
+            "value" : "Gewicht entfernen"
           }
         },
         "en" : {
@@ -65827,7 +65827,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retirer le lest"
+            "value" : "Retirer le poids"
           }
         },
         "nb" : {
