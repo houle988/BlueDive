@@ -6086,43 +6086,43 @@
         }
       }
     },
-    "Above %@ bar (beyond NOAA's table): NOAA's limits are extended up to %@ bar, then 1%% every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice)." : {
-      "comment" : "Note when a dive went above the NOAA oxygen table, e.g. Above 1.6 bar … up to 1.65 bar",
+    "Above %@ bar (beyond NOAA's table): NOAA's limits are extended up to %@ bar, then %@ every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice)." : {
+      "comment" : "Note when a dive went above the NOAA oxygen table, e.g. Above 1.6 bar … up to 1.65 bar, then 1% every 4 s",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Über %@ bar (außerhalb der NOAA-Tabelle): Die NOAA-Limits werden bis %@ bar verlängert, danach 1 %% alle 4 s (Methode von Shearwater; für den 24-Stunden-Wert die Wahl von BlueDive)."
+            "value" : "Über %@ bar (außerhalb der NOAA-Tabelle): Die NOAA-Limits werden bis %@ bar verlängert, danach %@ alle 4 s (Methode von Shearwater; für den 24-Stunden-Wert die Wahl von BlueDive)."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Above %1$@ bar (beyond NOAA's table): NOAA's limits are extended up to %2$@ bar, then 1%% every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice)."
+            "value" : "Above %1$@ bar (beyond NOAA's table): NOAA's limits are extended up to %2$@ bar, then %3$@ every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Por encima de %@ bar (fuera de la tabla de la NOAA): los límites de la NOAA se prolongan hasta %@ bar y luego 1 %% cada 4 s (método de Shearwater; para el valor de 24 horas, elección de BlueDive)."
+            "value" : "Por encima de %@ bar (fuera de la tabla de la NOAA): los límites de la NOAA se prolongan hasta %@ bar y luego %@ cada 4 s (método de Shearwater; para el valor de 24 horas, elección de BlueDive)."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Au-delà de %@ bar (hors du tableau NOAA) : les limites NOAA sont prolongées jusqu'à %@ bar, puis 1 %% toutes les 4 s (méthode de Shearwater ; pour la valeur sur 24 h, choix de BlueDive)."
+            "value" : "Au-delà de %@ bar (hors du tableau NOAA) : les limites NOAA sont prolongées jusqu'à %@ bar, puis %@ toutes les 4 s (méthode de Shearwater ; pour la valeur sur 24 h, choix de BlueDive)."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Over %@ bar (utenfor NOAA-tabellen): NOAAs grenser forlenges opp til %@ bar, deretter 1 %% hvert 4. sekund (Shearwaters metode; for 24-timersverdien BlueDives valg)."
+            "value" : "Over %@ bar (utenfor NOAA-tabellen): NOAAs grenser forlenges opp til %@ bar, deretter %@ hvert 4. sekund (Shearwaters metode; for 24-timersverdien BlueDives valg)."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Boven %@ bar (buiten de NOAA-tabel): de NOAA-limieten worden verlengd tot %@ bar, daarna 1%% per 4 s (methode van Shearwater; voor de 24-uurswaarde de keuze van BlueDive)."
+            "value" : "Boven %@ bar (buiten de NOAA-tabel): de NOAA-limieten worden verlengd tot %@ bar, daarna %@ per 4 s (methode van Shearwater; voor de 24-uurswaarde de keuze van BlueDive)."
           }
         }
       }
@@ -30754,70 +30754,82 @@
         }
       }
     },
-    "Enter a whole He percentage from 0 to 99%." : {
+    "Enter a whole He percentage from %@ to %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Gib einen ganzzahligen He-Anteil von 0 bis 99 % ein."
+            "value" : "Gib einen ganzzahligen He-Anteil von %@ bis %@ ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enter a whole He percentage from %1$@ to %2$@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Escribe un porcentaje entero de He de 0 a 99 %."
+            "value" : "Escribe un porcentaje entero de He de %@ a %@."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entrez un pourcentage d'He entier de 0 à 99 %."
+            "value" : "Entrez un pourcentage d'He entier de %@ à %@."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Skriv inn He-prosenten som et heltall fra 0 til 99 %."
+            "value" : "Skriv inn He-prosenten som et heltall fra %@ til %@."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Voer een geheel He-percentage in van 0 tot 99%."
+            "value" : "Voer een geheel He-percentage in van %@ tot %@."
           }
         }
       }
     },
-    "Enter a whole O₂ percentage from 1 to 100%." : {
+    "Enter a whole O₂ percentage from %@ to %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Gib einen ganzzahligen O₂-Anteil von 1 bis 100 % ein."
+            "value" : "Gib einen ganzzahligen O₂-Anteil von %@ bis %@ ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enter a whole O₂ percentage from %1$@ to %2$@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Escribe un porcentaje entero de O₂ de 1 a 100 %."
+            "value" : "Escribe un porcentaje entero de O₂ de %@ a %@."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entrez un pourcentage d'O₂ entier de 1 à 100 %."
+            "value" : "Entrez un pourcentage d'O₂ entier de %@ à %@."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Skriv inn O₂-prosenten som et heltall fra 1 til 100 %."
+            "value" : "Skriv inn O₂-prosenten som et heltall fra %@ til %@."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Voer een geheel O₂-percentage in van 1 tot 100%."
+            "value" : "Voer een geheel O₂-percentage in van %@ tot %@."
           }
         }
       }
@@ -57767,36 +57779,36 @@
         }
       }
     },
-    "O₂ and He together cannot exceed 100%." : {
+    "O₂ and He together cannot exceed %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O₂ und He zusammen dürfen 100 % nicht überschreiten."
+            "value" : "O₂ und He zusammen dürfen %@ nicht überschreiten."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "El O₂ y el He juntos no pueden superar el 100 %."
+            "value" : "El O₂ y el He juntos no pueden superar el %@."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'O₂ et l'He ensemble ne peuvent dépasser 100 %."
+            "value" : "L'O₂ et l'He ensemble ne peuvent dépasser %@."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O₂ og He kan til sammen ikke overstige 100 %."
+            "value" : "O₂ og He kan til sammen ikke overstige %@."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "O₂ en He samen mogen niet meer dan 100% zijn."
+            "value" : "O₂ en He samen mogen niet meer dan %@ zijn."
           }
         }
       }

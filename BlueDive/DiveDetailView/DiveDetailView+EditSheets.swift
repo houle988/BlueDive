@@ -3089,6 +3089,12 @@ enum GasBlendInput {
         Double(percent).editableString(decimals: 0, locale: locale)
     }
 
+    /// A whole percentage for display ("99%", "99 %"), with the percent sign placed as the
+    /// region writes it, so the range messages never hard-code one language's spacing.
+    static func displayPercent(_ percent: Int, locale: Locale = .current) -> String {
+        (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale))
+    }
+
     /// A typed percentage: trimmed, whole numbers only. "18.5" is rejected rather than
     /// rounded, so the saved mix is always the number the user typed.
     static func parsedPercent(_ text: String) -> Int? {
@@ -3564,15 +3570,15 @@ struct EditGazView: View {
                     } footer: {
                         switch gasBlendIssue {
                         case .oxygenRange:
-                            Text("Enter a whole O₂ percentage from 1 to 100%.")
+                            Text("Enter a whole O₂ percentage from \(GasBlendInput.displayPercent(1)) to \(GasBlendInput.displayPercent(100)).")
                                 .font(.caption2)
                                 .foregroundStyle(.orange)
                         case .heliumRange:
-                            Text("Enter a whole He percentage from 0 to 99%.")
+                            Text("Enter a whole He percentage from \(GasBlendInput.displayPercent(0)) to \(GasBlendInput.displayPercent(99)).")
                                 .font(.caption2)
                                 .foregroundStyle(.orange)
                         case .total:
-                            Text("O₂ and He together cannot exceed 100%.")
+                            Text("O₂ and He together cannot exceed \(GasBlendInput.displayPercent(100)).")
                                 .font(.caption2)
                                 .foregroundStyle(.orange)
                         case nil:
