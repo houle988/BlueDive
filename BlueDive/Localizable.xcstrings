@@ -924,42 +924,6 @@
         }
       }
     },
-    "%@ dives already present" : {
-      "comment" : "Subtitle showing the number of dives already present in the logbook. %@ is the locale-formatted dive count.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ Tauchgänge bereits vorhanden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ inmersiones ya presentes"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ plongées déjà présentes"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ dykk finnes allerede"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ duiken al aanwezig"
-          }
-        }
-      }
-    },
     "%@ dives at this location" : {
       "comment" : "Number of dives at a cluster location",
       "localizations" : {
@@ -997,42 +961,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ duiken op deze locatie"
-          }
-        }
-      }
-    },
-    "%@ dives imported" : {
-      "comment" : "A label in the Bluetooth sync results showing how many dives were imported. %@ is the locale-formatted dive count.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ Tauchgänge importiert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ inmersiones importadas"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ plongées importées"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ dykk importert"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ duiken geïmporteerd"
           }
         }
       }
@@ -1534,42 +1462,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ oudere duiken niet geïmporteerd"
-          }
-        }
-      }
-    },
-    "%@ older dives skipped" : {
-      "comment" : "Subtitle footnote showing how many downloaded dives were discarded because they were recorded before the user's import cutoff date. %@ is the locale-formatted dive count.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ältere Tauchgänge übersprungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ inmersiones anteriores omitidas"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ plongées plus anciennes ignorées"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ eldre dykk hoppet over"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ oudere duiken overgeslagen"
           }
         }
       }
@@ -4840,48 +4732,6 @@
         }
       }
     },
-    "1 dive already present" : {
-      "comment" : "Subtitle displayed when exactly one dive is already present in the logbook.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 Tauchgang bereits vorhanden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 dive already present"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 inmersión ya presente"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 plongée déjà présente"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ett dykk finnes allerede"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 duik al aanwezig"
-          }
-        }
-      }
-    },
     "1 dive downloaded" : {
       "comment" : "A text label displayed when exactly one dive has been downloaded.",
       "localizations" : {
@@ -4919,48 +4769,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 duik gedownload"
-          }
-        }
-      }
-    },
-    "1 dive imported" : {
-      "comment" : "A label displayed when exactly one dive has been imported.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 Tauchgang importiert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 dive imported"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 inmersión importada"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 plongée importée"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ett dykk importert"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 duik geïmporteerd"
           }
         }
       }
@@ -5386,42 +5194,6 @@
         }
       }
     },
-    "1 older dive skipped" : {
-      "comment" : "Subtitle footnote when exactly one downloaded dive was discarded because it was recorded before the user's import cutoff date.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 älterer Tauchgang übersprungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 inmersión anterior omitida"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 plongée plus ancienne ignorée"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 eldre dykk hoppet over"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 oudere duik overgeslagen"
-          }
-        }
-      }
-    },
     "1 tank template" : {
       "comment" : "Noun phrase for one tank template in the XML import success message.",
       "localizations" : {
@@ -5832,43 +5604,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Een duik in deze periode heeft geen ppO₂-gegevens."
-          }
-        }
-      }
-    },
-    "A dive is matched only when one dive of the export has its date, depth, duration and computer serial; dives that could be either of two are left out. The file is only read, never kept." : {
-      "comment" : "A description of the data that is read from the MacDive export.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ein Tauchgang wird nur zugeordnet, wenn genau ein Tauchgang des Exports sein Datum, seine Tiefe, seine Dauer und die Seriennummer seines Computers hat; Tauchgänge, die zu zwei passen könnten, werden ausgelassen. Die Datei wird nur gelesen, nie gespeichert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Una inmersión solo se asocia cuando una sola inmersión de la exportación tiene su fecha, profundidad, duración y número de serie de la computadora; las inmersiones que podrían ser una de dos se omiten. El archivo solo se lee, nunca se guarda."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une plongée n'est associée que lorsqu'une seule plongée de l'exportation a sa date, sa profondeur, sa durée et le numéro de série de son ordinateur; les plongées qui pourraient correspondre à deux sont laissées de côté. Le fichier est seulement lu, jamais conservé."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Et dykk kobles bare når nøyaktig ett dykk i eksporten har samme dato, dybde, varighet og serienummer på dykkecomputeren; dykk som kan være ett av to, utelates. Filen blir bare lest, aldri lagret."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Een duik wordt alleen gekoppeld als precies één duik van de export dezelfde datum, diepte, duur en het serienummer van de computer heeft; duiken die bij twee kunnen horen, worden overgeslagen. Het bestand wordt alleen gelezen, nooit bewaard."
           }
         }
       }
@@ -9011,48 +8746,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle duiken worden gecontroleerd; met veel foto’s kan dit even duren. Houd BlueDive open tot het klaar is."
-          }
-        }
-      }
-    },
-    "All dives have been imported" : {
-      "comment" : "Subtitle shown when all dives have been successfully imported",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Tauchgänge wurden importiert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All dives have been imported"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se han importado todas las inmersiones"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toutes les plongées ont été importées"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle dykk er importert"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle duiken zijn geïmporteerd"
           }
         }
       }
@@ -16156,42 +15849,6 @@
         }
       }
     },
-    "Checks each dive site's time zone, to find Needs Review dives downloaded at their site and dives whose time is not the site's local time. Each tap sends the coordinates of up to %@ dive sites to Apple Maps." : {
-      "comment" : "Footer of the dive-site lookup in Settings → Data Management → Older Dive Times. %@ is the locale-formatted maximum number of sites looked up per tap.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Prüft die Zeitzone jedes Tauchplatzes, um Tauchgänge unter „Zu prüfen“ zu finden, die am Tauchplatz heruntergeladen wurden, und Tauchgänge, deren Uhrzeit nicht die Ortszeit des Tauchplatzes ist. Jedes Tippen sendet die Koordinaten von bis zu %@ Tauchplätzen an Apple Karten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Comprueba la zona horaria de cada punto de inmersión, para encontrar las inmersiones de «Por revisar» descargadas en su punto y las inmersiones cuya hora no es la hora local del punto. Cada toque envía las coordenadas de hasta %@ puntos de inmersión a Mapas de Apple."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vérifie le fuseau horaire de chaque site de plongée, pour trouver les plongées « À vérifier » téléchargées à leur site et les plongées dont l'heure n'est pas l'heure locale du site. Chaque toucher envoie les coordonnées d'au plus %@ sites de plongée à Plans d'Apple."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Sjekker tidssonen til hvert dykkested, for å finne dykk under «Må sjekkes» som ble lastet ned på dykkestedet, og dykk der klokkeslettet ikke er dykkestedets lokale tid. Hvert trykk sender koordinatene til opptil %@ dykkesteder til Apple Kart."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Controleert de tijdzone van elke duiklocatie, om duiken onder ‘Te controleren’ te vinden die op hun duiklocatie zijn gedownload, en duiken waarvan de tijd niet de plaatselijke tijd van de duiklocatie is. Elke tik stuurt de coördinaten van maximaal %@ duiklocaties naar Apple Kaarten."
-          }
-        }
-      }
-    },
     "Checks each dive site's time zone, to find Needs Review dives downloaded at their site, dives whose time is not the site's local time, and MacDive dives the export cannot tell apart. Each tap sends the coordinates of up to %@ dive sites to Apple Maps." : {
       "comment" : "Details of the dive-site lookup in the info sheet of Settings → Data Management → Older Dive Times. %@ is the locale-formatted maximum number of sites looked up per tap.",
       "localizations" : {
@@ -16475,43 +16132,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Andere MacDive-export kiezen…"
-          }
-        }
-      }
-    },
-    "Choose how dive numbers and surface intervals are kept up to date, and how dives are grouped into trips." : {
-      "comment" : "A description of the dive profile settings.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Wähle, wie Tauchnummern und Oberflächenintervalle aktuell gehalten und wie Tauchgänge zu Reisen gruppiert werden."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Elige cómo se mantienen al día los números de inmersión y los intervalos en superficie, y cómo se agrupan las inmersiones en viajes."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez comment les numéros de plongée et les intervalles de surface sont tenus à jour, et comment les plongées sont regroupées en voyages."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Velg hvordan dykkenumre og overflateintervaller holdes oppdatert, og hvordan dykk grupperes i turer."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Kies hoe duiknummers en oppervlakte-intervallen worden bijgewerkt en hoe duiken in trips worden gegroepeerd."
           }
         }
       }
@@ -19523,48 +19143,6 @@
         }
       }
     },
-    "Connection established but device not ready" : {
-      "comment" : "Error message shown when the Bluetooth connection succeeded but the device pointer was not available in time.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbindung hergestellt, aber Gerät nicht bereit"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connection established but device not ready"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conexión establecida, pero el dispositivo no está listo"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connexion établie mais l'appareil n'est pas prêt"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tilkobling opprettet, men enheten er ikke klar"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbinding tot stand gebracht, maar apparaat is nog niet gereed"
-          }
-        }
-      }
-    },
     "Consecutive Days" : {
       "comment" : "Label for the number of consecutive days a user has dived without taking a break.",
       "isCommentAutoGenerated" : true,
@@ -20579,78 +20157,6 @@
         }
       }
     },
-    "Correct the time of %@ dives?" : {
-      "comment" : "Confirmation title in Settings → Data Management → Older Dive Times (Dive Computer Clock). %@ is the locale-formatted number of dives.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Uhrzeit von %@ Tauchgängen korrigieren?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "¿Corregir la hora de %@ inmersiones?"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Corriger l'heure de %@ plongées ?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Rette klokkeslettet for %@ dykk?"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "De tijd van %@ duiken corrigeren?"
-          }
-        }
-      }
-    },
-    "Correct the time of 1 dive?" : {
-      "comment" : "Confirmation title in Settings → Data Management → Older Dive Times (Dive Computer Clock) for exactly one dive.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Uhrzeit von 1 Tauchgang korrigieren?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "¿Corregir la hora de 1 inmersión?"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Corriger l'heure d'une plongée ?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Rette klokkeslettet for 1 dykk?"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "De tijd van 1 duik corrigeren?"
-          }
-        }
-      }
-    },
     "Correct These Dives" : {
       "comment" : "A toggle that allows the user to correct dives.",
       "isCommentAutoGenerated" : true,
@@ -20683,79 +20189,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Deze duiken corrigeren"
-          }
-        }
-      }
-    },
-    "Correct Times" : {
-      "comment" : "The title of a button that corrects dive times.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Uhrzeiten korrigieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Corregir las horas"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Corriger les heures"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Rett klokkeslett"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tijden corrigeren"
-          }
-        }
-      }
-    },
-    "Correcting times…" : {
-      "comment" : "Progress in Settings → Data Management → Older Dive Times while dive start times are moved to their dive site's local time.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Uhrzeiten werden korrigiert…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Corrigiendo las horas…"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Correction des heures…"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Retter klokkeslett …"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tijden corrigeren…"
           }
         }
       }
@@ -24699,48 +24132,6 @@
         }
       }
     },
-    "Device not available" : {
-      "comment" : "Error message shown when the dive computer device pointer is unavailable at the start of a download.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gerät nicht verfügbar"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Device not available"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dispositivo no disponible"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appareil non disponible"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enheten er ikke tilgjengelig"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Duikcomputer niet beschikbaar"
-          }
-        }
-      }
-    },
     "Devices" : {
       "comment" : "Section header for the \"Devices\" section in the fingerprint debug view.",
       "isCommentAutoGenerated" : true,
@@ -26034,43 +25425,6 @@
         }
       }
     },
-    "Dive numbers and surface intervals are recalculated for the new diver and for the divers the dives are moved from." : {
-      "comment" : "A description of the recalculation of dive numbers and surface intervals when a diver is changed.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Tauchgangsnummern und Oberflächenpausen werden für den neuen Taucher und für die Taucher, von denen die Tauchgänge verschoben werden, neu berechnet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Los números de inmersión y los intervalos en superficie se recalculan para el nuevo buceador y para los buceadores de los que se mueven las inmersiones."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les numéros de plongée et les intervalles de surface sont recalculés pour le nouveau plongeur et pour les plongeurs dont les plongées sont déplacées."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Dykkenumre og overflateintervaller beregnes på nytt for den nye dykkeren og for dykkerne som dykkene flyttes fra."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Duiknummers en oppervlakte-intervallen worden opnieuw berekend voor de nieuwe duiker en voor de duikers van wie de duiken worden verplaatst."
-          }
-        }
-      }
-    },
     "Dive numbers and surface intervals are recalculated for the new diver and for the divers the dives are moved from. Dives without a diver are numbered as one group." : {
       "comment" : "A description of how the dive numbers and surface intervals are recalculated when a diver is changed.",
       "isCommentAutoGenerated" : true,
@@ -26738,19 +26092,6 @@
           }
         }
       }
-    },
-    "dive.computer.default_ble_name" : {
-      "comment" : "Fallback name for an unknown Bluetooth dive computer",
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dive.computer.default_ble_name"
-          }
-        }
-      },
-      "shouldTranslate" : false
     },
     "Dived nearby: %@" : {
       "comment" : "Footer under Copy from Existing Site: the sites dived near this dive's GPS coordinates, with their distance, e.g. Reef (35 m) and Wall (120 m)",
@@ -29585,43 +28926,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De coördinaten en de datum van elke duik worden naar Open-Meteo verstuurd. Dit kan enkele minuten duren."
-          }
-        }
-      }
-    },
-    "Each dive's start moves to the dive site's local time, as when you edit its start time. Surface intervals and dive numbers are recalculated." : {
-      "comment" : "A message for the alert that appears when you tap the button to correct",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Der Beginn jedes Tauchgangs wird auf die Ortszeit des Tauchplatzes verschoben, wie wenn du seine Startzeit bearbeitest. Oberflächenpausen und Tauchgangsnummern werden neu berechnet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "El inicio de cada inmersión pasa a la hora local del punto de inmersión, como cuando editas su hora de inicio. Se recalculan los intervalos en superficie y los números de inmersión."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le début de chaque plongée passe à l'heure locale du site de plongée, comme lorsque vous modifiez son heure de début. Les intervalles de surface et les numéros de plongée sont recalculés."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Starten på hvert dykk flyttes til dykkestedets lokale tid, som når du endrer starttidspunktet. Overflateintervaller og dykknumre beregnes på nytt."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Het begin van elke duik wordt verplaatst naar de plaatselijke tijd van de duiklocatie, zoals wanneer je de begintijd bewerkt. Oppervlakte-intervallen en duiknummers worden opnieuw berekend."
           }
         }
       }
@@ -34478,48 +33782,6 @@
         }
       }
     },
-    "Failed to download dives" : {
-      "comment" : "Error message shown when downloading dives from the dive computer fails with no specific reason.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tauchgänge konnten nicht heruntergeladen werden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to download dives"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudieron descargar las inmersiones"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Échec du téléchargement des plongées"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kunne ikke laste ned dykk"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Downloaden van duiken mislukt"
-          }
-        }
-      }
-    },
     "Family" : {
       "comment" : "Taxonomic rank",
       "localizations" : {
@@ -34677,49 +33939,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snelle opstijging (10-18 m/min)"
-          }
-        }
-      }
-    },
-    "Favourite Sites" : {
-      "comment" : "A heading for the user's top-visited websites.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lieblingsstandorte"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Favourite Sites"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puntos favoritos"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sites favoris"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Favorittsteder"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Favoriete duiklocaties"
           }
         }
       }
@@ -59566,49 +58785,6 @@
         }
       }
     },
-    "Open-source library for communicating with dive computers. Provides the low-level protocol support for downloading dive data from a wide range of hardware." : {
-      "comment" : "A description of the \"libdivecomputer\" library.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open-Source-Bibliothek zur Kommunikation mit Tauchcomputern. Bietet Low-Level-Protokollunterstützung für das Herunterladen von Tauchgangsdaten von einer Vielzahl von Geräten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open-source library for communicating with dive computers. Provides the low-level protocol support for downloading dive data from a wide range of hardware."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Biblioteca de código abierto para comunicarse con computadoras de buceo. Proporciona la compatibilidad de protocolo de bajo nivel para descargar datos de inmersión de una amplia gama de dispositivos."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bibliothèque open source pour communiquer avec les ordinateurs de plongée. Fournit la prise en charge du protocole bas niveau pour télécharger les données de plongée depuis une large gamme de matériel."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bibliotek med åpen kildekode for kommunikasjon med dykkecomputere. Gir protokollstøtten på lavt nivå for nedlasting av dykkedata fra et bredt utvalg maskinvare."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open-sourcebibliotheek voor communicatie met duikcomputers. Biedt ondersteuning voor het laag-niveau-protocol om duikgegevens van een breed scala aan apparaten te downloaden."
-          }
-        }
-      }
-    },
     "Open-source library for communicating with dive computers. Provides the low-level protocol support for downloading dive data from a wide range of hardware. Licensed under the [GNU LGPL 2.1 or later](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html); the complete source code used by BlueDive is published in the [BlueDive repository](https://github.com/houle988/BlueDive/tree/main/Packages/DiveComputerKit/Sources/CLibDiveComputer)." : {
       "localizations" : {
         "de" : {
@@ -66335,43 +65511,6 @@
         }
       }
     },
-    "Replaces each dive's equipment with the checked items. Check none to clear it." : {
-      "comment" : "A description of the gear section of the Bulk Edit Fields page.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Ersetzt die Ausrüstung jedes Tauchgangs durch die markierten Teile. Markiere keines, um sie zu löschen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Reemplaza el equipo de cada inmersión por los artículos marcados. No marques ninguno para borrarlo."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remplace l'équipement de chaque plongée par les articles cochés. N'en cochez aucun pour l'effacer."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Erstatter utstyret på hvert dykk med de avkryssede delene. Kryss av ingen for å fjerne det."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vervangt de uitrusting van elke duik door de aangevinkte items. Vink niets aan om ze te wissen."
-          }
-        }
-      }
-    },
     "Replaces each dive's equipment with the checked items. Inactive items already on a dive are kept. Check none to clear the others." : {
       "comment" : "A description of the gear section of the Bulk Edit Fields page.",
       "isCommentAutoGenerated" : true,
@@ -69709,49 +68848,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Zoek op locatie, buddy, land of tag. Filter op datum, diepte, gastype, beoordeling en meer."
-          }
-        }
-      }
-    },
-    "Search by site, buddy, country, or tag. Filter by year, depth, gas type, rating, and more." : {
-      "comment" : "Description of a feature on the \"Search & Organize\" page of the Welcome Wizard, focusing on the search and filtering capabilities.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suche nach Tauchplatz, Tauchpartner, Land oder Tag. Filtere nach Jahr, Tiefe, Gasart, Bewertung und mehr."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search by site, buddy, country, or tag. Filter by year, depth, gas type, rating, and more."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Busca por punto de inmersión, compañero, país o etiqueta. Filtra por año, profundidad, tipo de gas, valoración y más."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recherchez par site, binôme, pays ou étiquette. Filtrez par année, profondeur, type de gaz, note et bien plus encore."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Søk etter dykkested, buddy, land eller etikett. Filtrer etter år, dybde, gasstype, vurdering og mer."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zoek op locatie, buddy, land of tag. Filter op jaar, diepte, gastype, beoordeling en meer."
           }
         }
       }
@@ -74948,49 +74044,6 @@
         }
       }
     },
-    "Some dive computers (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) report all configured gas slots even when only one was used. When enabled, phantom tanks are filtered out. Disable if you carry configured-but-unused tanks (e.g. pony bottle, bailout)." : {
-      "comment" : "A description of the filtering of phantom tanks.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manche Tauchcomputer (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) melden alle konfigurierten Gasplätze, auch wenn nur einer genutzt wurde. Wenn aktiviert, werden Phantomflaschen herausgefiltert. Deaktivieren, wenn du konfigurierte, aber unbenutzte Flaschen mitführst (z. B. Ponyflasche, Bailout)."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some dive computers (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) report all configured gas slots even when only one was used. When enabled, phantom tanks are filtered out. Disable if you carry configured-but-unused tanks (e.g. pony bottle, bailout)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Algunas computadoras de buceo (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) informan de todas las ranuras de gas configuradas aunque solo se haya usado una. Si se activa, se filtran las botellas fantasma. Desactívalo si llevas botellas configuradas pero no utilizadas (p. ej., pony, bailout)."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Certains ordinateurs de plongée (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) signalent tous les emplacements de gaz configurés même lorsqu'un seul a été utilisé. Lorsqu'il est activé, les cylindres fantômes sont filtrés. Désactivez si vous portez des cylindres configurés mais non utilisés (p. ex. cylindre de secours, bail-out)."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noen dykkecomputere (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) rapporterer alle konfigurerte gassplasser selv om bare én ble brukt. Når dette er på, filtreres fantomflasker bort. Slå av hvis du har med konfigurerte, men ubrukte flasker (f.eks. ponniflaske, bailout)."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sommige duikcomputers (Aqualung, Oceanic, Sherwood, HW OSTC, Cressi, DeepSix, Deepblu, Oceans, McLean) geven alle geconfigureerde tanks weer, zelfs als er maar één is gebruikt. Als deze optie is ingeschakeld, worden ongebruikte tanks weggefilterd. Schakel deze optie uit als je geconfigureerde maar ongebruikte tanks bij je hebt (bijv. ponyfles, bailout)."
-          }
-        }
-      }
-    },
     "Some dive sites could not be looked up (offline, or too many requests). Try again in a few minutes." : {
       "comment" : "A message that appears when some dive sites could not be looked up.",
       "isCommentAutoGenerated" : true,
@@ -77872,49 +76925,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "De drukmetingen van %@ en %@ verwisselen? Ook de begin- en einddruk worden verwisseld; elke tank behoudt zijn gas."
-          }
-        }
-      }
-    },
-    "Swift wrapper around libdivecomputer, enabling native integration with Apple platforms for dive computer communication." : {
-      "comment" : "A description of the LibDC-Swift library.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swift-Wrapper um libdivecomputer, der eine native Integration mit Apple-Plattformen für die Kommunikation mit Tauchcomputern ermöglicht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swift wrapper around libdivecomputer, enabling native integration with Apple platforms for dive computer communication."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoltorio en Swift de libdivecomputer que permite la integración nativa con las plataformas de Apple para la comunicación con computadoras de buceo."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enveloppe Swift autour de libdivecomputer, permettant une intégration native avec les plateformes Apple pour la communication avec les ordinateurs de plongée."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swift-omslag rundt libdivecomputer som gir innebygd integrasjon med Apple-plattformer for kommunikasjon med dykkecomputere."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Een Swift-wrapper rond libdivecomputer, die native integratie met Apple-platforms mogelijk maakt voor communicatie met duikcomputers."
           }
         }
       }
@@ -81624,43 +80634,6 @@
         }
       }
     },
-    "The selected dives already have these values." : {
-      "comment" : "The text that appears in the alert when the user tries to apply changes to dives that already have the same values.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Die ausgewählten Tauchgänge haben diese Werte bereits."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Las inmersiones seleccionadas ya tienen estos valores."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les plongées sélectionnées ont déjà ces valeurs."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "De valgte dykkene har allerede disse verdiene."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "De geselecteerde duiken hebben deze waarden al."
-          }
-        }
-      }
-    },
     "The selected dives no longer exist." : {
       "comment" : "A message displayed when the dives being edited no longer exist.",
       "isCommentAutoGenerated" : true,
@@ -82542,43 +81515,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Deze duiken behouden de tijd die ze nu tonen."
-          }
-        }
-      }
-    },
-    "These dives show a time that is not their dive site's local time: the dive computer's clock was probably not set to the site's time zone (for example, left on home time during a trip)." : {
-      "comment" : "A description of the Dive Computer Clock.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Diese Tauchgänge zeigen eine Uhrzeit, die nicht die Ortszeit ihres Tauchplatzes ist: Die Uhr des Tauchcomputers war wahrscheinlich nicht auf die Zeitzone des Tauchplatzes eingestellt (zum Beispiel während einer Reise auf der Zeit von zu Hause gelassen)."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Estas inmersiones muestran una hora que no es la hora local de su punto de inmersión: el reloj de la computadora de buceo probablemente no estaba configurado con la zona horaria del punto (por ejemplo, se dejó con la hora de casa durante un viaje)."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ces plongées affichent une heure qui n'est pas l'heure locale de leur site de plongée : l'horloge de l'ordinateur de plongée n'était probablement pas réglée sur le fuseau horaire du site (par exemple, laissée à l'heure de chez vous pendant un voyage)."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Disse dykkene viser et klokkeslett som ikke er dykkestedets lokale tid: Klokken på dykkecomputeren var trolig ikke satt til dykkestedets tidssone (for eksempel latt stå på hjemmetid under en reise)."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Deze duiken tonen een tijd die niet de plaatselijke tijd van hun duiklocatie is: de klok van de duikcomputer stond waarschijnlijk niet op de tijdzone van de duiklocatie (bijvoorbeeld tijdens een reis op de tijd van thuis gelaten)."
           }
         }
       }
@@ -85836,43 +84772,6 @@
         }
       }
     },
-    "Turn on a field to change it on every selected dive. Fields left off keep each dive's own value. A field turned on and left empty is cleared." : {
-      "comment" : "A description of the fields that can be edited in the Bulk Edit Dives sheet.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aktiviere ein Feld, um es bei jedem ausgewählten Tauchgang zu ändern. Deaktivierte Felder behalten den Wert jedes Tauchgangs. Ein aktiviertes, leeres Feld wird gelöscht."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Activa un campo para cambiarlo en cada inmersión seleccionada. Los campos desactivados conservan el valor de cada inmersión. Un campo activado y vacío se borra."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activez un champ pour le modifier sur chaque plongée sélectionnée. Les champs désactivés conservent la valeur de chaque plongée. Un champ activé et laissé vide est effacé."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Slå på et felt for å endre det på hvert valgte dykk. Felt som er av, beholder hvert dykks egen verdi. Et felt som er på og står tomt, blir tømt."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zet een veld aan om het bij elke geselecteerde duik te wijzigen. Velden die uit blijven, behouden de waarde van elke duik. Een veld dat aan staat en leeg blijft, wordt gewist."
-          }
-        }
-      }
-    },
     "Turn on a field to change it on every selected dive. Fields left off keep each dive's own value. A text field turned on and left empty is cleared; numbers and GPS coordinates use Clear." : {
       "comment" : "A description of the fields that can be changed in the Bulk Edit Fields page.",
       "isCommentAutoGenerated" : true,
@@ -85983,43 +84882,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wordt automatisch uitgeschakeld 24 uur nadat je dit hebt ingeschakeld."
-          }
-        }
-      }
-    },
-    "Turns on the site fields below and fills them from the chosen site." : {
-      "comment" : "A description of the action of the button.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Aktiviert die Platzfelder unten und füllt sie mit den Angaben des gewählten Tauchplatzes."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Activa los campos del punto de inmersión de abajo y los rellena con el punto elegido."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Active les champs du site ci-dessous et les remplit à partir du site choisi."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Slår på stedsfeltene nedenfor og fyller dem ut fra det valgte dykkestedet."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zet de locatievelden hieronder aan en vult ze met de gekozen duiklocatie."
           }
         }
       }
@@ -93234,49 +92096,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "XML Export"
-          }
-        }
-      }
-    },
-    "Year" : {
-      "comment" : "Title of a filter section that filters dives by the year they were completed.",
-      "extractionState" : "stale",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jahr"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Year"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Año"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Année"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "År"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jaar"
           }
         }
       }
