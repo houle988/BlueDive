@@ -60,3 +60,40 @@ struct SyncedDive: Equatable, Identifiable {
     let id: PersistentIdentifier
     let isNew: Bool
 }
+
+// MARK: - Synced Dive Computer
+
+/// The dive computer of the last import, for the Dive Computer card on the completed screen:
+/// for a computer that is not in Equipment, it saves this download's new dives for a diver and
+/// adds the computer to Equipment for that diver, so its next downloads are saved for them too.
+/// Captured when the import ends, since the selected device is cleared then.
+struct SyncedComputer: Equatable {
+    /// The catalog name of its model, else the known device's own name, else the raw advertised
+    /// name (never its display name, which resolves models sharing a model number to the first;
+    /// see `syncedComputerIdentity`). Shown through `syncedComputerDisplayName`.
+    let name: String
+    /// Its catalog model as its known device records it (auto-detected or chosen in Search
+    /// Devices), for Equipment's manufacturer and model; nil when unknown.
+    let catalogModel: ComputerModel?
+    /// The serial as DiveComputerKit reports it (a real one, never a placeholder).
+    let storedSerial: String
+    let family: DeviceFamily?
+    /// The diver the import saved the dives for ("" without one).
+    let diverName: String
+    /// The dives the import added (not the ones downloaded again), by persistent ID.
+    let newDiveIDs: [PersistentIdentifier]
+    /// The dive created from the download's first dive, when it was new: the only one whose
+    /// surface interval depends on the diver (`BluetoothBatchSequencing.assign`).
+    let firstNewDiveOfDownload: PersistentIdentifier?
+}
+
+/// What the Dive Computer card did, shown in its place once done.
+struct ComputerCardResult: Equatable {
+    /// The diver the computer was added for.
+    let diverName: String
+    /// How many of the download's new dives were saved for that diver.
+    let savedDiveCount: Int
+    /// Whether the card added the computer to Equipment (false: it was added elsewhere since the
+    /// import, and the card only saved the new dives for its diver).
+    var addedToEquipment = true
+}

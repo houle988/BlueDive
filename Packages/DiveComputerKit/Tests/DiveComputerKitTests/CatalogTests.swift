@@ -67,6 +67,21 @@ struct CatalogConsistencyTests {
         }
     }
 
+    /// Every catalog model's name begins with its descriptor's vendor, so BlueDive can fill a
+    /// computer's manufacturer and model in Equipment from it (issue #162).
+    @Test func everyModelHasManufacturerAndProductName() {
+        for model in DeviceCatalog.supportedModels {
+            #expect(model.manufacturer != nil && model.productName != nil,
+                    "\(model.name) does not begin with its libdivecomputer vendor")
+        }
+        let tern = DeviceCatalog.model(named: "Shearwater Tern TX")
+        #expect(tern?.manufacturer == "Shearwater" && tern?.productName == "Tern TX")
+        let console = DeviceCatalog.model(named: "Scubapro G2 Console")
+        #expect(console?.manufacturer == "Scubapro" && console?.productName == "G2 Console")
+        #expect(DeviceCatalog.model(named: "Shearwater NERD 2")?.productName == "NERD 2")
+        #expect(ComputerModel(name: "Unknown Brand X", family: .shearwaterPetrel, modelID: 9).manufacturer == nil)
+    }
+
     /// Every BLE descriptor of a supported family is in the catalog: the tripwire for
     /// devices added upstream (Sources/CLibDiveComputer/UPSTREAM.md, sync step 5).
     @Test func everyBLEDescriptorIsInCatalog() {

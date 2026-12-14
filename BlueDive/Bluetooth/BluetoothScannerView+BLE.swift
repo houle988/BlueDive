@@ -233,6 +233,10 @@ extension BluetoothScannerView {
 
         clearCutoffResults()
         syncedDives = []
+        syncedComputer = nil
+        computerCardResult = nil
+        computerCardError = nil
+        invalidateSyncedResults()
 
         let deviceName = peripheral.name ?? "Unknown Device"
         let deviceAddress = peripheral.identifier.uuidString
@@ -561,6 +565,13 @@ extension BluetoothScannerView {
             if !downloaded.isEmpty || cutoff != nil {
                 persistFingerprintRecord(for: selectedDevice)
             }
+            // No new dive, but a computer that is not in Equipment can still be added from the
+            // Dive Computer card (e.g. one whose earlier dives were saved without a diver).
+            let stored = selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString) }
+            let serial = stored?.serial?.trimmingCharacters(in: .whitespacesAndNewlines)
+            captureSyncedComputer(serial: serial, family: stored?.family,
+                                  diverName: resolveGearDiverName(forSerial: serial, in: modelContext),
+                                  newDiveIDs: [], firstNewDiveOfDownload: nil)
             selectedDevice = nil
             syncState = .completed(imported: 0, merged: 0, skipped: 0)
         } else {

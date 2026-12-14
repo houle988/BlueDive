@@ -68,6 +68,20 @@ struct BluetoothScannerView: View {
     @State var pendingWeatherFetch: PendingWeatherFetch?
     /// The dives the last import added or updated, listed on the completed screen.
     @State var syncedDives: [SyncedDive] = []
+    /// The dive computer of the last import, for the Dive Computer card on the completed screen
+    /// (nil: no card). With it, the card's diver (a known diver's row, or a new name typed, which
+    /// takes precedence) and what it did once the computer was added to Equipment.
+    @State var syncedComputer: SyncedComputer?
+    @State var computerDiverName: String = ""
+    @State var computerNewDiverName: String = ""
+    @State var computerCardResult: ComputerCardResult?
+    @State var computerCardError: String?
+    /// The completed screen's fetched synced dives and the card's pending dive count, kept
+    /// between redraws (typing a diver name redraws the screen) and cleared on any change.
+    @State var syncedResultsCache = SyncedResultsCache()
+    /// Bumped when the cache is cleared by a change seen after a redraw (`invalidateSyncedResults`),
+    /// so the screen redraws and fetches again.
+    @State var syncedResultsVersion = 0
     @Environment(\.scenePhase) var scenePhase
 
     /// Screen stays awake during a sync, and while the weather fetch runs after the import:
@@ -82,6 +96,9 @@ struct BluetoothScannerView: View {
     @State var downloadAllDives: Bool = false
     @AppStorage("filterUnusedTanks") var filterUnusedTanks: Bool = UserPreferences.Defaults.filterUnusedTanks
     @AppStorage("syncDeviceClock") var syncDeviceClock: Bool = true
+    /// For the Dive Computer card: saving dives for a diver renumbers both divers' dives when
+    /// Auto Sequence is on, as Move to Diver does.
+    @AppStorage("autoSequenceEnabled") var autoSequenceEnabled = UserPreferences.Defaults.autoSequenceEnabled
     /// The app-wide diver filter. Read only as a fallback hint when seeding the import cutoff
     /// for a device whose owning diver cannot be resolved; nothing here writes to it.
     @AppStorage(DiverFilter.storageKey) var selectedDiver: String = ""

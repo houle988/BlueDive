@@ -378,6 +378,35 @@ func resolveGearDiverName(forSerial computerSerial: String?, in context: ModelCo
     return ""
 }
 
+/// Where a dive computer stands in Equipment, for the Bluetooth sync results' Dive Computer card.
+enum EquipmentComputerStatus: Equatable {
+    /// No Equipment computer has its serial: the card offers to add it.
+    case notInEquipment
+    /// Equipment computers have its serial but none has a diver, so `resolveGearDiverName`
+    /// gives none: its dives are saved without a diver.
+    case noDiver
+    /// Equipment computers with its serial name different divers, so `resolveGearDiverName`
+    /// gives none: its dives are saved without a diver until all but one diver are removed.
+    case conflictingDivers
+    /// Its dives are saved for this diver.
+    case diver(String)
+}
+
+/// The Equipment status of the computer with this serial, among the Equipment computers' serials
+/// and diver names (category "Computer", inactive ones included). The same matching as
+/// `resolveGearDiverName`, which gives "" both for no match and for a match without a diver: the
+/// card tells them apart, since only a computer that is not in Equipment can be added.
+func equipmentComputerStatus(forSerial computerSerial: String,
+                             computers: [(serialNumber: String?, diverName: String)]) -> EquipmentComputerStatus {
+    let wanted = computerSerial.trimmingCharacters(in: .whitespaces).lowercased()
+    guard !wanted.isEmpty else { return .notInEquipment }
+    let matches = computers.filter { gearComputerSerialKeys($0.serialNumber ?? "").contains(wanted) }
+    guard !matches.isEmpty else { return .notInEquipment }
+    let names = Set(matches.map { $0.diverName.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+    if names.count == 1, let name = names.first { return .diver(name) }
+    return names.isEmpty ? .noDiver : .conflictingDivers
+}
+
 // MARK: - Diver Sources Feeder
 
 /// Feeds DiveStore's diver-name list (`store.cachedUniqueDivers`) from gear,

@@ -133,8 +133,6 @@ struct MoveDiverSheet: View {
         }
     }
 
-    /// Selectable diver row laid out like the edit sheets' icon rows: a fixed-width
-    /// coloured icon, the name, and a checkmark on the selected diver.
     private func diverRow<Title: View>(
         icon: String,
         iconColor: Color,
@@ -142,24 +140,7 @@ struct MoveDiverSheet: View {
         action: @escaping () -> Void,
         @ViewBuilder title: () -> Title
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .foregroundStyle(iconColor)
-                    .frame(width: 24)
-                title()
-                    .foregroundStyle(.primary)
-                Spacer()
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.cyan)
-                        .accessibilityHidden(true)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        DiverChoiceRow(icon: icon, iconColor: iconColor, isSelected: isSelected, action: action, title: title)
     }
 
     private func save() {
@@ -176,5 +157,46 @@ struct MoveDiverSheet: View {
         }
         store.commit(dive, affects: .list)
         dismiss()
+    }
+}
+
+/// Selectable diver row laid out like the edit sheets' icon rows: a fixed-width coloured icon,
+/// the name, and a checkmark on the selected diver. Shared by Move to Diver and the Bluetooth
+/// sync results' Dive Computer card.
+struct DiverChoiceRow<Title: View>: View {
+    let icon: String
+    let iconColor: Color
+    let isSelected: Bool
+    let action: () -> Void
+    let title: Title
+
+    init(icon: String, iconColor: Color, isSelected: Bool, action: @escaping () -> Void,
+         @ViewBuilder title: () -> Title) {
+        self.icon = icon
+        self.iconColor = iconColor
+        self.isSelected = isSelected
+        self.action = action
+        self.title = title()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .foregroundStyle(iconColor)
+                    .frame(width: 24)
+                title
+                    .foregroundStyle(.primary)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.cyan)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

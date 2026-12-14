@@ -836,6 +836,27 @@ enum DiveImportMapper {
         downloaded.datetime.addingTimeInterval(downloaded.reportedDivetime ?? downloaded.divetime)
     }
 
+    /// The stored surface interval of a downloaded dive starting at `start`, after a previous
+    /// dive ending at `previousEnd` ("0h 00m" without one), and whether the dive is repetitive
+    /// (less than 24 hours after it). Shared by `makeDive` and by saving a download's new dives
+    /// for a diver afterwards (`BluetoothBatchSequencing`), so both store the same value.
+    static func surfaceInterval(from previousEnd: Date?, to start: Date) -> (text: String, isRepetitive: Bool) {
+        guard let previousEnd else { return ("0h 00m", false) }
+        let intervalSeconds = start.timeIntervalSince(previousEnd)
+        // Int(exactly:), never Int(_:), which traps on a non-finite or huge value.
+        guard intervalSeconds > 0, let totalMinutes = Int(exactly: (intervalSeconds / 60).rounded(.towardZero)) else {
+            return ("0h 00m", false)
+        }
+        let days    = totalMinutes / 1440
+        let hours   = (totalMinutes % 1440) / 60
+        let minutes = totalMinutes % 60
+        let text = days > 0
+            ? "\(days)d \(hours)h \(String(format: "%02d", minutes))m"
+            : "\(hours)h \(String(format: "%02d", minutes))m"
+        // A dive is repetitive if the surface interval is less than 24 hours (1440 minutes)
+        return (text, totalMinutes < 1440)
+    }
+
     /// A new logbook dive from a downloaded dive.
     static func makeDive(from downloaded: DiveData, diveNumber: Int, previousDiveEndTime: Date?, diverName: String,
                          context: DiveImportContext) -> Dive {
@@ -948,30 +969,7 @@ enum DiveImportMapper {
         let cnsValue: Double? = diveData.cns ?? diveData.profile.last(where: { $0.cns != nil })?.cns
 
         // Calculate surface interval from previous dive end time
-        let surfaceIntervalString: String
-        var isRepetitiveDive = false
-        if let previousEnd = previousDiveEndTime {
-            let intervalSeconds = diveData.datetime.timeIntervalSince(previousEnd)
-            // Int(exactly:), never Int(_:), which traps on a non-finite or huge value.
-            if intervalSeconds > 0, let totalMinutes = Int(exactly: (intervalSeconds / 60).rounded(.towardZero)) {
-                let days    = totalMinutes / 1440
-                let hours   = (totalMinutes % 1440) / 60
-                let minutes = totalMinutes % 60
-
-                if days > 0 {
-                    surfaceIntervalString = "\(days)d \(hours)h \(String(format: "%02d", minutes))m"
-                } else {
-                    surfaceIntervalString = "\(hours)h \(String(format: "%02d", minutes))m"
-                }
-
-                // A dive is repetitive if the surface interval is less than 24 hours (1440 minutes)
-                isRepetitiveDive = totalMinutes < 1440
-            } else {
-                surfaceIntervalString = "0h 00m"
-            }
-        } else {
-            surfaceIntervalString = "0h 00m"
-        }
+        let (surfaceIntervalString, isRepetitiveDive) = surfaceInterval(from: previousDiveEndTime, to: diveData.datetime)
 
         // Create the dive
         let dive = Dive(
