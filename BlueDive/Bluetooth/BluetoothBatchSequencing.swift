@@ -73,4 +73,25 @@ enum BluetoothBatchSequencing {
             first.isRepetitiveDive = interval.isRepetitive
         }
     }
+
+    /// The fields `assign` writes, kept before it runs so a failed save can put back exactly
+    /// these dives' values without `rollback()`, which would also discard any other unsaved
+    /// change of the main context.
+    struct AssignedValues {
+        private let values: [(dive: Dive, diverName: String, diveNumber: Int?,
+                              surfaceInterval: String, isRepetitive: Bool)]
+
+        init(_ dives: [Dive]) {
+            values = dives.map { ($0, $0.diverName, $0.diveNumber, $0.surfaceInterval, $0.isRepetitiveDive) }
+        }
+
+        func restore() {
+            for value in values where !value.dive.isDeleted && value.dive.modelContext != nil {
+                value.dive.diverName = value.diverName
+                value.dive.diveNumber = value.diveNumber
+                value.dive.surfaceInterval = value.surfaceInterval
+                value.dive.isRepetitiveDive = value.isRepetitive
+            }
+        }
+    }
 }

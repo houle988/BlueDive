@@ -88,6 +88,59 @@ struct SyncedComputerCardTests {
         #expect(record.catalogModel == nil)
     }
 
+    // MARK: - Model chosen for the dives' name
+
+    private static let tern = DeviceCatalog.model(named: "Shearwater Tern")
+    private static let ternTX = DeviceCatalog.model(named: "Shearwater Tern TX")
+
+    /// This session's model override wins over the known device's record.
+    @Test func overrideBeatsTheRecordedModel() throws {
+        let override = try #require(Self.ternTX)
+        let recorded = try #require(Self.tern)
+        let chosen = DeviceFingerprint.chosenModel(
+            override: override, recorded: recorded, storedFamily: .shearwaterPetrel, storedModelID: 12)
+        #expect(chosen?.name == "Shearwater Tern TX")
+    }
+
+    /// A Tern TX recorded on the known device names the dives "Tern TX", not the first model
+    /// sharing its number ("Tern"); likewise a G2 Console.
+    @Test func recordedModelNamesSiblingModels() throws {
+        let ternTX = try #require(Self.ternTX)
+        #expect(DeviceFingerprint.chosenModel(
+            override: nil, recorded: ternTX, storedFamily: ternTX.family, storedModelID: ternTX.modelID)?.name
+            == "Shearwater Tern TX")
+        let console = try #require(DeviceCatalog.model(named: "Scubapro G2 Console"))
+        #expect(DeviceFingerprint.chosenModel(
+            override: nil, recorded: console, storedFamily: console.family, storedModelID: console.modelID)?.name
+            == "Scubapro G2 Console")
+    }
+
+    /// A record of another model number or family (left by another computer) is not used.
+    @Test func recordOfAnotherModelIsIgnored() throws {
+        let ternTX = try #require(Self.ternTX)
+        #expect(DeviceFingerprint.chosenModel(
+            override: nil, recorded: ternTX, storedFamily: ternTX.family, storedModelID: ternTX.modelID + 1) == nil)
+        #expect(DeviceFingerprint.chosenModel(
+            override: nil, recorded: ternTX, storedFamily: .uwatecSmart, storedModelID: ternTX.modelID) == nil)
+    }
+
+    /// An override the computer contradicted (it reported another model number of its family)
+    /// is not used; the record, when it matches, is.
+    @Test func overrideOfAnotherModelIsIgnored() throws {
+        let ternTX = try #require(Self.ternTX)
+        let tern = try #require(Self.tern)
+        #expect(DeviceFingerprint.chosenModel(
+            override: ternTX, recorded: nil, storedFamily: ternTX.family, storedModelID: ternTX.modelID + 1) == nil)
+        #expect(DeviceFingerprint.chosenModel(
+            override: ternTX, recorded: tern, storedFamily: .uwatecSmart, storedModelID: ternTX.modelID) == nil)
+    }
+
+    /// Nothing chosen or recorded: nil, so the import keeps naming the dives as before.
+    @Test func nothingKnownGivesNoChoice() {
+        #expect(DeviceFingerprint.chosenModel(
+            override: nil, recorded: nil, storedFamily: .shearwaterPetrel, storedModelID: 12) == nil)
+    }
+
     // MARK: - Saving the new dives for a diver
 
     @Test func newDivesTakeTheDiversNextNumbersAndSurfaceInterval() throws {
@@ -140,6 +193,28 @@ struct SyncedComputerCardTests {
 
         #expect(new.diveNumber == 1)
         #expect(new.surfaceInterval == "0h 00m" && !new.isRepetitiveDive)
+    }
+
+    /// A failed save puts back exactly what `assign` wrote, leaving other dives' edits alone.
+    @Test func assignedValuesAreRestoredAfterAFailedSave() throws {
+        let context = try makeContext()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        context.insert(dive(number: 6, diver: "Ann", at: start - 86_400))
+        let new = dive(number: 1, diver: "", at: start, surfaceInterval: "1h 10m", repetitive: true)
+        let other = dive(number: 9, diver: "Bob", at: start - 3600)
+        context.insert(new)
+        context.insert(other)
+        try context.save()
+        other.siteName = "Unsaved edit"
+
+        let previous = BluetoothBatchSequencing.AssignedValues([new])
+        BluetoothBatchSequencing.assign([new], toDiver: "Ann", firstOfDownload: new.persistentModelID, in: context)
+        #expect(new.diverName == "Ann" && new.diveNumber == 7)
+        previous.restore()
+
+        #expect(new.diverName == "" && new.diveNumber == 1)
+        #expect(new.surfaceInterval == "1h 10m" && new.isRepetitiveDive)
+        #expect(other.siteName == "Unsaved edit")
     }
 
     @Test func surfaceIntervalMatchesTheImports() {

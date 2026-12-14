@@ -105,14 +105,14 @@ struct MoveDiverSheet: View {
 
     private var selectDiverSection: some View {
         Section {
-            diverRow(icon: "person.slash", iconColor: .secondary, isSelected: resolvedName.isEmpty) {
+            DiverChoiceRow(icon: "person.slash", iconColor: .secondary, isSelected: resolvedName.isEmpty) {
                 targetName = ""
             } title: {
                 Text("No diver")
             }
 
             ForEach(store.cachedUniqueDivers, id: \.self) { name in
-                diverRow(icon: "person", iconColor: .cyan, isSelected: resolvedName == name) {
+                DiverChoiceRow(icon: "person", iconColor: .cyan, isSelected: resolvedName == name) {
                     targetName = name
                 } title: {
                     Text(verbatim: name)
@@ -131,16 +131,6 @@ struct MoveDiverSheet: View {
         } header: {
             MenuSectionHeader(title: "Add new diver", icon: "person.badge.plus", color: .green)
         }
-    }
-
-    private func diverRow<Title: View>(
-        icon: String,
-        iconColor: Color,
-        isSelected: Bool,
-        action: @escaping () -> Void,
-        @ViewBuilder title: () -> Title
-    ) -> some View {
-        DiverChoiceRow(icon: icon, iconColor: iconColor, isSelected: isSelected, action: action, title: title)
     }
 
     private func save() {

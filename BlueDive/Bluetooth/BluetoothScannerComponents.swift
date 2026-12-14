@@ -474,8 +474,7 @@ struct ModelPickerSheet: View {
 
 /// One dive added or updated by a Bluetooth import, on the sync results screen.
 struct SyncedDiveRow: View {
-    let dive: Dive
-    let isNew: Bool
+    let item: SyncedDiveItem
 
     @Environment(\.locale) private var locale
     private let prefs = UserPreferences.shared
@@ -484,24 +483,24 @@ struct SyncedDiveRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    if let number = dive.diveNumber {
+                    if let number = item.diveNumber {
                         // Same form as the dive list, with the region's grouping separator.
                         Text(verbatim: "#" + Double(number).localizedString(decimals: 0))
                             .font(.headline)
                             .foregroundStyle(.cyan)
                     }
-                    Text(verbatim: dive.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(dive.importTimeZone)))
+                    Text(verbatim: item.timestamp.formatted(.dateTime.day().month().year().hour().minute().locale(locale).inTimeZone(item.importTimeZone)))
                         .font(.headline)
                 }
 
-                let site = dive.siteName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let site = item.siteName.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !site.isEmpty {
                     Text(verbatim: site)
                         .font(.subheadline)
                         .lineLimit(1)
                 }
 
-                Text(verbatim: dive.displayMaxDepth.localizedString(decimals: 1) + prefs.depthUnit.symbol + " · " + dive.formattedDuration)
+                Text(verbatim: item.displayMaxDepth.localizedString(decimals: 1) + prefs.depthUnit.symbol + " · " + item.formattedDuration)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -516,7 +515,7 @@ struct SyncedDiveRow: View {
     @ViewBuilder
     private var badge: some View {
         // Own keys: the badge agrees with "dive" (fr-CA "Nouvelle", "Mise à jour").
-        if isNew {
+        if item.isNew {
             badgeLabel(NSLocalizedString("New (synced dive)", bundle: .forAppLanguage(), value: "New", comment: "Badge on a dive the Bluetooth sync just added to the logbook."), color: .green)
         } else {
             badgeLabel(NSLocalizedString("Updated (synced dive)", bundle: .forAppLanguage(), value: "Updated", comment: "Badge on an existing dive the Bluetooth sync just refreshed with the dive computer's data (Download All Dives)."), color: .blue)

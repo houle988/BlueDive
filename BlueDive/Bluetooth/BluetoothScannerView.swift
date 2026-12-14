@@ -130,6 +130,10 @@ struct BluetoothScannerView: View {
     /// A backup dive computer was tapped while Sync device clock is off: nothing to do.
     @State var backupWithoutClockSync: String?
     @State var modelOverrides: [String: ComputerModel] = [:]
+    /// Identifiers whose override was set only to open a known device found under a new
+    /// identifier (the first model with its family and number, not the user's pick); removed with
+    /// the pending seed, and never taken as the model the user chose.
+    @State var seededOverrideUUIDs: Set<String> = []
     @State var peripheralForModelPicker: DiscoveredDevice?
     @State var showInfo = false
     @State var peripheralPendingReassociation: DiscoveredDevice?

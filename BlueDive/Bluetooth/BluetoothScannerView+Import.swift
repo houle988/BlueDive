@@ -251,7 +251,7 @@ extension BluetoothScannerView {
     /// the form the computer shows (`DiveComputerSerial.displayText`): `gearComputerSerialKeys`
     /// still matches it with the stored form, and a file import (MacDive writes some computers'
     /// serials in decimal) matches it too. The computer and the dives are saved together, and
-    /// neither is kept if the save fails.
+    /// neither is kept if the save fails (only this card's changes are undone).
     func addSyncedComputerToEquipment() {
         guard let computer = syncedComputer, computerCardResult == nil,
               equipmentComputerStatus(forSerial: computer.storedSerial,
@@ -273,6 +273,7 @@ extension BluetoothScannerView {
         // Re-checked: a dive may have been deleted (here or on another device), or given a
         // diver, since the import.
         let savedDives = unassignedNewDives(of: computer)
+        let previousValues = BluetoothBatchSequencing.AssignedValues(savedDives)
         BluetoothBatchSequencing.assign(savedDives, toDiver: diver,
                                         firstOfDownload: computer.firstNewDiveOfDownload, in: modelContext)
 
@@ -280,8 +281,10 @@ extension BluetoothScannerView {
             try modelContext.save()
         } catch {
             Self.logger.error("Adding the dive computer to Equipment failed: \(error.localizedDescription)")
-            // Discards the pending insert and dive changes: save() does not roll them back.
-            modelContext.rollback()
+            // Undoes only this card's changes (save() does not): the unsaved computer and the
+            // dives' values. Other unsaved edits of the main context are kept.
+            modelContext.delete(gear)
+            previousValues.restore()
             computerCardError = String(format: NSLocalizedString("The dive computer could not be added: %@", bundle: .forAppLanguage(), value: "The dive computer could not be added: %@", comment: "Error on the Bluetooth sync results when adding the dive computer to Equipment fails. %@ is the system error description."), error.localizedDescription)
             return
         }
@@ -307,14 +310,15 @@ extension BluetoothScannerView {
         else { return }
         let dives = unassignedNewDives(of: computer)
         guard !dives.isEmpty else { return }
+        let previousValues = BluetoothBatchSequencing.AssignedValues(dives)
         BluetoothBatchSequencing.assign(dives, toDiver: diver,
                                         firstOfDownload: computer.firstNewDiveOfDownload, in: modelContext)
         do {
             try modelContext.save()
         } catch {
             Self.logger.error("Saving the new dives for the Equipment diver failed: \(error.localizedDescription)")
-            // Discards the pending dive changes: save() does not roll them back.
-            modelContext.rollback()
+            // Undoes only these dives' changes (save() does not); other unsaved edits are kept.
+            previousValues.restore()
             computerCardError = String(format: NSLocalizedString("The dives could not be saved: %@", bundle: .forAppLanguage(), value: "The dives could not be saved: %@", comment: "Error on the Bluetooth sync results when saving the new dives for the dive computer's diver fails. %@ is the system error description."), error.localizedDescription)
             return
         }
@@ -381,25 +385,20 @@ extension BluetoothScannerView {
 
     /// The name and catalog model of the dive computer just downloaded, for the Dive Computer
     /// card and the Equipment item it adds; read before `selectedDevice` is cleared and after
-    /// `persistFingerprintRecord`. The model is this session's model override (always applied,
-    /// as `persistFingerprintRecord` does; a sync with nothing new does not write it to the known
-    /// device), else the one its known device records (auto-detected, or chosen in Search Devices
-    /// or Edit Dive Computer: `DeviceFingerprint.catalogModel`), else the only catalog model with
-    /// the stored family and model number. When none tells which model it is (models sharing a
-    /// model number), there is no model and the name is the known device's own name, else the raw
+    /// `persistFingerprintRecord`. The model is the one picked in Search Devices this session,
+    /// else the one its known device records (`DeviceFingerprint.catalogModel`), each only when it
+    /// has the stored family and model number (`chosenComputerModel`), else the only catalog model
+    /// with that family and number. When none tells which model it is (models sharing a model
+    /// number), there is no model and the name is the known device's own name, else the raw
     /// advertised name: never the first of the models sharing the number, which would be a guess.
     func syncedComputerIdentity(forSerial serial: String) -> (name: String, model: ComputerModel?) {
-        var descriptor = FetchDescriptor<DeviceFingerprint>(predicate: #Predicate { $0.serial == serial })
-        descriptor.sortBy = [SortDescriptor(\.updatedAt, order: .reverse)]
-        descriptor.fetchLimit = 1
-        let record = try? modelContext.fetch(descriptor).first
-        let uuid = selectedDevice?.identifier.uuidString
-        let stored = uuid.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0) }
+        let record = knownDeviceRecord(forSerial: serial)
+        let stored = selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString) }
         let onlyStoredModel = stored.flatMap { stored -> ComputerModel? in
             let candidates = DeviceCatalog.supportedModels.filter { $0.family == stored.family && $0.modelID == stored.model }
             return candidates.count == 1 ? candidates[0] : nil
         }
-        if let model = uuid.flatMap({ modelOverrides[$0] }) ?? record?.catalogModel ?? onlyStoredModel {
+        if let model = chosenComputerModel(record: record, stored: stored) ?? onlyStoredModel {
             return (model.name, model)
         }
         let recordName = record?.computerName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -410,18 +409,43 @@ extension BluetoothScannerView {
         return ((selectedDevice?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines), nil)
     }
 
-    /// The connected device and the import settings, for `DiveImportMapper`.
+    /// The known device (`DeviceFingerprint`) with this serial, the most recently synced one.
+    /// Serials compare trimmed and ignoring case (a record merged from iCloud can differ in
+    /// case); a placeholder serial ("0"…), which unrelated computers share, gives none. Fetched
+    /// rather than read from `knownDevices`, which may not include a record saved just before.
+    func knownDeviceRecord(forSerial serial: String) -> DeviceFingerprint? {
+        guard let key = serial.normalizedComputerSerial() else { return nil }
+        let descriptor = FetchDescriptor<DeviceFingerprint>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        return (try? modelContext.fetch(descriptor))?.first { $0.serial.normalizedComputerSerial() == key }
+    }
+
+    /// The model the user picked for the connected computer, or its known device records
+    /// (`DeviceFingerprint.chosenModel`); nil when neither tells. A temporary override set to
+    /// open a known device found under a new identifier (`seededOverrideUUIDs`) is not a pick.
+    func chosenComputerModel(record: DeviceFingerprint?, stored: StoredDevice?) -> ComputerModel? {
+        DeviceFingerprint.chosenModel(
+            override: selectedDevice.flatMap { userModelOverride(for: $0.identifier.uuidString) },
+            recorded: record?.catalogModel,
+            storedFamily: stored?.family, storedModelID: stored?.model)
+    }
+
+    /// The connected device and the import settings, for `DiveImportMapper`. The dives' computer
+    /// name is the model chosen for the computer (`chosenComputerModel`: so a Shearwater Tern TX
+    /// or Scubapro G2 Console is not named after the Tern or G2 sharing its model number), else,
+    /// as before, the first catalog model with its family and model number.
     func makeImportContext() -> DiveImportContext {
         let stored = selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString) }
+        let serial = stored?.serial
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let chosen = chosenComputerModel(record: serial.flatMap { knownDeviceRecord(forSerial: $0) }, stored: stored)
         return DiveImportContext(
             deviceFamily: stored?.family,
-            catalogComputerName: stored.flatMap { stored in
+            catalogComputerName: chosen?.name ?? stored.flatMap { stored in
                 DeviceCatalog.supportedModels.first(where: { $0.modelID == stored.model && $0.family == stored.family })?.name
             },
             connectedDeviceName: connectedDeviceName,
-            computerSerial: stored?.serial
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .flatMap { $0.isEmpty ? nil : $0 },
+            computerSerial: serial,
             filterUnusedTanks: filterUnusedTanks,
             importWeightUnit: (WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "kilograms") ?? .kilograms).symbol
         )

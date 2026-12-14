@@ -19,6 +19,26 @@ extension DeviceFingerprint {
         return candidates.count == 1 ? candidates[0] : nil
     }
 
+    /// The catalog model a downloaded dive computer is known to be, shared by the dive names of
+    /// the import (`makeImportContext`), the connecting screen and the Dive Computer card: the
+    /// model the user picked in Search Devices for this session (`override`), else the model its
+    /// known device records (`recorded`, its `catalogModel`: picked once, or chosen in Edit Dive
+    /// Computer). Each counts only when it has the stored device's family and model number: a
+    /// record left behind by another model, or a pick the computer contradicted by reporting
+    /// another model of its family (`recordIdentity`), is not used. Nil when neither tells.
+    /// Models sharing a model number (Shearwater Tern / Tern TX, Scubapro G2 / G2 Console) cannot
+    /// be told apart by the protocol or their advertised names, so auto-detection always gives
+    /// the first of them; only a model the user chose names them correctly.
+    nonisolated static func chosenModel(override: ComputerModel?, recorded: ComputerModel?,
+                                        storedFamily: DeviceFamily?, storedModelID: UInt32?) -> ComputerModel? {
+        func matchesStored(_ model: ComputerModel) -> Bool {
+            (storedFamily.map { model.family == $0 } ?? true) && (storedModelID.map { model.modelID == $0 } ?? true)
+        }
+        if let override, matchesStored(override) { return override }
+        if let recorded, matchesStored(recorded) { return recorded }
+        return nil
+    }
+
     /// Whether the record holds a family and model, so a download keeps them instead of seeding
     /// its auto-detected ones. A family this build does not know is kept, as before, unless its
     /// model number is 0.

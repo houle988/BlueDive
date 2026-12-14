@@ -432,6 +432,8 @@ extension BluetoothScannerView {
                 detectedName: DeviceCatalog.displayName(forAdvertisedName: peripheral.name ?? "Unknown"),
                 currentOverride: modelOverrides[peripheral.identifier.uuidString],
                 onSelect: { model in
+                    // The user's pick, no longer a temporary seed override.
+                    seededOverrideUUIDs.remove(peripheral.identifier.uuidString)
                     if let model = model {
                         modelOverrides[peripheral.identifier.uuidString] = model
                     } else {
@@ -494,7 +496,7 @@ extension BluetoothScannerView {
                 let hiddenCount = syncedDives.count - Self.syncedDiveListLimit
                 Section {
                     ForEach(dives) { item in
-                        SyncedDiveRow(dive: item.dive, isNew: item.isNew)
+                        SyncedDiveRow(item: item)
                     }
                 } header: {
                     HStack {
@@ -549,6 +551,8 @@ extension BluetoothScannerView {
         .formStyle(.grouped)
         // A dive edited, moved or deleted (here or on another device) changes the summaries.
         .onChange(of: store.cachedSummaries) { _, _ in invalidateSyncedResults() }
+        // The rows keep the depth converted to the unit shown.
+        .onChange(of: UserPreferences.shared.depthUnit) { _, _ in invalidateSyncedResults() }
     }
 
     private func detailRow(_ text: String, systemImage: String, color: Color) -> some View {
@@ -567,11 +571,9 @@ extension BluetoothScannerView {
     /// The listed synced dives still in the logbook, newest first (`syncedDives` is stored
     /// sorted), so a redraw resolves at most `syncedDiveListLimit` dives.
     private var resolvedSyncedDives: [SyncedDiveItem] {
-        if let cached = syncedResultsCache.items {
-            // Fetched before: a dive deleted since is left out until the cache is cleared (on the
-            // next summary change), as a loaded object reports its deletion.
-            return cached.filter { !$0.dive.isDeleted && $0.dive.modelContext != nil }
-        }
+        // Values only: a dive deleted since the fetch is left out at the next summary change,
+        // which clears the cache; no `Dive` is kept between redraws.
+        if let cached = syncedResultsCache.items { return cached }
         // Fetched by identifier: a dive deleted meanwhile (here or on another device) is simply
         // not found, where `model(for:)` could return a fault for its deleted row.
         let entries = Array(syncedDives.prefix(Self.syncedDiveListLimit))
@@ -1266,13 +1268,31 @@ extension BluetoothScannerView {
 
 }
 
-/// A synced dive resolved for display on the completed screen. Kept between redraws only in
-/// `SyncedResultsCache`, which is cleared whenever the dives may have changed, and checked for
-/// deletion each time it is shown.
+/// A synced dive's values shown on the completed screen, read once from the `Dive` (through its
+/// display helpers) so no model object is kept between redraws. Kept only in
+/// `SyncedResultsCache`, which is cleared whenever the dives or the depth unit may have changed.
 struct SyncedDiveItem: Identifiable {
-    let dive: Dive
+    let id: PersistentIdentifier
     let isNew: Bool
-    var id: PersistentIdentifier { dive.persistentModelID }
+    let diveNumber: Int?
+    let timestamp: Date
+    let importTimeZone: TimeZone
+    let siteName: String
+    /// In the user's depth unit (`Dive.displayMaxDepth`).
+    let displayMaxDepth: Double
+    let formattedDuration: String
+
+    @MainActor
+    init(dive: Dive, isNew: Bool) {
+        id = dive.persistentModelID
+        self.isNew = isNew
+        diveNumber = dive.diveNumber
+        timestamp = dive.timestamp
+        importTimeZone = dive.importTimeZone
+        siteName = dive.siteName
+        displayMaxDepth = dive.displayMaxDepth
+        formattedDuration = dive.formattedDuration
+    }
 }
 
 /// The completed screen's values that need a fetch: the synced dives listed and the Dive Computer
