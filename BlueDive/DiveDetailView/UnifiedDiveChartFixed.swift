@@ -11,6 +11,20 @@ private extension Comparable {
     }
 }
 
+// MARK: - NDL presence
+
+extension Array where Element == DiveProfilePoint {
+    /// Whether the profile has an NDL to show: at least one reading above 0 and below
+    /// `ndlSentinel`. A dive whose NDL is 0 on every sample counts as having none: it is the
+    /// placeholder some sources write for a computer that records no NDL (MacDive's XML
+    /// export for a Scubapro G2 or a Suunto Zoop), and a real NDL is never 0 for a whole dive.
+    /// The chart's chip, line, axis, legend and tooltip follow it; the stored values and the
+    /// Samples tab are unchanged.
+    var hasNDLReading: Bool {
+        contains { ($0.ndl ?? 0) > 0 && ($0.ndl ?? 0) < ndlSentinel }
+    }
+}
+
 // MARK: - Interpolated cursor point (display only — never stored)
 
 /// Synthetic point at an arbitrary cursor position, computed by linearly interpolating
@@ -686,7 +700,7 @@ private struct StaticChartLayer: View, Equatable {
     /// to the highest value `ndlMarks` plots (0 while a deco stop is owed; readings capped at
     /// 99). When the trace reaches the cap, the surface value is 100, labelled "99min",
     /// and capped readings are drawn on the surface line. Falls back to 0–100 min when the
-    /// dive has no NDL samples or an NDL that never changes.
+    /// NDL never changes. Not used without an NDL line (`ndlSeriesSamples` empty).
     /// `series` (`ndlSeriesSamples`) is computed once in `body` and shared with `ndlMarks`.
     private func ndlAxis(series: [DiveProfilePoint]) -> GridAlignedScale {
         var lo = Double.greatestFiniteMagnitude
@@ -698,8 +712,8 @@ private struct StaticChartLayer: View, Equatable {
             if value > hi { hi = value }
         }
         let candidates: [Double] = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000]
-        // No samples, or an NDL that never changes (e.g. 0 for the whole dive when the computer
-        // recorded none): the standard 0–100 min scale rather than one fitted to a single value.
+        // An NDL that never changes: the standard 0–100 min scale rather than one fitted to a
+        // single value.
         guard lo < hi else {
             return fittedScale(low: 0, high: 100, candidates: candidates, minimumValue: 0, maximumSurfaceValue: 100)
         }
@@ -955,7 +969,8 @@ private struct StaticChartLayer: View, Equatable {
         let ndlSeries = visibility.showNDL ? ndlSeriesSamples : []
         let pressureScale = visibility.showPressure ? pressureAxis(tankIndices: pressureTanks) : nil
         let temperatureScale = visibility.showTemperature ? temperatureAxis : nil
-        let ndlScale = visibility.showNDL ? ndlAxis(series: ndlSeries) : nil
+        // No min axis without an NDL line (a dive without NDL, or whose readings are all 0).
+        let ndlScale = visibility.showNDL && !ndlSeries.isEmpty ? ndlAxis(series: ndlSeries) : nil
         let gfSeries = visibility.showGF ? gfRenderData : []
         // No % axis without a GF line (calculation pending, or a dive that cannot be calculated).
         let gfScale = visibility.showGF && !gfSeries.isEmpty ? gfAxis(series: gfSeries) : nil
@@ -1290,21 +1305,20 @@ private struct StaticChartLayer: View, Equatable {
     }
 
     /// Profile samples that make up the NDL series, beginning at the first sample carrying
-    /// a real non-zero reading.
+    /// a reading above 0 (as `hasNDLReading`).
     ///
     /// Leading zero NDL samples are skipped — dive computers emit 0 until they compute the
-    /// first valid NDL value. When the computer only ever reported zeros the series starts
-    /// at the first sample carrying any reading at all. Every sample from that point
+    /// first valid NDL value. A dive whose readings are all 0 has no series, as a dive
+    /// without NDL (see `hasNDLReading`). Every sample from the first reading above 0
     /// onward is kept, including samples with no reading, so `ndlPlotValue(for:)` can
     /// decide each one individually. Underlying data is unchanged.
     private var ndlSeriesSamples: [DiveProfilePoint] {
         let allSamples = dive.profileSamples
         let firstNonZeroIdx = allSamples.firstIndex { sample in
             guard let ndl = reportedNDL(sample) else { return false }
-            return ndl != 0
+            return ndl > 0
         }
-        let firstReportedIdx = allSamples.firstIndex { reportedNDL($0) != nil }
-        guard let startIdx = firstNonZeroIdx ?? firstReportedIdx else { return [] }
+        guard let startIdx = firstNonZeroIdx else { return [] }
         return Array(allSamples[startIdx...])
     }
 
@@ -2676,7 +2690,7 @@ struct UnifiedDiveChartOptimized: View {
                                                    minX: origin + 8, maxX: origin + width - 8) {
                                 ChartTooltipView(
                                     point: point,
-                                    visibility: visibility,
+                                    visibility: tooltipVisibility,
                                     dive: dive,
                                     decoStopEntries: cachedDecoStopEntries,
                                     // The plot's size, less the 8 pt margin on each side.
@@ -3370,8 +3384,18 @@ struct UnifiedDiveChartOptimized: View {
         dive.tanks.contains { $0.o2 > 0 } && dive.profileSamples.count > 1
     }
 
+    /// Whether the dive has an NDL to show: a reading above 0 (see `hasNDLReading`).
     private var hasNDLData: Bool {
-        dive.profileSamples.contains { $0.ndl != nil && ($0.ndl ?? 0) < ndlSentinel }
+        dive.profileSamples.hasNDLReading
+    }
+
+    /// The chart's lines for the tooltip, without the NDL row on a dive with no NDL to show:
+    /// the selection is shared by every dive's chart, and a dive whose NDL is 0 throughout
+    /// would otherwise read "0 min" everywhere.
+    private var tooltipVisibility: ChartLineVisibility {
+        var shown = visibility
+        if shown.showNDL && !hasNDLData { shown.showNDL = false }
+        return shown
     }
 
     private var hasDecoData: Bool {

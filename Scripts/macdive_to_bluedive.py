@@ -228,6 +228,11 @@ Data priority (first available source wins; "Raw" = agreeing raw data, see above
                                                                sighting per critter, linked to its species
     Profile samples (time, depth, temperature, NDL, PPO₂,      Raw → XML.  PPO₂ only as the computer reports it
       per-cell PPO₂, ceiling, remaining stop time)             (BlueDive calculates it otherwise).
+                                                               XML: an NDL that is 0 for the whole dive is
+                                                               MacDive's placeholder for a computer that records
+                                                               none and is left out; zero pressures and PPO₂ are
+                                                               left out per sample. Temperatures are kept as
+                                                               exported (a dive at 0 °C is possible).
     Time to surface (TTS) and remaining bottom time (RBT)     Raw only (MacDive's XML has neither), as BlueDive's
       per sample                                               Bluetooth import stores them: TTS from the
                                                                computer's deco report (0 = none), RBT only on
@@ -2813,10 +2818,10 @@ def parse_macdive_xml_samples(xml_path):
     Each sample dict:
         time        – float, seconds into the dive
         depth       – float, in the unit MacDive exported
-        temperature – float | None  (None when MacDive emits 0.00 = no sensor)
-        pressure    – float | None
-        ppo2        – float | None
-        ndt         – int   | None
+        temperature – float | None  (as exported, 0 included: a dive at 0 °C is possible)
+        pressure    – float | None  (None when 0)
+        ppo2        – float | None  (None when 0)
+        ndt         – int   | None  (None for every sample when the whole dive is 0 = not recorded)
     """
     try:
         tree = ET.parse(xml_path)
@@ -2892,6 +2897,15 @@ def parse_macdive_xml_samples(xml_path):
                 "ppo2":        ppo2        if ppo2     and ppo2     > 0.0 else None,
                 "ndt":         int(ndt_raw) if ndt_raw is not None else None,
             })
+
+        # MacDive writes an NDL of 0 in every sample for a computer that records none (e.g. a
+        # Scubapro G2 or a Suunto Zoop). A whole dive at 0 is that placeholder, not a reading:
+        # the dive gets no NDL, so BlueDive draws no flat NDL line. A 0 among other values is
+        # kept (an NDL of 0 while a deco stop is owed). Temperatures are not touched: a dive
+        # at 0 °C is possible.
+        if samples and all(s["ndt"] in (None, 0) for s in samples):
+            for s in samples:
+                s["ndt"] = None
 
         # Parse <gases> blocks.
         # pressureStart/pressureEnd are correctly unit-converted by MacDive to the display unit.
@@ -3347,8 +3361,9 @@ def profile_samples_xml_lines(samples, indent=4):
     Emit a <profileSamples> block in BlueDive XML attribute format.
 
     time is passed through in seconds (MacDive XML seconds = BlueDive XML seconds).
-    Zero-valued sensor fields (temperature, pressure, ppo2, ndt) are already None
-    in the sample dicts produced by parse_macdive_xml_samples.
+    Zero placeholders are already None in the sample dicts produced by
+    parse_macdive_xml_samples: pressure and ppo2 per sample, ndt when the whole dive
+    is 0. Temperatures are written as exported.
     """
     pad       = " " * indent
     inner_pad = " " * (indent + 2)
