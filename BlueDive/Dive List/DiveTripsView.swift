@@ -552,6 +552,10 @@ struct TripCard: View {
                 }
                 .frame(height: 140)
                 .clipped()
+                // `clipped()` only hides the filled photo's overflow: without this the photo
+                // still takes taps over its full scaled size, above and below the card, and a
+                // tap on the card above opened this trip.
+                .contentShape(Rectangle())
                 // Keyed on the cover's source, not `trip.id` (a new UUID on every trips rebuild):
                 // a list refresh does not decode the covers again, and a new cover does.
                 .task(id: trip.coverSource?.key) {
