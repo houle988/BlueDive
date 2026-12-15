@@ -661,6 +661,91 @@ struct DatabaseRestoreTests {
         #expect(((try? fm.contentsOfDirectory(atPath: restoreRoot.path)) ?? []).filter { $0.hasPrefix("candidate-") }.isEmpty)
     }
 
+    /// A manifest that exists but cannot be decoded marks the backup unreadable (refused), while
+    /// a backup without a manifest stays a format 1 backup.
+    @Test func anUnreadableManifestIsNotTakenForAFormatOneBackup() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let backup = try #require(DatabaseRestore.locateBackup(in: try makeBackupFolder(in: folder))).folder
+        let manifestURL = backup.appendingPathComponent(BackupFormat.manifestFileName)
+        try? FileManager.default.removeItem(at: manifestURL)
+        let withoutManifest = try #require(DatabaseRestore.locateBackup(in: backup))
+        #expect(withoutManifest.manifest == nil)
+        #expect(!withoutManifest.manifestUnreadable)
+
+        try Data("not json".utf8).write(to: manifestURL)
+        let damaged = try #require(DatabaseRestore.locateBackup(in: backup))
+        #expect(damaged.manifest == nil)
+        #expect(damaged.manifestUnreadable)
+    }
+
+    /// A preparation cancelled through its control (the sheet closed, possibly while a file
+    /// provider was still downloading) stops and leaves no candidate folder behind.
+    @Test func aCancelledPreparationLeavesNothingBehind() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let restoreRoot = folder.appendingPathComponent("Restore", isDirectory: true)
+        let source = try #require(DatabaseRestore.locateBackup(in: try makeBackupFolder(in: folder)))
+        let control = RestoreCopyControl()
+        control.cancel()
+        #expect(throws: CancellationError.self) {
+            try DatabaseRestore.prepareCandidate(source, modelTypes: BlueDiveApp.appModelTypes,
+                                                 root: restoreRoot, control: control)
+        }
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: restoreRoot.path)) ?? [])
+            .filter { $0.hasPrefix("candidate-") }.isEmpty)
+    }
+
+    /// A coordinated read runs its accessor on a local file, refuses to start once cancelled,
+    /// and passes the accessor's error on.
+    @Test func coordinatedReadReadsAndStopsWhenCancelled() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("file.bin")
+        try Data([1, 2, 3]).write(to: file)
+
+        var read: Data?
+        try DatabaseRestore.coordinatedRead(of: file, expectedBytes: 3, control: RestoreCopyControl()) { url in
+            read = try Data(contentsOf: url)
+        }
+        #expect(read == Data([1, 2, 3]))
+
+        let cancelled = RestoreCopyControl()
+        cancelled.cancel()
+        var ran = false
+        #expect(throws: CancellationError.self) {
+            try DatabaseRestore.coordinatedRead(of: file, expectedBytes: 3, control: cancelled) { _ in ran = true }
+        }
+        #expect(!ran)
+
+        #expect(throws: CocoaError.self) {
+            try DatabaseRestore.coordinatedRead(of: file, expectedBytes: 3, control: nil) { _ in
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        }
+    }
+
+    /// Work run off the cooperative pool returns its value, and its control reports it running
+    /// only until it has returned (a restarted preparation waits on it).
+    @Test func runOffPoolReportsWhileItRuns() async throws {
+        let control = RestoreCopyControl()
+        // Checked after the `await`: an expectation on the dispatch queue has no test context.
+        let (value, wasRunning) = try await DatabaseRestore.runOffPool(control: control) { () -> (Int, Bool) in
+            (42, control.isRunning)
+        }
+        #expect(value == 42)
+        #expect(wasRunning)
+        #expect(!control.isRunning)
+    }
+
+    /// A file provider gets two minutes before a file starts, plus time for its size, so a large
+    /// file on a slow connection is not cut off.
+    @Test func stallAllowanceGrowsWithTheFileSize() {
+        #expect(DatabaseRestore.stallAllowance(forBytes: 0) == 120)
+        #expect(DatabaseRestore.stallAllowance(forBytes: -1) == 120)
+        #expect(DatabaseRestore.stallAllowance(forBytes: 512_000_000) == 2_120)
+    }
+
     /// The size of a backup whose files are not downloaded yet comes from its manifest.
     @Test func backupSizeUsesTheManifestWhenLarger() throws {
         let folder = try makeFolder()

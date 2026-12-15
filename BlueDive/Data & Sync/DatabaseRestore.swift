@@ -93,7 +93,7 @@ nonisolated enum DatabaseRestore {
             throw .metadataFailed(error)
         }
         if !removed.isEmpty {
-            logger.info("Restore: removed metadata keys \(removed.joined(separator: ", "), privacy: .public)")
+            logger.notice("Restore: removed metadata keys \(removed.joined(separator: ", "), privacy: .public)")
         }
         return CleanStoreReport(entityCounts: counts, removedMetadataKeys: removed, storeUUID: uuid)
     }
@@ -162,6 +162,13 @@ nonisolated struct RestoreSource: Sendable {
     var hasSupportFolder: Bool
     /// Store files and external files, in bytes.
     var totalBytes: Int64
+    /// The backup has a manifest that could not be read or decoded (e.g. its file provider did
+    /// not deliver it): the backup is refused, never handled as a format 1 backup without one,
+    /// which would skip the newer-build and file-count checks.
+    var manifestUnreadable = false
+    /// The manifest's file provider did not deliver it within its stall allowance (a download
+    /// problem, not a damaged backup): refused with the "fully downloaded" message.
+    var manifestNotDelivered = false
 }
 
 /// A restore prepared in the app and run at the next launch (restore mode). Written next to the
@@ -192,7 +199,8 @@ nonisolated extension DatabaseRestore {
 
     /// The backup's store inside the folder the user picked: the `BlueDive Backup` folder itself,
     /// the folder the zip was unzipped into, or a format 1 `BlueDiveBackup-<UUID>` folder.
-    static func locateBackup(in picked: URL) -> RestoreSource? {
+    /// `control` lets the sheet stop the manifest's coordinated read when it closes.
+    static func locateBackup(in picked: URL, control: RestoreCopyControl? = nil) -> RestoreSource? {
         let fm = FileManager.default
         var candidates = [picked, picked.appendingPathComponent(BackupFormat.rootFolderName, isDirectory: true)]
         if let names = try? fm.contentsOfDirectory(atPath: picked.path) {
@@ -204,15 +212,50 @@ nonisolated extension DatabaseRestore {
             fm.fileExists(atPath: $0.appendingPathComponent(storeFileName).path)
                 || fm.fileExists(atPath: $0.appendingPathComponent(placeholderName(for: storeFileName)).path)
         }) else { return nil }
-        let manifest = (try? Data(contentsOf: folder.appendingPathComponent(BackupFormat.manifestFileName)))
-            .flatMap { try? JSONDecoder().decode(BackupManifest.self, from: $0) }
+        let manifestRead = readManifest(in: folder, control: control)
+        let manifest = manifestRead.manifest
         let support = folder.appendingPathComponent(supportFolderName, isDirectory: true)
         // Files still in iCloud Drive only take almost no space on disk: the manifest's sizes
         // (format 2) keep the size shown and the free-space check from coming out too small.
         let manifestBytes = manifest.map { $0.store.storeBytes + $0.store.externalBytes } ?? 0
         return RestoreSource(folder: folder, manifest: manifest,
                              hasSupportFolder: fm.fileExists(atPath: support.path),
-                             totalBytes: max(byteCount(of: folder), manifestBytes))
+                             totalBytes: max(byteCount(of: folder), manifestBytes),
+                             manifestUnreadable: manifestRead.unreadable,
+                             manifestNotDelivered: manifestRead.notDelivered)
+    }
+
+    /// The backup's manifest (format 2), read through a coordinated read so a manifest kept by a
+    /// file provider (iCloud Drive) is downloaded first. A format 1 backup has none (nil, not
+    /// unreadable); a manifest that exists but cannot be read or decoded is `unreadable`.
+    private static func readManifest(in folder: URL, control: RestoreCopyControl?)
+        -> (manifest: BackupManifest?, unreadable: Bool, notDelivered: Bool) {
+        let fm = FileManager.default
+        let url = folder.appendingPathComponent(BackupFormat.manifestFileName)
+        guard fm.fileExists(atPath: url.path)
+                || fm.fileExists(atPath: folder.appendingPathComponent(placeholderName(for: BackupFormat.manifestFileName)).path)
+        else { return (nil, false, false) }
+        var data: Data?
+        do {
+            try coordinatedRead(of: url, expectedBytes: 0, control: control) { readable in
+                data = try Data(contentsOf: readable)
+            }
+        } catch is CancellationError {
+            // The sheet closed or the run was superseded: its result is not used.
+            logger.notice("Restore: manifest read cancelled")
+            return (nil, true, false)
+        } catch is StalledRead {
+            logger.error("Restore: manifest was not delivered by its file provider in time")
+            return (nil, false, true)
+        } catch {
+            logger.error("Restore: manifest not read: \(error.localizedDescription, privacy: .public)")
+            return (nil, true, false)
+        }
+        guard let manifest = data.flatMap({ try? JSONDecoder().decode(BackupManifest.self, from: $0) }) else {
+            logger.error("Restore: manifest not decoded")
+            return (nil, true, false)
+        }
+        return (manifest, false, false)
     }
 
     /// True when the backup was made by a newer build than this one: its model may have
@@ -288,10 +331,12 @@ nonisolated extension DatabaseRestore {
     /// Throws, leaving nothing behind, when the backup does not open or migrate to the current
     /// model, or when fewer external files could be copied than its manifest lists — before the
     /// user deletes anything on the other devices or in iCloud. A restore already prepared is not
-    /// touched. Stops between files when the calling task is cancelled (the sheet was closed).
-    /// The caller holds the security scope of `source.folder`.
+    /// touched. Stops when the calling task or `control` is cancelled (the sheet was closed),
+    /// including inside a coordinated read still waiting for a file provider; the migration
+    /// itself runs to its end. The caller holds the security scope of `source.folder`.
     static func prepareCandidate(_ source: RestoreSource, modelTypes: [any PersistentModel.Type],
-                                 root: URL = defaultRestoreFolder) throws -> Candidate {
+                                 root: URL = defaultRestoreFolder,
+                                 control: RestoreCopyControl? = nil) throws -> Candidate {
         let fm = FileManager.default
         let id = UUID()
         let candidate = candidateFolder(id, in: root)
@@ -304,26 +349,146 @@ nonisolated extension DatabaseRestore {
             values.isExcludedFromBackup = true
             var rootURL = root
             try? rootURL.setResourceValues(values)
-            try copyBackupFiles(from: source.folder, to: backup)
+            try copyBackupFiles(from: source.folder, to: backup, control: control, fallbackBytes: source.totalBytes)
             if let expected = source.manifest?.store.externalFileCount {
                 let copied = regularFileCount(in: backup.appendingPathComponent(supportFolderName, isDirectory: true))
                 guard copied >= expected else {
+                    logger.error("Restore: \(copied, privacy: .public) of \(expected, privacy: .public) external files copied")
                     throw CandidateFailure.missingExternalFiles(copied: copied, expected: expected)
                 }
             }
-            try Task.checkCancellation()
+            try checkCancellation(control)
             // The copy is migrated in place: it is only the source of the clean copy.
+            logger.notice("Restore: making the clean copy")
+            let migrationStart = Date()
+            control?.update {
+                $0.step = .checking
+                $0.checkStartedAt = migrationStart
+            }
+            #if DEBUG
+            try debugDelay(debugStepPause, control: control)
+            #endif
             let report = try makeCleanStore(from: backup.appendingPathComponent(storeFileName),
                                             to: clean.appendingPathComponent(storeFileName), modelTypes: modelTypes)
             guard mirroringTableNames(at: clean.appendingPathComponent(storeFileName)).isEmpty else {
                 throw Failure.migrationFailed(CocoaError(.fileWriteUnknown))
             }
+            logger.notice("Restore: clean copy made in \(Int(Date().timeIntervalSince(migrationStart)), privacy: .public) s")
+            control?.update { $0.checkSeconds = Date().timeIntervalSince(migrationStart) }
+            #if DEBUG
+            // A last pause once the check is done, before the sheet shows the backup.
+            try debugDelay(debugStepPause, control: control)
+            #endif
             try? fm.removeItem(at: backup)
             return Candidate(id: id, report: report)
         } catch {
+            if error is CancellationError { logger.notice("Restore: preparation cancelled") }
             try? fm.removeItem(at: candidate)
             throw error
         }
+    }
+
+    /// `prepareCandidate` on a dispatch queue, off Swift's cooperative thread pool (a coordinated
+    /// read blocks its thread while a file provider downloads the file). Cancelling the calling
+    /// task cancels the copy at once, including a coordinated read still waiting.
+    /// `control` also reports the preparation's progress (`RestoreCopyControl.status`).
+    static func prepareCandidateInBackground(_ source: RestoreSource, modelTypes: [any PersistentModel.Type],
+                                             root: URL = defaultRestoreFolder,
+                                             control: RestoreCopyControl = RestoreCopyControl()) async throws -> Candidate {
+        try await runOffPool(control: control) {
+            try prepareCandidate(source, modelTypes: modelTypes, root: root, control: control)
+        }
+    }
+
+    /// Runs `work` on a dispatch queue, off Swift's cooperative thread pool (a coordinated read
+    /// blocks its thread while a file provider downloads a file). Cancelling the calling task
+    /// cancels `control`, which stops a coordinated read still waiting. `control.isRunning` stays
+    /// true until `work` has returned, also after a cancellation.
+    static func runOffPool<T: Sendable>(control: RestoreCopyControl,
+                                        _ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                control.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = Result { try work() }
+                    control.leave()
+                    continuation.resume(with: result)
+                }
+            }
+        } onCancel: {
+            control.cancel()
+        }
+    }
+
+    #if DEBUG
+    /// Debug only: the scheme launch argument `-restoreDebugDelay <seconds>` slows the
+    /// preparation down to look at the sheet's progress: that delay before each file, 15 s on
+    /// the middle file (long enough to show the "waiting for storage" line), 15 s before the
+    /// database check and 15 s after it. 0 (the default) changes nothing.
+    private static var debugFileDelay: TimeInterval {
+        max(UserDefaults.standard.double(forKey: "restoreDebugDelay"), 0)
+    }
+
+    private static var debugStepPause: TimeInterval { debugFileDelay > 0 ? 15 : 0 }
+
+    /// Waits `seconds`, in short steps so closing the sheet still stops the preparation at once.
+    private static func debugDelay(_ seconds: TimeInterval, control: RestoreCopyControl?) throws {
+        guard seconds > 0 else { return }
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            try checkCancellation(control)
+            Thread.sleep(forTimeInterval: min(0.1, end.timeIntervalSinceNow))
+        }
+    }
+    #endif
+
+    private static func checkCancellation(_ control: RestoreCopyControl?) throws {
+        if control?.isCancelled == true { throw CancellationError() }
+        try Task.checkCancellation()
+    }
+
+    /// The longest a coordinated read may wait before its accessor runs (the file provider
+    /// downloading the file) before the file is treated as unavailable: two minutes, plus the
+    /// file's size at 256 KB/s, so a large file on a slow connection is not cut off.
+    static func stallAllowance(forBytes bytes: Int64) -> TimeInterval {
+        120 + Double(max(bytes, 0)) / 256_000
+    }
+
+    /// A coordinated read that did not begin within its `stallAllowance` (the file provider never
+    /// delivered the file).
+    struct StalledRead: Error {}
+
+    /// Reads `url` through a coordinated read, which makes a file kept by a file provider (iCloud
+    /// Drive or another) available first. Unlike a plain coordinated read, it never waits forever:
+    /// the read is cancelled (`NSFileCoordinator.cancel()`) when `control` is cancelled
+    /// (`CancellationError`) or when the accessor has not begun after `stallAllowance`
+    /// (`StalledRead`). Once the accessor runs, it runs to its end.
+    static func coordinatedRead(of url: URL, expectedBytes: Int64, control: RestoreCopyControl?,
+                                accessor: (URL) throws -> Void) throws {
+        let read = CoordinatedReadState()
+        guard control?.begin(read) ?? true else { throw CancellationError() }
+        defer { control?.end() }
+        // Checked twice a second: a cancellation that arrives before `coordinate` is entered
+        // (which `NSFileCoordinator.cancel()` does not reach) still stops the read, as does
+        // the end of the stall allowance.
+        let deadline = Date().addingTimeInterval(stallAllowance(forBytes: expectedBytes))
+        let watchdog = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        watchdog.schedule(deadline: .now() + 0.5, repeating: 0.5)
+        watchdog.setEventHandler {
+            if control?.isCancelled == true || Date() >= deadline { read.stopIfNotBegun() }
+        }
+        watchdog.resume()
+        defer { watchdog.cancel() }
+        var coordinationError: NSError?
+        var accessorError: Error?
+        read.coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+            // Stopped by the watchdog just as the provider delivered the file.
+            guard read.markBegun() else { return }
+            do { try accessor(readable) } catch { accessorError = error }
+        }
+        if control?.isCancelled == true, !read.hasBegun { throw CancellationError() }
+        if read.timedOut { throw StalledRead() }
+        if let error = coordinationError ?? accessorError { throw error }
     }
 
     /// Makes a candidate the pending restore: the next launch starts in restore mode. A restore
@@ -423,7 +588,7 @@ nonisolated extension DatabaseRestore {
         let zones = try await container.privateCloudDatabase.allRecordZones()
         // Zone names only (e.g. Core Data's zone), never records: shows what the check saw.
         let names = zones.map(\.zoneID.zoneName).sorted().joined(separator: ", ")
-        logger.info("Restore: iCloud zones: \(names, privacy: .public)")
+        logger.notice("Restore: iCloud zones: \(names, privacy: .public)")
         return zones.contains { $0.zoneID.zoneName != CKRecordZone.ID.defaultZoneName }
     }
 
@@ -611,8 +776,12 @@ nonisolated extension DatabaseRestore {
     /// it is copied (a coordinated read of the folder alone does not download its contents).
     /// A file not downloaded yet may be listed as its placeholder (`.<name>.icloud`): it is read,
     /// and copied, under its real name. Throws `CandidateFailure.missingExternalFiles` when such
-    /// a file cannot be read (not downloaded).
-    private static func copyBackupFiles(from folder: URL, to destination: URL) throws {
+    /// a file cannot be read (not downloaded), or when the provider does not deliver a file
+    /// within its `stallAllowance`.
+    /// `fallbackBytes` (the whole backup's size) sizes the stall allowance of a store file whose
+    /// own size is unknown: a placeholder reports none.
+    private static func copyBackupFiles(from folder: URL, to destination: URL, control: RestoreCopyControl?,
+                                        fallbackBytes: Int64) throws {
         let fm = FileManager.default
         var files: [(source: URL, relative: String, isPlaceholder: Bool)] = []
         for name in [storeFileName, storeFileName + "-wal", storeFileName + "-shm"] {
@@ -639,24 +808,58 @@ nonisolated extension DatabaseRestore {
                 }
             }
         }
+        logger.notice("Restore: copying \(files.count, privacy: .public) backup files")
+        let copyStart = Date()
+        control?.update {
+            $0.step = .copying
+            $0.fileCount = files.count
+            $0.filesCopied = 0
+            $0.copyStartedAt = copyStart
+        }
         for (index, file) in files.enumerated() {
-            try Task.checkCancellation()
+            try checkCancellation(control)
             let target = destination.appendingPathComponent(file.relative)
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            var coordinationError: NSError?
-            var copyError: Error?
-            NSFileCoordinator().coordinate(readingItemAt: file.source, options: [], error: &coordinationError) { readable in
-                do { try fm.copyItem(at: readable, to: target) } catch { copyError = error }
-            }
-            if let error = coordinationError ?? copyError {
+            // The logical size, which a file not downloaded yet also reports. A placeholder's real
+            // file does not exist yet: a store file then gets the whole backup's size, so a large
+            // store is not cut off; an external file (a photo) keeps the minimum allowance.
+            let ownBytes = Int64((try? file.source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            let isStoreFile = !file.relative.hasPrefix(supportFolderName + "/")
+            let bytes = file.isPlaceholder && ownBytes == 0 && isStoreFile ? fallbackBytes : ownBytes
+            control?.update { $0.fileStartedAt = Date() }
+            #if DEBUG
+            try debugDelay(index == files.count / 2 ? debugStepPause : debugFileDelay, control: control)
+            #endif
+            do {
+                try coordinatedRead(of: file.source, expectedBytes: bytes, control: control) { readable in
+                    // Delivered: from here the file is being copied, not waited for.
+                    control?.update { $0.fileStartedAt = nil }
+                    try fm.copyItem(at: readable, to: target)
+                }
+            } catch let error as CancellationError {
+                throw error
+            } catch is StalledRead {
+                logger.error("Restore: file \(index + 1, privacy: .public) of \(files.count, privacy: .public) was not delivered by its file provider in time")
+                throw CandidateFailure.missingExternalFiles(copied: index, expected: files.count)
+            } catch {
                 // A placeholder whose file could not be downloaded: the backup is incomplete here.
                 if file.isPlaceholder {
                     logger.error("Restore: a file of the backup is not downloaded: \(error.localizedDescription, privacy: .public)")
                     throw CandidateFailure.missingExternalFiles(copied: index, expected: files.count)
                 }
+                logger.error("Restore: file \(index + 1, privacy: .public) of \(files.count, privacy: .public) not copied: \(error.localizedDescription, privacy: .public)")
                 throw error
             }
+            control?.update {
+                $0.filesCopied = index + 1
+                $0.fileStartedAt = nil
+            }
+            if (index + 1) % 250 == 0 {
+                logger.notice("Restore: copied \(index + 1, privacy: .public) of \(files.count, privacy: .public) files")
+            }
         }
+        logger.notice("Restore: backup copied in \(Int(Date().timeIntervalSince(copyStart)), privacy: .public) s")
+        control?.update { $0.copySeconds = Date().timeIntervalSince(copyStart) }
     }
 
     /// The name iCloud Drive lists a file under while it is not downloaded: `.<name>.icloud`.
@@ -701,5 +904,109 @@ nonisolated extension DatabaseRestore {
             total += Int64(values.fileSize ?? 0)
         }
         return total
+    }
+}
+
+// MARK: - Cancellable Coordinated Reads
+
+/// Cancels a restore's backup copy from another thread. The calling task's own cancellation
+/// cannot reach a thread blocked in `NSFileCoordinator.coordinate` while a file provider
+/// downloads a file; this cancels that coordinated read (`NSFileCoordinator.cancel()`).
+nonisolated final class RestoreCopyControl: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var current: CoordinatedReadState?
+    private var progress = RestorePreparationStatus()
+    private var running = 0
+
+    /// Work started through `runOffPool` with this control has not returned yet.
+    var isRunning: Bool { lock.withLock { running > 0 } }
+    func enter() { lock.withLock { running += 1 } }
+    func leave() { lock.withLock { running -= 1 } }
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    /// The preparation's progress so far; the sheet reads it on a timer, so the copy loop never
+    /// waits for the main thread.
+    var status: RestorePreparationStatus { lock.withLock { progress } }
+
+    func update(_ change: (inout RestorePreparationStatus) -> Void) {
+        lock.withLock { change(&progress) }
+    }
+
+    /// Stops the copy: the coordinated read waiting now, if any, and every later one.
+    func cancel() {
+        let read = lock.withLock {
+            cancelled = true
+            return current
+        }
+        read?.coordinator.cancel()
+    }
+
+    /// Records the read about to start; false when the copy is already cancelled.
+    func begin(_ read: CoordinatedReadState) -> Bool {
+        lock.withLock {
+            guard !cancelled else { return false }
+            current = read
+            return true
+        }
+    }
+
+    func end() {
+        lock.withLock { current = nil }
+    }
+}
+
+/// Progress of a restore being prepared, shown in the Restore Backup sheet and its details.
+nonisolated struct RestorePreparationStatus: Sendable {
+    enum Step: Sendable {
+        /// Not started yet (the files are being listed).
+        case starting
+        case copying
+        /// The database check: the backup's clean copy is being made (`makeCleanStore`).
+        case checking
+    }
+
+    var step: Step = .starting
+    var fileCount = 0
+    var filesCopied = 0
+    /// When the coordinated read of the file being copied began; nil between files.
+    var fileStartedAt: Date?
+    var copyStartedAt: Date?
+    var copySeconds: TimeInterval?
+    var checkStartedAt: Date?
+    var checkSeconds: TimeInterval?
+}
+
+/// One coordinated read: whether its accessor began, and whether the stall watchdog stopped it
+/// first. The accessor and the watchdog race; the lock decides which one wins.
+nonisolated final class CoordinatedReadState: @unchecked Sendable {
+    let coordinator = NSFileCoordinator()
+    private let lock = NSLock()
+    private var began = false
+    private var stopped = false
+
+    var hasBegun: Bool { lock.withLock { began } }
+    var timedOut: Bool { lock.withLock { stopped } }
+
+    /// Called by the accessor; false when the watchdog stopped the read first.
+    func markBegun() -> Bool {
+        lock.withLock {
+            guard !stopped else { return false }
+            began = true
+            return true
+        }
+    }
+
+    /// Called by the watchdog: cancels the read unless its accessor already began. Called again
+    /// on each check while the read has not begun, since a cancel before `coordinate` is entered
+    /// has no effect.
+    func stopIfNotBegun() {
+        let stop = lock.withLock {
+            guard !began else { return false }
+            stopped = true
+            return true
+        }
+        if stop { coordinator.cancel() }
     }
 }
