@@ -415,6 +415,41 @@
       },
       "shouldTranslate" : false
     },
+    "%@ (invalid gas mix)" : {
+      "comment" : "Edit Gas: Tank menu entry of a tank whose typed mix cannot be saved; %@ is the tank, e.g. \"Tank 2 — EAN32\"",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ (ungültiges Gasgemisch)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ (mezcla de gas no válida)"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (mélange gazeux non valide)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ (ugyldig gassblanding)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ (ongeldig gasmengsel)"
+          }
+        }
+      }
+    },
     "%@ / %@" : {
       "comment" : "PDF: a value and its limit, e.g. 120 / 850",
       "localizations" : {
@@ -64897,37 +64932,72 @@
         }
       }
     },
-    "Remove %@? Its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas." : {
-      "comment" : "Remove Tank confirmation. %@ is a tank (e.g. Tank 2 — Oxygen).",
+    "Remove %@? What you entered for it is discarded." : {
+      "comment" : "Remove Tank confirmation for a tank added in Edit Gas and not saved yet. %@ is a tank (e.g. Tank 2 — Oxygen).",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%@ entfernen? Ihre Druckwerte im Tauchprofil werden ebenfalls gelöscht, und die Abschnitte des Tauchgangs, die aus ihr geatmet wurden, werden mit dem Gas einer anderen Flasche berechnet."
+            "value" : "%@ entfernen? Deine Eingaben dafür werden verworfen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "¿Quitar %@? También se eliminan sus mediciones de presión en el perfil de inmersión, y las partes de la inmersión respiradas de ella se calculan con el gas de otra botella."
+            "value" : "¿Quitar %@? Lo que introdujiste para ella se descarta."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retirer %@ ? Ses mesures de pression dans le profil de plongée sont aussi supprimées, et les parties de la plongée respirées sur ce cylindre sont calculées avec le gaz d'un autre cylindre."
+            "value" : "Retirer %@ ? Ce que vous y avez saisi est rejeté."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Fjerne %@? Trykkmålingene i dykkeprofilen slettes også, og delene av dykket som ble pustet fra den, beregnes med gassen fra en annen flaske."
+            "value" : "Fjerne %@? Det du har skrevet inn for den, forkastes."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "%@ verwijderen? De drukmetingen in het duikprofiel worden ook verwijderd, en de delen van de duik die uit deze tank zijn geademd, worden berekend met het gas van een andere tank."
+            "value" : "%@ verwijderen? Wat je ervoor hebt ingevoerd, wordt verwijderd."
+          }
+        }
+      }
+    },
+    "Remove %@? When you save, its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas." : {
+      "comment" : "Edit Gas: Remove Tank confirmation for a stored tank (removed by Save). %@ is a tank (e.g. Tank 2 — Oxygen).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ entfernen? Beim Speichern werden auch ihre Druckwerte im Tauchprofil gelöscht, und die Abschnitte des Tauchgangs, die aus ihr geatmet wurden, werden mit dem Gas einer anderen Flasche berechnet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "¿Quitar %@? Al guardar, también se eliminan sus mediciones de presión en el perfil de inmersión, y las partes de la inmersión respiradas de ella se calculan con el gas de otra botella."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer %@ ? À l'enregistrement, ses mesures de pression dans le profil de plongée sont aussi supprimées, et les parties de la plongée respirées sur ce cylindre sont calculées avec le gaz d'un autre cylindre."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Fjerne %@? Når du lagrer, slettes også trykkmålingene i dykkeprofilen, og delene av dykket som ble pustet fra den, beregnes med gassen fra en annen flaske."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ verwijderen? Bij het opslaan worden ook de drukmetingen in het duikprofiel verwijderd, en de delen van de duik die uit deze tank zijn geademd, worden berekend met het gas van een andere tank."
           }
         }
       }
@@ -68577,6 +68647,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fout bij opslaan: %@"
+          }
+        }
+      }
+    },
+    "Save stores the changes to every tank. Cancel discards them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "„Speichern“ speichert die Änderungen aller Flaschen. „Abbrechen“ verwirft sie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Guardar almacena los cambios de todas las botellas. Cancelar los descarta."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer conserve les modifications de tous les cylindres. Annuler les rejette."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Lagre lagrer endringene på alle flaskene. Avbryt forkaster dem."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Opslaan bewaart de wijzigingen aan alle tanks. Annuleren verwijdert ze."
           }
         }
       }

@@ -158,7 +158,6 @@ struct DiveDetailView: View {
     @State var exposureMemo = OxygenExposureMemo()
     @State var exposureCache = OxygenExposureCache()
     @State var showTankToolsSheet = false
-    @State var showRemoveTankConfirmation = false
     @State var showFullScreenSiteMap = false
     @State private var dragOffset: CGFloat = 0
     @State private var pendingDive: Dive? = nil
@@ -586,7 +585,6 @@ struct DiveDetailView: View {
             // Reset per-dive UI state when navigating to a different dive
             selectedTankIndex = 0
             showTankToolsSheet = false
-            showRemoveTankConfirmation = false
             showEditSheet = false
             showTimeZoneEditor = false
             showAddFish = false
@@ -955,7 +953,8 @@ struct DiveDetailView: View {
         case .conditions:
             EditConditionsView(dive: dive)
         case .gaz:
-            EditGazView(dive: dive, tankIndex: selectedTankIndex)
+            // Every tank of the dive, opened on the Gas tab's selected tank.
+            EditGazView(dive: dive, selectedTankIndex: $selectedTankIndex)
         case .decoOxygen:
             // Deco data come from the dive computer; CNS and OTU are calculated from the profile.
             noEditAvailableView(title: DiveTab.decoOxygen.localizedName,

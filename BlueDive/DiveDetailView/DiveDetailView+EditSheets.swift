@@ -3170,56 +3170,228 @@ struct StandardGasMix: Hashable {
     }
 }
 
-/// Popup de modification pour l'onglet Gaz
-struct EditGazView: View {
-    @Bindable var dive: Dive
-    let tankIndex: Int
-    @Environment(\.dismiss) private var dismiss
-    @Environment(DiveStore.self) private var store
-    @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
-    @State private var selectedTemplateName: String = ""
-    /// "Create Tank Template…" (shown while there is none) opens the new-template sheet.
-    @State private var showAddTemplate = false
+// MARK: - Edit Gas
 
-    /// Original gas percentages as loaded — used in save() to avoid silently mutating
+/// One tank's working values in Edit Gas, kept while the user switches between the dive's
+/// tanks: the text of each field, the exact values behind it, and the markers of text the code
+/// wrote itself. Save turns every changed draft back into a `TankData` (`resolvedTank`).
+struct TankDraft: Identifiable {
+    /// The stored tank's id, or a new one for a tank not added to the dive yet.
+    let id: UUID
+    /// The tank as stored when the editor opened; nil for a new tank.
+    let storedTank: TankData?
+
+    /// Original gas percentages as loaded — used by `resolvedTank` to avoid silently mutating
     /// imported fractions that the user never touched.
-    private let originalO2: Int
-    private let originalHe: Int
+    let originalO2: Int
+    let originalHe: Int
 
-    /// Last valid mix (O₂ + He ≤ 100): the gas type label and save() read these, and a stepper
-    /// counts from them while its field is out of range. A typed field updates them only once
-    /// the whole mix is valid.
-    @State private var workingO2: Int
-    @State private var workingHe: Int
+    /// Last valid mix (O₂ + He ≤ 100): the gas type label and `resolvedTank` read these, and a
+    /// stepper counts from them while its field is out of range. A typed field updates them
+    /// only once the whole mix is valid.
+    var workingO2: Int
+    var workingHe: Int
     /// Whole-number text of the O₂ and He fields, beside the steppers.
-    @State private var o2Text: String
-    @State private var heText: String
-    @State private var workingCylinderSize: Double?
-    @State private var cylinderSizeText: String
-    @State private var workingCylinderMaterial: String
-    @State private var workingCylinderType: String
-    @State private var workingStartPressureText: String
-    @State private var workingEndPressureText: String
+    var o2Text: String
+    var heText: String
+    var workingCylinderSize: Double?
+    var cylinderSizeText: String
+    var workingCylinderMaterial: String
+    var workingCylinderType: String
+    var workingStartPressureText: String
+    var workingEndPressureText: String
     /// Stored pressures behind the 1-decimal pre-fill text, so an untouched field saves the
     /// stored value unchanged (e.g. 206.84 bar stays 206.84, not 206.8); see PrefilledDouble.
-    @State private var prefilledStartPressure: PrefilledDouble
-    @State private var prefilledEndPressure: PrefilledDouble
+    var prefilledStartPressure: PrefilledDouble
+    var prefilledEndPressure: PrefilledDouble
     /// Text the code itself just wrote from an exact value (template apply, usage-time unit
     /// switch). Its onChange must not re-parse it, which would round the value to its text; any
     /// other change — every user keystroke — is parsed. See skipsProgrammaticText.
-    @State private var programmaticCylinderSizeText: String?
-    @State private var programmaticWorkingPressureText: String?
-    @State private var programmaticUsageStartText: String?
-    @State private var programmaticUsageEndText: String?
+    var programmaticCylinderSizeText: String?
+    var programmaticWorkingPressureText: String?
+    var programmaticUsageStartText: String?
+    var programmaticUsageEndText: String?
     /// Working pressure of the tank, in the import unit (`storedPressureUnit`).
     /// Used for conversion from gas-capacity → water volume (cu ft → L) in RMV/SAC calculation.
     /// `nil` = not provided (calculation falls back to 3000 PSI default).
-    @State private var workingWorkingPressure: Double?
-    @State private var workingPressureText: String
-    @State private var workingUsageStartTime: Double?  // always in seconds
-    @State private var usageStartTimeText: String
-    @State private var workingUsageEndTime: Double?    // always in seconds
-    @State private var usageEndTimeText: String
+    var workingWorkingPressure: Double?
+    var workingPressureText: String
+    var workingUsageStartTime: Double?  // always in seconds
+    var usageStartTimeText: String
+    var workingUsageEndTime: Double?    // always in seconds
+    var usageEndTimeText: String
+    var usageTimeUnit: EditGazView.UsageTimeUnit = .seconds
+
+    /// A draft of a stored tank, or of a new tank (Air, no other value) when `tank` is nil.
+    init(tank: TankData?) {
+        id = tank?.id ?? UUID()
+        storedTank = tank
+        let rawO2 = max(1, tank?.o2Percentage ?? 21)
+        // Never below 0, even for a stored O₂ above 100 % (an import): the field would open
+        // on a negative He.
+        let rawHe = max(0, min(tank?.hePercentage ?? 0, 100 - min(rawO2, 100)))
+        originalO2 = rawO2
+        originalHe = rawHe
+        workingO2 = rawO2
+        workingHe = rawHe
+        o2Text = GasBlendInput.percentText(rawO2)
+        heText = GasBlendInput.percentText(rawHe)
+        workingCylinderSize = tank?.volume
+        cylinderSizeText = Self.formatDouble(tank?.volume)
+        workingCylinderMaterial = tank?.tankMaterial ?? ""
+        workingCylinderType = tank?.tankType ?? ""
+        // Shown with up to 1 decimal (whole values stay whole), so a decimal pressure the user
+        // entered is shown again; editableString never traps, unlike Int(_:) on a huge value.
+        prefilledStartPressure = PrefilledDouble.decimals(tank?.startPressure, 1)
+        prefilledEndPressure = PrefilledDouble.decimals(tank?.endPressure, 1)
+        workingStartPressureText = prefilledStartPressure.text
+        workingEndPressureText = prefilledEndPressure.text
+        workingWorkingPressure = tank?.workingPressure
+        workingPressureText = Self.formatDouble(tank?.workingPressure)
+        workingUsageStartTime = tank?.usageStartTime
+        usageStartTimeText = Self.formatDouble(tank?.usageStartTime)
+        workingUsageEndTime = tank?.usageEndTime
+        usageEndTimeText = Self.formatDouble(tank?.usageEndTime)
+    }
+
+    /// A tank not in the dive yet: Save appends it (even left blank: Air), Cancel drops it.
+    var isNew: Bool { storedTank == nil }
+
+    var gasBlendIssue: GasBlendInput.Issue? { GasBlendInput.issue(o2Text: o2Text, heText: heText) }
+
+    /// The mix is unchanged while its percentages are the ones the editor opened with, or
+    /// while the fields are back to their opening text (a stored mix the fields cannot hold
+    /// leaves the last valid typed mix in `workingO2`/`workingHe`): `resolvedTank` then keeps
+    /// the stored fractions, which is what the fields show.
+    private var mixIsUnchanged: Bool {
+        mixTextIsUntouched || (workingO2 == originalO2 && workingHe == originalHe)
+    }
+
+    /// The O₂ and He fields still show the text they opened with. A stored mix the fields
+    /// cannot hold (e.g. above 100 % from an import) is then left as stored, not reported.
+    private var mixTextIsUntouched: Bool {
+        o2Text == GasBlendInput.percentText(originalO2) && heText == GasBlendInput.percentText(originalHe)
+    }
+
+    /// A mix the user typed that cannot be saved: Save is disabled, and the Tank menu marks
+    /// the tank.
+    var blocksSave: Bool { gasBlendIssue != nil && !mixTextIsUntouched }
+
+    /// The tank Save stores for this draft. An untouched mix keeps the stored fractions (an
+    /// imported fraction may round to the same whole percentage); untouched pressure fields keep
+    /// the stored value at full precision; edited ones are parsed as entered ('.' or ','
+    /// decimals), an emptied one is cleared.
+    var resolvedTank: TankData {
+        let o2: Double
+        let he: Double
+        if let stored = storedTank, mixIsUnchanged {
+            // Both stored fractions exactly, even when they add up to more than 1 (an import):
+            // editing another field never changes the mix.
+            o2 = stored.o2
+            he = stored.he
+        } else if let stored = storedTank {
+            // A gas whose field was not changed keeps its stored fraction, unless the field
+            // opened with another value than stored (O₂ raised to 1 %, He lowered so the mix
+            // fits 100 %): Save then stores what the field shows.
+            let shownO2 = stored.o2Percentage == originalO2 ? stored.o2 : Double(originalO2) / 100.0
+            let shownHe = stored.hePercentage == originalHe ? stored.he : Double(originalHe) / 100.0
+            o2 = GasBlendInput.savedFraction(working: workingO2, original: originalO2, stored: shownO2)
+            he = min(GasBlendInput.savedFraction(working: workingHe, original: originalHe, stored: shownHe), 1.0 - o2)
+        } else {
+            o2 = Double(workingO2) / 100.0
+            he = Double(workingHe) / 100.0
+        }
+        // An untouched value keeps the stored text exactly (e.g. an imported "Steel "); only a
+        // picked one is trimmed.
+        func savedText(_ working: String, stored: String?) -> String? {
+            if working == (stored ?? "") { return stored }
+            let trimmed = working.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        let material = savedText(workingCylinderMaterial, stored: storedTank?.tankMaterial)
+        let type = savedText(workingCylinderType, stored: storedTank?.tankType)
+        return TankData(
+            id: id,
+            o2: o2,
+            he: he,
+            volume: workingCylinderSize,
+            startPressure: prefilledStartPressure.resolve(workingStartPressureText),
+            endPressure: prefilledEndPressure.resolve(workingEndPressureText),
+            workingPressure: workingWorkingPressure,
+            tankMaterial: material,
+            tankType: type,
+            usageStartTime: workingUsageStartTime,
+            usageEndTime: workingUsageEndTime
+        )
+    }
+
+    /// True when Save would change the stored tank (for a new tank: a value differing from a
+    /// blank tank's). An untouched stored tank is never rewritten.
+    var hasChanges: Bool {
+        if blocksSave || !mixIsUnchanged { return true }
+        return !Self.sameDetails(resolvedTank, storedTank ?? TankData())
+    }
+
+    /// Compares every stored field of two tanks except the mix.
+    private static func sameDetails(_ a: TankData, _ b: TankData) -> Bool {
+        a.volume == b.volume
+            && a.startPressure == b.startPressure && a.endPressure == b.endPressure
+            && a.workingPressure == b.workingPressure
+            && a.tankMaterial == b.tankMaterial && a.tankType == b.tankType
+            && a.usageStartTime == b.usageStartTime && a.usageEndTime == b.usageEndTime
+    }
+
+    /// The Tank menu's entry, e.g. "Tank 2 — EAN32", with the mix being edited (the stored
+    /// mix's name while it is untouched).
+    func menuLabel(index: Int) -> String {
+        if let stored = storedTank, mixIsUnchanged {
+            return stored.pickerLabel(index: index)
+        }
+        return TankData(o2: Double(workingO2) / 100.0, he: Double(workingHe) / 100.0).pickerLabel(index: index)
+    }
+
+    /// Formats a Double? into an editable string for TextField pre-fill (no grouping separators).
+    static func formatDouble(_ value: Double?) -> String {
+        guard let value else { return "" }
+        return value.editableString(decimals: 4)
+    }
+}
+
+/// Edit Gas: every tank of the dive in one editor. The Tank menu (the Gas tab's) switches
+/// between them, keeping each tank's edits; Add Tank and Remove Tank change the list. Save
+/// stores everything at once; Cancel discards everything.
+struct EditGazView: View {
+    let dive: Dive
+    /// The Gas tab's selected tank: the editor opens on it, and the Gas tab follows the tank
+    /// picked in the editor (a stored tank).
+    @Binding private var selectedTankIndex: Int
+    @Environment(\.dismiss) private var dismiss
+    @Environment(DiveStore.self) private var store
+
+    /// One draft per tank, in the dive's order, new tanks last.
+    @State private var drafts: [TankDraft]
+    @State private var selectedID: UUID
+    /// Stored tanks removed in this session; Save removes them with their readings.
+    @State private var removedIDs: [UUID] = []
+    @State private var showRemoveTankConfirmation = false
+    /// The tank named by the Remove Tank alert, kept from when it opened: the selection
+    /// changes while the alert closes.
+    @State private var removeTankLabel = ""
+    /// The tank the Remove Tank alert is about was added in this session (its message then
+    /// says only that what was entered is discarded).
+    @State private var removeTankIsNew = false
+    /// The dive's import units, read once and kept: they never change, and the form then
+    /// reads nothing of the dive while it is shown (another device may delete it meanwhile;
+    /// a rebuild then keeps these instead of the fallback units).
+    @State private var volumeUnit: VolumeUnit
+    @State private var pressureUnit: PressureUnit
+    /// "Create Tank Template…" (shown while there is none) opens the new-template sheet. Kept
+    /// here, on a view that is always shown: the row is removed once a template exists (e.g.
+    /// synced from another device), which would close a sheet attached to it.
+    @State private var showAddTemplate = false
+    /// The template picked under Copy from Tank Template, kept while switching tanks so it
+    /// can be copied to several of them.
+    @State private var selectedTemplateName = ""
 
     enum UsageTimeUnit: String, CaseIterable {
         case minutes = "Minutes"
@@ -3247,25 +3419,285 @@ struct EditGazView: View {
         }
     }
 
-    @State private var usageTimeUnit: UsageTimeUnit = .seconds
+    init(dive: Dive, selectedTankIndex: Binding<Int>) {
+        self.dive = dive
+        _selectedTankIndex = selectedTankIndex
+        // Runs on every redraw of the dive page, after a remote deletion too: a deleted dive
+        // is not read (@State keeps the first values anyway).
+        let isLive = !dive.isDeleted && dive.modelContext != nil
+        _volumeUnit = State(initialValue: isLive ? dive.storedVolumeUnit : .liters)
+        _pressureUnit = State(initialValue: isLive ? dive.storedPressureUnit : .bar)
+        var drafts = (isLive ? dive.tanks : []).map { TankDraft(tank: $0) }
+        // A dive without a tank opens on a new one (Air), which Save adds.
+        if drafts.isEmpty {
+            drafts = [TankDraft(tank: nil)]
+        }
+        let index = min(max(selectedTankIndex.wrappedValue, 0), drafts.count - 1)
+        _drafts = State(initialValue: drafts)
+        _selectedID = State(initialValue: drafts[index].id)
+    }
 
-    /// Validation: si le volume saisi semble hors limites selon l'unité stockée.
+    private var selectedIndex: Int {
+        drafts.firstIndex { $0.id == selectedID } ?? 0
+    }
+
+    /// The selected draft, found by id: a binding by position could read past the end while a
+    /// removal and the new selection are applied.
+    private func draftBinding(for id: UUID) -> Binding<TankDraft> {
+        Binding(
+            get: { drafts.first { $0.id == id } ?? TankDraft(tank: nil) },
+            set: { newValue in
+                if let index = drafts.firstIndex(where: { $0.id == id }) {
+                    drafts[index] = newValue
+                }
+            }
+        )
+    }
+
+    private var hasInvalidTank: Bool {
+        drafts.contains(where: \.blocksSave)
+    }
+
+    /// Edits not saved yet: swiping the sheet down (iOS) is then disabled, so they are only
+    /// discarded by Cancel. A new tank beside another counts even blank (it was added with
+    /// Add Tank); the blank tank a dive without a tank opens on does not.
+    private var hasUnsavedChanges: Bool {
+        !removedIDs.isEmpty
+            || drafts.contains { $0.hasChanges || ($0.isNew && drafts.count > 1) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppBackground().ignoresSafeArea()
+
+                Form {
+                    // The same Tank menu as the Gas tab's Tanks card, to edit another tank,
+                    // with the buttons that add and remove tanks.
+                    Section {
+                        Picker(selection: $selectedID) {
+                            ForEach(Array(drafts.enumerated()), id: \.element.id) { index, draft in
+                                // A tank whose mix cannot be saved is marked, so it can be found.
+                                if draft.blocksSave {
+                                    // In words too: VoiceOver does not read the symbol.
+                                    Label(String(format: NSLocalizedString("%@ (invalid gas mix)", bundle: Bundle.forAppLanguage(), value: "%@ (invalid gas mix)", comment: "Edit Gas: Tank menu entry of a tank whose typed mix cannot be saved; %@ is the tank, e.g. \"Tank 2 — EAN32\""),
+                                                 draft.menuLabel(index: index)),
+                                          systemImage: "exclamationmark.triangle.fill")
+                                        .tag(draft.id)
+                                } else {
+                                    Text(verbatim: draft.menuLabel(index: index))
+                                        .tag(draft.id)
+                                }
+                            }
+                        } label: {
+                            Text("Tank")
+                        }
+                        .pickerStyle(.menu)
+
+                        Button {
+                            addTank()
+                        } label: {
+                            Label("Add Tank", systemImage: "plus.circle")
+                                // On the label: macOS's list-row button style redraws the
+                                // label in the default text colour.
+                                .foregroundStyle(.green)
+                        }
+                        .listRowButton()
+
+                        if drafts.count > 1 {
+                            Button(role: .destructive) {
+                                // A tank added in this session and left blank is removed at
+                                // once (nothing is lost); one with values asks first.
+                                let draft = drafts[selectedIndex]
+                                if draft.isNew && !draft.hasChanges {
+                                    removeSelectedTank()
+                                } else {
+                                    removeTankLabel = draft.menuLabel(index: selectedIndex)
+                                    removeTankIsNew = draft.isNew
+                                    showRemoveTankConfirmation = true
+                                }
+                            } label: {
+                                Label("Remove Tank", systemImage: "minus.circle")
+                            }
+                            .listRowButton()
+                        }
+                    } footer: {
+                        Text("Save stores the changes to every tank. Cancel discards them.")
+                            .font(.caption2)
+                    }
+
+                    // The selected tank's fields. Keyed on the tank, so switching tanks builds
+                    // them afresh from its draft: no field's onChange runs for the switch (it
+                    // would re-parse text the code wrote and round the value behind it).
+                    ForEach([selectedID], id: \.self) { id in
+                        TankDraftSections(draft: draftBinding(for: id),
+                                          volumeUnit: volumeUnit,
+                                          pressureUnit: pressureUnit,
+                                          selectedTemplateName: $selectedTemplateName,
+                                          showAddTemplate: $showAddTemplate)
+                    }
+                }
+                .groupedFormStyleOnMac()
+                .scrollContentBackground(.hidden)
+            }
+            .sheet(isPresented: $showAddTemplate) {
+                AddTankTemplateView()
+                    .standardSheetPresentation()
+            }
+            .alert("Remove Tank?", isPresented: $showRemoveTankConfirmation) {
+                Button("Remove", role: .destructive) { removeSelectedTank() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(verbatim: removeTankMessage)
+            }
+            // Unsaved edits of every tank are discarded only by Cancel, not by a stray swipe (iOS).
+            .interactiveDismissDisabled(hasUnsavedChanges)
+            // The Gas tab follows each tank picked (not on close: moving to another dive closes
+            // the sheet, and this dive's position would select a tank of that dive).
+            .onChange(of: selectedID) { _, _ in showsSelectedTankOnGasTab() }
+            .navigationTitle("Edit Gas")
+#if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+#endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    // The Gas tab already follows each tank picked (onChange of selectedID).
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .bold()
+                        .disabled(hasInvalidTank)
+                }
+            }
+        }
+    }
+
+    private var removeTankMessage: String {
+        if removeTankIsNew {
+            return String(format: NSLocalizedString("Remove %@? What you entered for it is discarded.",
+                                                    bundle: Bundle.forAppLanguage(),
+                                                    value: "Remove %@? What you entered for it is discarded.",
+                                                    comment: "Remove Tank confirmation for a tank added in Edit Gas and not saved yet. %@ is a tank (e.g. Tank 2 — Oxygen)."),
+                          removeTankLabel)
+        }
+        // The removed tank's gas switches are cleared (and, for tank 1, the start of the dive),
+        // so those parts of the profile carry another tank's gas: the GF and PPO₂ change.
+        return String(format: NSLocalizedString("Remove %@? When you save, its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas.",
+                                         bundle: Bundle.forAppLanguage(),
+                                         value: "Remove %@? When you save, its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas.",
+                                         comment: "Edit Gas: Remove Tank confirmation for a stored tank (removed by Save). %@ is a tank (e.g. Tank 2 — Oxygen)."),
+               removeTankLabel)
+    }
+
+    /// Adds a new tank (Air) after the others and edits it. Nothing is stored before Save.
+    private func addTank() {
+        let draft = TankDraft(tank: nil)
+        drafts.append(draft)
+        selectedID = draft.id
+    }
+
+    /// Takes the selected tank out of the list and edits the one that took its place. A stored
+    /// tank is removed, with its readings, only by Save.
+    private func removeSelectedTank() {
+        guard drafts.count > 1 else { return }
+        let index = selectedIndex
+        let removed = drafts[index]
+        var remaining = drafts
+        remaining.remove(at: index)
+        // The tank that took the removed one's position, or the last tank when the last was removed.
+        selectedID = remaining[Dive.selectionAfterRemovingTank(at: index, remaining: remaining.count)].id
+        drafts = remaining
+        if !removed.isNew {
+            removedIDs.append(removed.id)
+        }
+    }
+
+    /// The dive is still in the logbook: reading a SwiftData object deleted meanwhile (on
+    /// another device, merged while the editor is open) crashes.
+    private var diveIsLive: Bool { !dive.isDeleted && dive.modelContext != nil }
+
+    private func save() {
+        guard diveIsLive else {
+            dismiss()
+            return
+        }
+        let changed = drafts.filter { !$0.isNew && $0.hasChanges }.map(\.resolvedTank)
+        let added = drafts.filter(\.isNew).map(\.resolvedTank)
+        if dive.applyTankEdits(changed: changed, added: added, removedIDs: removedIDs) {
+            // Gas/tank fields do not affect sort order, list grouping, or widget fingerprint.
+            // cachedAvailableGasTypes refreshes lazily when the filter sheet opens.
+            // If filterGasType is active, rebuildFilteredDives() reads gasType live and
+            // correctly includes/excludes this dive without a full rebuild.
+            store.commit(dive, affects: .rowFields)
+        }
+        showsSelectedTankOnGasTab()
+        dismiss()
+    }
+
+    /// The Gas tab shows the tank last edited, when it is (still) one of the dive's tanks.
+    private func showsSelectedTankOnGasTab() {
+        guard diveIsLive else { return }
+        if let index = dive.tanks.firstIndex(where: { $0.id == selectedID }) {
+            selectedTankIndex = index
+        }
+    }
+}
+
+/// Edit Gas's fields for one tank (template, gas blend, tank, pressure, usage time), edited
+/// in its draft.
+private struct TankDraftSections: View {
+    @Binding var draft: TankDraft
+    /// The dive's import units, which its tanks are stored in.
+    let volumeUnit: VolumeUnit
+    let pressureUnit: PressureUnit
+    @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
+    /// The template picked under Copy from Tank Template (kept by the editor across tanks).
+    @Binding var selectedTemplateName: String
+    /// "Create Tank Template…" (shown while there is none) opens the new-template sheet,
+    /// presented by the editor.
+    @Binding var showAddTemplate: Bool
+
+    // The draft's values, under the names the fields use.
+    private var workingO2: Int { get { draft.workingO2 } nonmutating set { draft.workingO2 = newValue } }
+    private var workingHe: Int { get { draft.workingHe } nonmutating set { draft.workingHe = newValue } }
+    private var o2Text: String { get { draft.o2Text } nonmutating set { draft.o2Text = newValue } }
+    private var heText: String { get { draft.heText } nonmutating set { draft.heText = newValue } }
+    private var workingCylinderSize: Double? { get { draft.workingCylinderSize } nonmutating set { draft.workingCylinderSize = newValue } }
+    private var cylinderSizeText: String { get { draft.cylinderSizeText } nonmutating set { draft.cylinderSizeText = newValue } }
+    private var workingCylinderMaterial: String { get { draft.workingCylinderMaterial } nonmutating set { draft.workingCylinderMaterial = newValue } }
+    private var workingCylinderType: String { get { draft.workingCylinderType } nonmutating set { draft.workingCylinderType = newValue } }
+    private var workingStartPressureText: String { get { draft.workingStartPressureText } nonmutating set { draft.workingStartPressureText = newValue } }
+    private var workingEndPressureText: String { get { draft.workingEndPressureText } nonmutating set { draft.workingEndPressureText = newValue } }
+    private var programmaticCylinderSizeText: String? { get { draft.programmaticCylinderSizeText } nonmutating set { draft.programmaticCylinderSizeText = newValue } }
+    private var programmaticWorkingPressureText: String? { get { draft.programmaticWorkingPressureText } nonmutating set { draft.programmaticWorkingPressureText = newValue } }
+    private var programmaticUsageStartText: String? { get { draft.programmaticUsageStartText } nonmutating set { draft.programmaticUsageStartText = newValue } }
+    private var programmaticUsageEndText: String? { get { draft.programmaticUsageEndText } nonmutating set { draft.programmaticUsageEndText = newValue } }
+    private var workingWorkingPressure: Double? { get { draft.workingWorkingPressure } nonmutating set { draft.workingWorkingPressure = newValue } }
+    private var workingPressureText: String { get { draft.workingPressureText } nonmutating set { draft.workingPressureText = newValue } }
+    private var workingUsageStartTime: Double? { get { draft.workingUsageStartTime } nonmutating set { draft.workingUsageStartTime = newValue } }
+    private var usageStartTimeText: String { get { draft.usageStartTimeText } nonmutating set { draft.usageStartTimeText = newValue } }
+    private var workingUsageEndTime: Double? { get { draft.workingUsageEndTime } nonmutating set { draft.workingUsageEndTime = newValue } }
+    private var usageEndTimeText: String { get { draft.usageEndTimeText } nonmutating set { draft.usageEndTimeText = newValue } }
+    private var usageTimeUnit: EditGazView.UsageTimeUnit { draft.usageTimeUnit }
+
+    /// Validation: whether the volume typed looks out of range for the stored unit.
     private var cylinderSizeIsValid: Bool {
         guard let size = workingCylinderSize else { return true } // empty is valid
-        switch dive.storedVolumeUnit {
+        switch volumeUnit {
         case .liters:
             // Standard tanks: 0.5 L (pony) to 30 L (double manifold)
             return size >= 0.5 && size <= 30
         case .cubicFeet:
-            // Gas capacity US : 6 cu ft (pony) à 400 cu ft (configuration double)
+            // US gas capacity: 6 cu ft (pony) to 400 cu ft (double configuration)
             return size >= 6 && size <= 400
         }
     }
 
     /// Validation: working pressure consistent with stored pressure unit.
     private var workingPressureIsValid: Bool {
-        guard let wp = workingWorkingPressure else { return true } // optionnel
-        switch dive.storedPressureUnit {
+        guard let wp = workingWorkingPressure else { return true } // optional
+        switch pressureUnit {
         case .bar:  return wp >= 150 && wp <= 350
         case .psi:  return wp >= 2000 && wp <= 5000
         case .pa:   return wp >= 15_000_000 && wp <= 35_000_000
@@ -3274,7 +3706,7 @@ struct EditGazView: View {
 
     /// A usage time (stored in seconds) as text in the selected unit.
     private func usageTimeText(_ seconds: Double?) -> String {
-        seconds.map { Self.formatDouble(usageTimeUnit.fromSeconds($0)) } ?? ""
+        seconds.map { TankDraft.formatDouble(usageTimeUnit.fromSeconds($0)) } ?? ""
     }
 
     /// Writes text computed from an exact value, marking it so the field's onChange does not
@@ -3296,47 +3728,8 @@ struct EditGazView: View {
         return text == programmatic
     }
 
-    /// Formats a Double? into an editable string for TextField pre-fill (no grouping separators).
-    private static func formatDouble(_ value: Double?) -> String {
-        guard let value else { return "" }
-        return value.editableString(decimals: 4)
-    }
-
     private let materialOptions = ["Steel", "Galvanized Steel", "Aluminium", "Carbon"]
     private let typeOptions     = ["Single tank", "Twinset", "Sidemount", "Pony", "Stage", "Bailout", "Drysuit", "Rebreather", "Diluent", "O2", "Other"]
-
-    init(dive: Dive, tankIndex: Int = 0) {
-        self.dive = dive
-        self.tankIndex = tankIndex
-        let tanks = dive.tanks
-        let tank = tankIndex < tanks.count ? tanks[tankIndex] : nil
-        let rawO2 = max(1, tank?.o2Percentage ?? 21)
-        let rawHe = min(tank?.hePercentage ?? 0, 100 - rawO2)
-        originalO2 = rawO2
-        originalHe = rawHe
-        _workingO2               = State(initialValue: rawO2)
-        _workingHe               = State(initialValue: rawHe)
-        _o2Text                  = State(initialValue: GasBlendInput.percentText(rawO2))
-        _heText                  = State(initialValue: GasBlendInput.percentText(rawHe))
-        _workingCylinderSize     = State(initialValue: tank?.volume)
-        _cylinderSizeText        = State(initialValue: Self.formatDouble(tank?.volume))
-        _workingCylinderMaterial = State(initialValue: tank?.tankMaterial ?? "")
-        _workingCylinderType     = State(initialValue: tank?.tankType ?? "")
-        // Shown with up to 1 decimal (whole values stay whole), so a decimal pressure the user
-        // entered is shown again; editableString never traps, unlike Int(_:) on a huge value.
-        let startPressure = PrefilledDouble.decimals(tank?.startPressure, 1)
-        let endPressure   = PrefilledDouble.decimals(tank?.endPressure, 1)
-        _prefilledStartPressure   = State(initialValue: startPressure)
-        _prefilledEndPressure     = State(initialValue: endPressure)
-        _workingStartPressureText = State(initialValue: startPressure.text)
-        _workingEndPressureText   = State(initialValue: endPressure.text)
-        _workingWorkingPressure  = State(initialValue: tank?.workingPressure)
-        _workingPressureText     = State(initialValue: Self.formatDouble(tank?.workingPressure))
-        _workingUsageStartTime   = State(initialValue: tank?.usageStartTime)
-        _usageStartTimeText      = State(initialValue: Self.formatDouble(tank?.usageStartTime))
-        _workingUsageEndTime     = State(initialValue: tank?.usageEndTime)
-        _usageEndTimeText        = State(initialValue: Self.formatDouble(tank?.usageEndTime))
-    }
 
     /// Copy physical tank properties from a template into the working state variables.
     /// Volume conversion between litres (water capacity) and cubic feet (gas capacity)
@@ -3346,34 +3739,34 @@ struct EditGazView: View {
     private func applyTemplate(from template: TankTemplate) {
         // Convert working pressure first (always valid: bar ↔ psi is linear)
         if let wp = template.workingPressure {
-            let converted = dive.storedPressureUnit.convert(wp, from: template.storedPressureUnit)
+            let converted = pressureUnit.convert(wp, from: template.storedPressureUnit)
             workingWorkingPressure = converted
-            setProgrammaticText(Self.formatDouble(converted), into: &workingPressureText,
+            setProgrammaticText(TankDraft.formatDouble(converted), into: &workingPressureText,
                                 marker: &programmaticWorkingPressureText)
         }
 
         if let vol = template.volume, let wp = template.workingPressure {
-            if template.storedVolumeUnit == dive.storedVolumeUnit {
+            if template.storedVolumeUnit == volumeUnit {
                 // Same unit system — copy directly
                 workingCylinderSize = vol
-                setProgrammaticText(Self.formatDouble(vol), into: &cylinderSizeText,
+                setProgrammaticText(TankDraft.formatDouble(vol), into: &cylinderSizeText,
                                     marker: &programmaticCylinderSizeText)
             } else {
                 // Cross-unit conversion using working pressure.
                 // First get working pressure in bar for the formula.
                 let wpBar = PressureUnit.bar.convert(wp, from: template.storedPressureUnit)
 
-                if template.storedVolumeUnit == .liters && dive.storedVolumeUnit == .cubicFeet {
+                if template.storedVolumeUnit == .liters && volumeUnit == .cubicFeet {
                     // L → cu ft:  cuft = (L × wp_bar) / 28.3168
                     let converted = (vol * wpBar) / 28.3168
                     workingCylinderSize = converted
-                    setProgrammaticText(Self.formatDouble(converted), into: &cylinderSizeText,
+                    setProgrammaticText(TankDraft.formatDouble(converted), into: &cylinderSizeText,
                                         marker: &programmaticCylinderSizeText)
-                } else if template.storedVolumeUnit == .cubicFeet && dive.storedVolumeUnit == .liters {
+                } else if template.storedVolumeUnit == .cubicFeet && volumeUnit == .liters {
                     // cu ft → L:  L = (cuft × 28.3168) / wp_bar
                     let converted = (vol * 28.3168) / wpBar
                     workingCylinderSize = converted
-                    setProgrammaticText(Self.formatDouble(converted), into: &cylinderSizeText,
+                    setProgrammaticText(TankDraft.formatDouble(converted), into: &cylinderSizeText,
                                         marker: &programmaticCylinderSizeText)
                 }
             }
@@ -3471,419 +3864,332 @@ struct EditGazView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                AppBackground().ignoresSafeArea()
-
-                Form {
-                    // Copy from Tank Template
-                    if !templates.isEmpty {
-                        Section {
-                            Picker("Template", selection: $selectedTemplateName) {
-                                Text("Select a template...").tag("")
-                                ForEach(templates) { template in
-                                    Text(template.name).tag(template.name)
-                                }
-                            }
-                            .tint(.orange)
-
-                            Button {
-                                if let source = templates.first(where: { $0.name == selectedTemplateName }) {
-                                    applyTemplate(from: source)
-                                }
-                            } label: {
-                                HStack {
-                                    Image(systemName: "doc.on.doc")
-                                    Text("Copy Tank Information")
-                                }
-                                #if os(macOS)
-                                // On the label: macOS's list-row button style redraws the label
-                                // in the default text colour (and dims it while disabled).
-                                .foregroundStyle(.orange)
-                                #endif
-                            }
-                            .disabled(selectedTemplateName.isEmpty)
-                            .foregroundStyle(.orange)
-                            .listRowButton()
-                        } header: {
-                            Label("Copy from Tank Template", systemImage: "doc.on.doc")
-                                .foregroundStyle(.orange)
-                                .font(.caption)
-                                .fontWeight(.semibold)
-                                .textCase(nil)
-                        }
-                    }
-
-                    Section {
-                        // Standard mixes; the name is worked out from the O₂ and He values,
-                        // so a hand-edited mix shows its own.
-                        Picker(selection: gasMixSelection) {
-                            // While the fields hold no valid mix (the footer says why).
-                            if gasMixSelection.wrappedValue == nil {
-                                Text("—").tag(StandardGasMix?.none)
-                            }
-                            ForEach(StandardGasMix.pickerChoices(current: gasMixSelection.wrappedValue), id: \.self) { mix in
-                                Text(verbatim: mix.displayName).tag(StandardGasMix?.some(mix))
-                            }
-                        } label: {
-                            Label {
-                                Text("Gas Type")
-                                    .foregroundStyle(.primary)
-                            } icon: {
-                                Image(systemName: "bubbles.and.sparkles")
-                                    .foregroundStyle(.purple)
-                            }
-                        }
-                        .tint(.purple)
-
-                        // Oxygen
-                        HStack {
-                            Label {
-                                Text("Oxygen (O₂)")
-                                    .foregroundStyle(.primary)
-                            } icon: {
-                                Image(systemName: "o.circle")
-                                    .foregroundStyle(.green)
-                            }
-                            Spacer()
-                            percentField("O₂", accessibilityLabel: Text("Oxygen percentage"), text: $o2Text, isValid: o2TextIsValid && gasBlendIssue != .total, color: .green)
-                            Stepper("", value: o2StepperValue, in: o2StepperRange)
-                                .labelsHidden()
-                        }
-
-                        // Helium
-                        HStack {
-                            Label {
-                                Text("Helium (He)")
-                                    .foregroundStyle(.primary)
-                            } icon: {
-                                Image(systemName: "h.circle")
-                                    .foregroundStyle(.cyan)
-                            }
-                            Spacer()
-                            percentField("He", accessibilityLabel: Text("Helium percentage"), text: $heText, isValid: heTextIsValid && gasBlendIssue != .total, color: .cyan)
-                            Stepper("", value: heStepperValue, in: heStepperRange)
-                                .labelsHidden()
-                        }
-                    } header: {
-                        Text("Gas blend")
-                    } footer: {
-                        switch gasBlendIssue {
-                        case .oxygenRange:
-                            Text("Enter a whole O₂ percentage from \(GasBlendInput.displayPercent(1)) to \(GasBlendInput.displayPercent(100)).")
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
-                        case .heliumRange:
-                            Text("Enter a whole He percentage from \(GasBlendInput.displayPercent(0)) to \(GasBlendInput.displayPercent(99)).")
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
-                        case .total:
-                            Text("O₂ and He together cannot exceed \(GasBlendInput.displayPercent(100)).")
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
-                        case nil:
-                            EmptyView()
-                        }
-                    }
-                    Section {
-                        HStack(spacing: 12) {
-                            Image(systemName: "cylinder")
-                                .foregroundStyle(.blue)
-                                .frame(width: 24)
-                            Text("Volume (\(dive.storedVolumeUnit.symbol))")
-                                .foregroundStyle(.primary)
-                            formTextField("Volume (\(dive.storedVolumeUnit.symbol))", text: $cylinderSizeText)
-                                .platformKeyboardType(.decimalPad)
-                                .foregroundStyle(cylinderSizeIsValid ? Color.primary : Color.orange)
-                                .onChange(of: cylinderSizeText) {
-                                    if programmaticCylinderSizeText != nil, Self.skipsProgrammaticText(cylinderSizeText, marker: &programmaticCylinderSizeText) { return }
-                                    workingCylinderSize = parseFlexibleDouble(cylinderSizeText)
-                                }
-                            if workingCylinderSize != nil {
-                                Button {
-                                    workingCylinderSize = nil
-                                    cylinderSizeText = ""
-                                } label: {
-                                    ClearButtonGlyph()
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        // Working pressure — essential for gas-capacity (cu ft) → L conversion
-                        // and therefore for accurate RMV/SAC calculation in PSI/cu ft system
-                        HStack(spacing: 12) {
-                            Image(systemName: "gauge.badge.plus")
-                                .foregroundStyle(.blue)
-                                .frame(width: 24)
-                            Text("Service pressure (\(dive.storedPressureUnit.symbol))")
-                                .foregroundStyle(.primary)
-                                .fixedSize()
-                            formTextField("Service pressure (\(dive.storedPressureUnit.symbol))", text: $workingPressureText)
-                                .platformKeyboardType(.decimalPad)
-                                .foregroundStyle(workingPressureIsValid ? Color.primary : Color.orange)
-                                .onChange(of: workingPressureText) {
-                                    if programmaticWorkingPressureText != nil, Self.skipsProgrammaticText(workingPressureText, marker: &programmaticWorkingPressureText) { return }
-                                    workingWorkingPressure = parseFlexibleDouble(workingPressureText)
-                                }
-                            if workingWorkingPressure != nil {
-                                Button {
-                                    workingWorkingPressure = nil
-                                    workingPressureText = ""
-                                } label: {
-                                    ClearButtonGlyph()
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        Picker("Material", selection: $workingCylinderMaterial) {
-                            Text("—").tag("")
-                            ForEach(materialOptions, id: \.self) { opt in Text(verbatim: localizedTankMaterial(opt)).tag(opt) }
-                        }
-                        Picker("Format", selection: $workingCylinderType) {
-                            Text("—").tag("")
-                            ForEach(typeOptions, id: \.self) { opt in Text(verbatim: localizedTankFormat(opt)).tag(opt) }
-                        }
-                    } header: {
-                        Text("Tank")
-                    } footer: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            if dive.storedVolumeUnit == .cubicFeet {
-                                Text("The service pressure is used to convert the gas capacity (ft³) into actual water volume (L) for RMV and SAC calculations. Typical value: 3000 PSI.")
-                                    .font(.caption2)
-                            } else {
-                                Text("Service pressure is optional in metric (L). It is only required for tanks imported in ft³.")
-                                    .font(.caption2)
-                            }
-                            Text("Volume unit (\(dive.storedVolumeUnit.symbol)) and pressure unit (\(dive.storedPressureUnit.symbol)) match the original import format and cannot be changed.")
-                                .font(.caption2)
-                        }
-                    }
-                    Section {
-                        HStack(spacing: 12) {
-                            Image(systemName: "gauge.with.needle")
-                                .foregroundStyle(.red)
-                                .frame(width: 24)
-                            Text("Start pressure (\(dive.storedPressureUnit.symbol))")
-                                .foregroundStyle(.primary)
-                                .fixedSize()
-                            // Decimal input: an edited pressure keeps its decimals ('.' or ',').
-                            formTextField("Start pressure (\(dive.storedPressureUnit.symbol))", text: $workingStartPressureText)
-                                .platformKeyboardType(.decimalPad)
-                                .foregroundStyle(.primary)
-                            if !workingStartPressureText.isEmpty {
-                                Button {
-                                    workingStartPressureText = ""
-                                } label: {
-                                    ClearButtonGlyph()
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        HStack(spacing: 12) {
-                            Image(systemName: "gauge.with.dots.needle.bottom.50percent")
-                                .foregroundStyle(.orange)
-                                .frame(width: 24)
-                            Text("End pressure (\(dive.storedPressureUnit.symbol))")
-                                .foregroundStyle(.primary)
-                                .fixedSize()
-                            formTextField("End pressure (\(dive.storedPressureUnit.symbol))", text: $workingEndPressureText)
-                                .platformKeyboardType(.decimalPad)
-                                .foregroundStyle(.primary)
-                            if !workingEndPressureText.isEmpty {
-                                Button {
-                                    workingEndPressureText = ""
-                                } label: {
-                                    ClearButtonGlyph()
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    } header: {
-                        Text("Pressure")
-                    } footer: {
-                        Text("Pressure unit (\(dive.storedPressureUnit.symbol)) matches the original import format and cannot be changed.")
-                            .font(.caption2)
-                    }
-                    Section {
-                        Picker("Unit", selection: $usageTimeUnit) {
-                            ForEach(UsageTimeUnit.allCases, id: \.self) { unit in
-                                Text(LocalizedStringKey(unit.rawValue)).tag(unit)
-                            }
-                        }
-                        .fullWidthSegmentedPicker()
-                        .onChange(of: usageTimeUnit) {
-                            // Rewritten from the exact seconds: marked so it is not re-parsed.
-                            setProgrammaticText(usageTimeText(workingUsageStartTime), into: &usageStartTimeText,
-                                                marker: &programmaticUsageStartText)
-                            setProgrammaticText(usageTimeText(workingUsageEndTime), into: &usageEndTimeText,
-                                                marker: &programmaticUsageEndText)
-                        }
-
-                        HStack(spacing: 12) {
-                            Image(systemName: "play")
-                                .foregroundStyle(.cyan)
-                                .frame(width: 24)
-                            Text(verbatim: NSLocalizedString("Usage Start", bundle: Bundle.forAppLanguage(), comment: "") + " (\(usageTimeUnit.symbol))")
-                                .foregroundStyle(.primary)
-                                .fixedSize()
-                            formTextField("Usage Start", text: $usageStartTimeText)
-                                .platformKeyboardType(.decimalPad)
-                                .onChange(of: usageStartTimeText) {
-                                    if programmaticUsageStartText != nil, Self.skipsProgrammaticText(usageStartTimeText, marker: &programmaticUsageStartText) { return }
-                                    if let parsed = parseFlexibleDouble(usageStartTimeText) {
-                                        workingUsageStartTime = usageTimeUnit.toSeconds(parsed)
-                                    } else {
-                                        workingUsageStartTime = nil
-                                    }
-                                }
-                            if workingUsageStartTime != nil {
-                                Button {
-                                    workingUsageStartTime = nil
-                                    usageStartTimeText = ""
-                                } label: {
-                                    ClearButtonGlyph()
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        HStack(spacing: 12) {
-                            Image(systemName: "stop")
-                                .foregroundStyle(.cyan)
-                                .frame(width: 24)
-                            Text(verbatim: NSLocalizedString("Usage End", bundle: Bundle.forAppLanguage(), comment: "") + " (\(usageTimeUnit.symbol))")
-                                .foregroundStyle(.primary)
-                                .fixedSize()
-                            formTextField("Usage End", text: $usageEndTimeText)
-                                .platformKeyboardType(.decimalPad)
-                                .onChange(of: usageEndTimeText) {
-                                    if programmaticUsageEndText != nil, Self.skipsProgrammaticText(usageEndTimeText, marker: &programmaticUsageEndText) { return }
-                                    if let parsed = parseFlexibleDouble(usageEndTimeText) {
-                                        workingUsageEndTime = usageTimeUnit.toSeconds(parsed)
-                                    } else {
-                                        workingUsageEndTime = nil
-                                    }
-                                }
-                            if workingUsageEndTime != nil {
-                                Button {
-                                    workingUsageEndTime = nil
-                                    usageEndTimeText = ""
-                                } label: {
-                                    ClearButtonGlyph()
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    } header: {
-                        Text("Usage Time")
-                    } footer: {
-                        Text("Optional. Specify when this tank was used during the dive for more accurate RMV/SAC calculation.")
-                            .font(.caption2)
-                    }
-
-                    // While there is no template, the Copy from Tank Template card above is not
-                    // shown: this row tells that templates exist. Last, so the fields never move.
-                    if templates.isEmpty {
-                        Section {
-                            Button {
-                                showAddTemplate = true
-                            } label: {
-                                HStack {
-                                    Image(systemName: "cylinder")
-                                        .accessibilityHidden(true)
-                                    Text("Create Tank Template…")
-                                }
-                                // On the label: macOS's list-row button style redraws the label
-                                // in the default text colour.
-                                .foregroundStyle(.orange)
-                            }
-                            .listRowButton()
-                        } footer: {
-                            Text("Save a tank you use often, then fill in its details here with one tap.")
-                                .font(.caption2)
-                        }
+        // Copy from Tank Template
+        if !templates.isEmpty {
+            Section {
+                Picker("Template", selection: $selectedTemplateName) {
+                    Text("Select a template...").tag("")
+                    ForEach(templates) { template in
+                        Text(template.name).tag(template.name)
                     }
                 }
-                .groupedFormStyleOnMac()
-                .scrollContentBackground(.hidden)
-            }
-            .sheet(isPresented: $showAddTemplate) {
-                AddTankTemplateView()
-                    .standardSheetPresentation()
-            }
-            .navigationTitle("Edit Gas")
-#if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-#endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                .tint(.orange)
+
+                Button {
+                    if let source = templates.first(where: { $0.name == selectedTemplateName }) {
+                        applyTemplate(from: source)
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "doc.on.doc")
+                        Text("Copy Tank Information")
+                    }
+                    #if os(macOS)
+                    // On the label: macOS's list-row button style redraws the label
+                    // in the default text colour (and dims it while disabled).
+                    .foregroundStyle(.orange)
+                    #endif
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }
-                        .bold()
-                        .disabled(gasBlendIssue != nil)
-                }
+                .disabled(selectedTemplateName.isEmpty)
+                .foregroundStyle(.orange)
+                .listRowButton()
+            } header: {
+                Label("Copy from Tank Template", systemImage: "doc.on.doc")
+                    .foregroundStyle(.orange)
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .textCase(nil)
             }
         }
-    }
 
+        Section {
+            // Standard mixes; the name is worked out from the O₂ and He values,
+            // so a hand-edited mix shows its own.
+            Picker(selection: gasMixSelection) {
+                // While the fields hold no valid mix (the footer says why).
+                if gasMixSelection.wrappedValue == nil {
+                    Text("—").tag(StandardGasMix?.none)
+                }
+                ForEach(StandardGasMix.pickerChoices(current: gasMixSelection.wrappedValue), id: \.self) { mix in
+                    Text(verbatim: mix.displayName).tag(StandardGasMix?.some(mix))
+                }
+            } label: {
+                Label {
+                    Text("Gas Type")
+                        .foregroundStyle(.primary)
+                } icon: {
+                    Image(systemName: "bubbles.and.sparkles")
+                        .foregroundStyle(.purple)
+                }
+            }
+            .tint(.purple)
 
-    private func save() {
-        let o2Fraction = Double(workingO2) / 100.0
-        let heFraction = Double(workingHe) / 100.0
-        // Untouched pressure fields keep the stored value at full precision; edited ones are
-        // parsed as entered ('.' or ',' decimals), an emptied one is cleared.
-        let startP = prefilledStartPressure.resolve(workingStartPressureText)
-        let endP   = prefilledEndPressure.resolve(workingEndPressureText)
-        let trimmedMaterial = workingCylinderMaterial.trimmingCharacters(in: .whitespaces)
-        let material = trimmedMaterial.isEmpty ? nil : trimmedMaterial
-        let trimmedType = workingCylinderType.trimmingCharacters(in: .whitespaces)
-        let type = trimmedType.isEmpty ? nil : trimmedType
+            // Oxygen
+            HStack {
+                Label {
+                    Text("Oxygen (O₂)")
+                        .foregroundStyle(.primary)
+                } icon: {
+                    Image(systemName: "o.circle")
+                        .foregroundStyle(.green)
+                }
+                Spacer()
+                percentField("O₂", accessibilityLabel: Text("Oxygen percentage"), text: $draft.o2Text, isValid: o2TextIsValid && gasBlendIssue != .total, color: .green)
+                Stepper("", value: o2StepperValue, in: o2StepperRange)
+                    .labelsHidden()
+            }
 
-        var tanks = dive.tanks
+            // Helium
+            HStack {
+                Label {
+                    Text("Helium (He)")
+                        .foregroundStyle(.primary)
+                } icon: {
+                    Image(systemName: "h.circle")
+                        .foregroundStyle(.cyan)
+                }
+                Spacer()
+                percentField("He", accessibilityLabel: Text("Helium percentage"), text: $draft.heText, isValid: heTextIsValid && gasBlendIssue != .total, color: .cyan)
+                Stepper("", value: heStepperValue, in: heStepperRange)
+                    .labelsHidden()
+            }
+        } header: {
+            Text("Gas blend")
+        } footer: {
+            switch gasBlendIssue {
+            case .oxygenRange:
+                Text("Enter a whole O₂ percentage from \(GasBlendInput.displayPercent(1)) to \(GasBlendInput.displayPercent(100)).")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            case .heliumRange:
+                Text("Enter a whole He percentage from \(GasBlendInput.displayPercent(0)) to \(GasBlendInput.displayPercent(99)).")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            case .total:
+                Text("O₂ and He together cannot exceed \(GasBlendInput.displayPercent(100)).")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            case nil:
+                EmptyView()
+            }
+        }
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: "cylinder")
+                    .foregroundStyle(.blue)
+                    .frame(width: 24)
+                Text("Volume (\(volumeUnit.symbol))")
+                    .foregroundStyle(.primary)
+                formTextField("Volume (\(volumeUnit.symbol))", text: $draft.cylinderSizeText)
+                    .platformKeyboardType(.decimalPad)
+                    .foregroundStyle(cylinderSizeIsValid ? Color.primary : Color.orange)
+                    .onChange(of: cylinderSizeText) {
+                        if programmaticCylinderSizeText != nil, Self.skipsProgrammaticText(cylinderSizeText, marker: &programmaticCylinderSizeText) { return }
+                        workingCylinderSize = parseFlexibleDouble(cylinderSizeText)
+                    }
+                if workingCylinderSize != nil {
+                    Button {
+                        workingCylinderSize = nil
+                        cylinderSizeText = ""
+                    } label: {
+                        ClearButtonGlyph()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            // Working pressure — essential for gas-capacity (cu ft) → L conversion
+            // and therefore for accurate RMV/SAC calculation in PSI/cu ft system
+            HStack(spacing: 12) {
+                Image(systemName: "gauge.badge.plus")
+                    .foregroundStyle(.blue)
+                    .frame(width: 24)
+                Text("Service pressure (\(pressureUnit.symbol))")
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                formTextField("Service pressure (\(pressureUnit.symbol))", text: $draft.workingPressureText)
+                    .platformKeyboardType(.decimalPad)
+                    .foregroundStyle(workingPressureIsValid ? Color.primary : Color.orange)
+                    .onChange(of: workingPressureText) {
+                        if programmaticWorkingPressureText != nil, Self.skipsProgrammaticText(workingPressureText, marker: &programmaticWorkingPressureText) { return }
+                        workingWorkingPressure = parseFlexibleDouble(workingPressureText)
+                    }
+                if workingWorkingPressure != nil {
+                    Button {
+                        workingWorkingPressure = nil
+                        workingPressureText = ""
+                    } label: {
+                        ClearButtonGlyph()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Picker("Material", selection: $draft.workingCylinderMaterial) {
+                Text("—").tag("")
+                ForEach(materialOptions, id: \.self) { opt in Text(verbatim: localizedTankMaterial(opt)).tag(opt) }
+            }
+            Picker("Format", selection: $draft.workingCylinderType) {
+                Text("—").tag("")
+                ForEach(typeOptions, id: \.self) { opt in Text(verbatim: localizedTankFormat(opt)).tag(opt) }
+            }
+        } header: {
+            Text("Tank")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if volumeUnit == .cubicFeet {
+                    Text("The service pressure is used to convert the gas capacity (ft³) into actual water volume (L) for RMV and SAC calculations. Typical value: 3000 PSI.")
+                        .font(.caption2)
+                } else {
+                    Text("Service pressure is optional in metric (L). It is only required for tanks imported in ft³.")
+                        .font(.caption2)
+                }
+                Text("Volume unit (\(volumeUnit.symbol)) and pressure unit (\(pressureUnit.symbol)) match the original import format and cannot be changed.")
+                    .font(.caption2)
+            }
+        }
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: "gauge.with.needle")
+                    .foregroundStyle(.red)
+                    .frame(width: 24)
+                Text("Start pressure (\(pressureUnit.symbol))")
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                // Decimal input: an edited pressure keeps its decimals ('.' or ',').
+                formTextField("Start pressure (\(pressureUnit.symbol))", text: $draft.workingStartPressureText)
+                    .platformKeyboardType(.decimalPad)
+                    .foregroundStyle(.primary)
+                if !workingStartPressureText.isEmpty {
+                    Button {
+                        workingStartPressureText = ""
+                    } label: {
+                        ClearButtonGlyph()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack(spacing: 12) {
+                Image(systemName: "gauge.with.dots.needle.bottom.50percent")
+                    .foregroundStyle(.orange)
+                    .frame(width: 24)
+                Text("End pressure (\(pressureUnit.symbol))")
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                formTextField("End pressure (\(pressureUnit.symbol))", text: $draft.workingEndPressureText)
+                    .platformKeyboardType(.decimalPad)
+                    .foregroundStyle(.primary)
+                if !workingEndPressureText.isEmpty {
+                    Button {
+                        workingEndPressureText = ""
+                    } label: {
+                        ClearButtonGlyph()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } header: {
+            Text("Pressure")
+        } footer: {
+            Text("Pressure unit (\(pressureUnit.symbol)) matches the original import format and cannot be changed.")
+                .font(.caption2)
+        }
+        Section {
+            Picker("Unit", selection: $draft.usageTimeUnit) {
+                ForEach(EditGazView.UsageTimeUnit.allCases, id: \.self) { unit in
+                    Text(LocalizedStringKey(unit.rawValue)).tag(unit)
+                }
+            }
+            .fullWidthSegmentedPicker()
+            .onChange(of: usageTimeUnit) {
+                // Rewritten from the exact seconds: marked so it is not re-parsed.
+                setProgrammaticText(usageTimeText(workingUsageStartTime), into: &usageStartTimeText,
+                                    marker: &programmaticUsageStartText)
+                setProgrammaticText(usageTimeText(workingUsageEndTime), into: &usageEndTimeText,
+                                    marker: &programmaticUsageEndText)
+            }
 
-        if tankIndex < tanks.count {
-            let existingTank = tanks[tankIndex]
-            // Preserve the original stored fraction if the user did not change the percentage,
-            // to avoid silently mutating imported fractions that round to the same integer.
-            let savedO2 = GasBlendInput.savedFraction(working: workingO2, original: originalO2, stored: existingTank.o2)
-            let savedHe = min(GasBlendInput.savedFraction(working: workingHe, original: originalHe, stored: existingTank.he), 1.0 - savedO2)
-            tanks[tankIndex] = TankData(
-                id: existingTank.id,
-                o2: savedO2,
-                he: savedHe,
-                volume: workingCylinderSize,
-                startPressure: startP,
-                endPressure: endP,
-                workingPressure: workingWorkingPressure,
-                tankMaterial: material,
-                tankType: type,
-                usageStartTime: workingUsageStartTime,
-                usageEndTime: workingUsageEndTime
-            )
-        } else {
-            tanks.append(TankData(
-                o2: o2Fraction,
-                he: heFraction,
-                volume: workingCylinderSize,
-                startPressure: startP,
-                endPressure: endP,
-                workingPressure: workingWorkingPressure,
-                tankMaterial: material,
-                tankType: type,
-                usageStartTime: workingUsageStartTime,
-                usageEndTime: workingUsageEndTime
-            ))
+            HStack(spacing: 12) {
+                Image(systemName: "play")
+                    .foregroundStyle(.cyan)
+                    .frame(width: 24)
+                Text(verbatim: NSLocalizedString("Usage Start", bundle: Bundle.forAppLanguage(), value: "Usage Start", comment: "") + " (\(usageTimeUnit.symbol))")
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                formTextField("Usage Start", text: $draft.usageStartTimeText)
+                    .platformKeyboardType(.decimalPad)
+                    .onChange(of: usageStartTimeText) {
+                        if programmaticUsageStartText != nil, Self.skipsProgrammaticText(usageStartTimeText, marker: &programmaticUsageStartText) { return }
+                        if let parsed = parseFlexibleDouble(usageStartTimeText) {
+                            workingUsageStartTime = usageTimeUnit.toSeconds(parsed)
+                        } else {
+                            workingUsageStartTime = nil
+                        }
+                    }
+                if workingUsageStartTime != nil {
+                    Button {
+                        workingUsageStartTime = nil
+                        usageStartTimeText = ""
+                    } label: {
+                        ClearButtonGlyph()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack(spacing: 12) {
+                Image(systemName: "stop")
+                    .foregroundStyle(.cyan)
+                    .frame(width: 24)
+                Text(verbatim: NSLocalizedString("Usage End", bundle: Bundle.forAppLanguage(), value: "Usage End", comment: "") + " (\(usageTimeUnit.symbol))")
+                    .foregroundStyle(.primary)
+                    .fixedSize()
+                formTextField("Usage End", text: $draft.usageEndTimeText)
+                    .platformKeyboardType(.decimalPad)
+                    .onChange(of: usageEndTimeText) {
+                        if programmaticUsageEndText != nil, Self.skipsProgrammaticText(usageEndTimeText, marker: &programmaticUsageEndText) { return }
+                        if let parsed = parseFlexibleDouble(usageEndTimeText) {
+                            workingUsageEndTime = usageTimeUnit.toSeconds(parsed)
+                        } else {
+                            workingUsageEndTime = nil
+                        }
+                    }
+                if workingUsageEndTime != nil {
+                    Button {
+                        workingUsageEndTime = nil
+                        usageEndTimeText = ""
+                    } label: {
+                        ClearButtonGlyph()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } header: {
+            Text("Usage Time")
+        } footer: {
+            Text("Optional. Specify when this tank was used during the dive for more accurate RMV/SAC calculation.")
+                .font(.caption2)
         }
 
-        dive.tanks = tanks
-
-        // Gas/tank fields do not affect sort order, list grouping, or widget fingerprint.
-        // cachedAvailableGasTypes refreshes lazily when the filter sheet opens.
-        // If filterGasType is active, rebuildFilteredDives() reads gasType live and
-        // correctly includes/excludes this dive without a full rebuild.
-        store.commit(dive, affects: .rowFields)
-        dismiss()
+        // While there is no template, the Copy from Tank Template card above is not
+        // shown: this row tells that templates exist. Last, so the fields never move.
+        if templates.isEmpty {
+            Section {
+                Button {
+                    showAddTemplate = true
+                } label: {
+                    HStack {
+                        Image(systemName: "cylinder")
+                            .accessibilityHidden(true)
+                        Text("Create Tank Template…")
+                    }
+                    // On the label: macOS's list-row button style redraws the label
+                    // in the default text colour.
+                    .foregroundStyle(.orange)
+                }
+                .listRowButton()
+            } footer: {
+                Text("Save a tank you use often, then fill in its details here with one tap.")
+                    .font(.caption2)
+            }
+        }
     }
 }
 
