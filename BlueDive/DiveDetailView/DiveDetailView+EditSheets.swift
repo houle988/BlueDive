@@ -3929,9 +3929,11 @@ private struct TankDraftSections: View {
                         applyTemplate(from: selectedTemplate)
                     }
                 } label: {
-                    HStack {
-                        Image(systemName: "doc.on.doc")
+                    // A Label, like the rows around it, so its icon and text line up with them.
+                    Label {
                         Text("Copy Tank Information")
+                    } icon: {
+                        Image(systemName: "doc.on.doc")
                     }
                     #if os(macOS)
                     // On the label: macOS's list-row button style redraws the label
@@ -4224,10 +4226,13 @@ private struct TankDraftSections: View {
                 Button {
                     showAddTemplate = true
                 } label: {
-                    HStack {
+                    // A Label, like the Add Tank and Gas Type rows, so its icon and text line up
+                    // with them (the Cylinder, Pressures and Times rows keep their own icon column).
+                    Label {
+                        Text("Create Tank Template…")
+                    } icon: {
                         Image(systemName: "cylinder")
                             .accessibilityHidden(true)
-                        Text("Create Tank Template…")
                     }
                     // On the label: macOS's list-row button style redraws the label
                     // in the default text colour.
