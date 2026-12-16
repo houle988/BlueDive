@@ -1233,7 +1233,9 @@ struct GearListView: View {
                 material: parsedTemplate.material,
                 format: parsedTemplate.format,
                 manufacturer: parsedTemplate.manufacturer,
-                model: parsedTemplate.model
+                model: parsedTemplate.model,
+                o2: parsedTemplate.o2,
+                he: parsedTemplate.he
             )
             modelContext.insert(template)
             existingTemplateIDs.insert(parsedTemplate.id)

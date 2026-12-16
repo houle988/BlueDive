@@ -15,6 +15,12 @@ final class TankTemplate {
     var format: String?            // Tank format/type (Single tank, Twinset, etc.)
     var manufacturer: String?      // Tank manufacturer
     var model: String?             // Tank model
+    /// Optional gas mix, as fractions like `TankData` (O₂ 0.32 = 32 %). Nil when the template
+    /// has no gas: dive computers usually report every gas they were set up with, so a
+    /// template's gas is copied into a tank only when the user asks (Edit Gas → Copy from
+    /// Tank Template → "Also copy gas mix"). Both are set or both are nil (`setGasMix`).
+    var o2: Double?
+    var he: Double?
 
     init(
         id: UUID = UUID(),
@@ -26,7 +32,9 @@ final class TankTemplate {
         material: String? = nil,
         format: String? = nil,
         manufacturer: String? = nil,
-        model: String? = nil
+        model: String? = nil,
+        o2: Double? = nil,
+        he: Double? = nil
     ) {
         self.id = id
         self.name = name
@@ -38,6 +46,51 @@ final class TankTemplate {
         self.format = format
         self.manufacturer = manufacturer
         self.model = model
+        let mix = Self.validatedGasMix(o2: o2, he: he)
+        self.o2 = mix?.o2
+        self.he = mix?.he
+    }
+}
+
+// MARK: - Gas Mix
+
+extension TankTemplate {
+    /// A stored gas mix: finite fractions, O₂ above 0, He not negative, O₂ + He at most 1;
+    /// else nil. O₂ without He reads as He 0; He without O₂ is no mix. This is what the model
+    /// keeps and Gear XML carries: a valid mix is never dropped or adjusted, even one whose
+    /// whole percentages the editors cannot show (see `gasMixPercentages`).
+    nonisolated static func validatedGasMix(o2: Double?, he: Double?) -> (o2: Double, he: Double)? {
+        guard let o2, o2.isFinite, o2 > 0, o2 <= 1 else { return nil }
+        let he = he ?? 0
+        guard he.isFinite, he >= 0, he <= 1, o2 + he <= 1.000_000_1 else { return nil }
+        return (o2, he)
+    }
+
+    /// A stored mix as the whole percentages the editors show, nil when they break Edit Gas's
+    /// limits (O₂ 1–100 %, He 0–99 %, O₂ + He ≤ 100 %; `GasBlendInput`'s limits, written as
+    /// literals so this stays nonisolated). E.g. 0.335 + 0.665 shows as 34 % + 67 %: kept, but
+    /// never copied into a tank, where Edit Gas could not save it.
+    nonisolated static func shownPercentages(of mix: (o2: Double, he: Double)) -> StandardGasMix? {
+        // Both fractions are at most 1 (`validatedGasMix`), so the conversions cannot trap.
+        let o2Percent = Int((mix.o2 * 100).rounded())
+        let hePercent = Int((mix.he * 100).rounded())
+        guard (1...100).contains(o2Percent), (0...99).contains(hePercent),
+              o2Percent + hePercent <= 100 else { return nil }
+        return StandardGasMix(o2: o2Percent, he: hePercent)
+    }
+
+    /// Sets the template's gas mix, or removes it (nil, or not a valid mix).
+    func setGasMix(o2: Double?, he: Double?) {
+        let mix = Self.validatedGasMix(o2: o2, he: he)
+        self.o2 = mix?.o2
+        self.he = mix?.he
+    }
+
+    /// The template's gas mix as whole percentages: what the list shows and Edit Gas copies.
+    /// Nil when it has none, or when its percentages break Edit Gas's limits.
+    var gasMixPercentages: StandardGasMix? {
+        guard let mix = Self.validatedGasMix(o2: o2, he: he) else { return nil }
+        return Self.shownPercentages(of: mix)
     }
 }
 
@@ -74,7 +127,7 @@ extension TankTemplate {
 
     /// A summary string for display in lists, using the user's preferred units.
     /// Volume is converted between L and cu ft using the working pressure formula.
-    /// e.g. "80.0 ft³ · 3000 psi · Steel · Single tank"
+    /// e.g. "80.0 ft³ · 3000 psi · Steel · Single tank" (the gas mix has its own line in the row)
     var summaryDescription: String {
         let prefs = UserPreferences.shared
         var parts: [String] = []

@@ -152,12 +152,7 @@ struct TankTemplateRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
-                if let mfrModel = template.manufacturerAndModel {
-                    Text(mfrModel)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                }
+                mixAndBrandLine
             }
 
             Spacer()
@@ -168,6 +163,37 @@ struct TankTemplateRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+
+    /// The gas mix and the brand / model on one line ("Air · Catalina / S6"), each shown alone
+    /// when the other is missing. The mix comes first and is never cut off (a long brand / model
+    /// is truncated instead); it is on its own, not in the summary line, which can be cut off.
+    /// A stored mix whose percentages break Edit Gas's limits (from a file) is shown in orange,
+    /// so the template Edit Gas cannot copy from is easy to find.
+    @ViewBuilder
+    private var mixAndBrandLine: some View {
+        let mix = TankTemplate.validatedGasMix(o2: template.o2, he: template.he)
+        let mfrModel = template.manufacturerAndModel
+        if mix != nil || mfrModel != nil {
+            let copyable = template.gasMixPercentages != nil
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                if let mix {
+                    Text(verbatim: TankData.gasDisplayName(o2Percentage: Int((mix.o2 * 100).rounded()),
+                                                           hePercentage: Int((mix.he * 100).rounded())))
+                        .foregroundStyle(copyable ? Color.secondary : Color.orange)
+                        .fixedSize()
+                }
+                if let mfrModel {
+                    Text(verbatim: mix == nil ? mfrModel : " · " + mfrModel)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+            // The colour alone does not reach VoiceOver: say it in the value.
+            .accessibilityValue(mix != nil && !copyable ? Text("Outside the limits of Edit Gas") : Text(verbatim: ""))
+        }
     }
 }
 

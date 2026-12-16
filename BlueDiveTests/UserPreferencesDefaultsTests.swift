@@ -23,6 +23,7 @@ struct UserPreferencesDefaultsTests {
         "fetchTaxonomyOnline", "taxonomyNameLanguage", "useINaturalistCommonNames",
         "useAlternativeINaturalistPhoto", "showDiveListProfilePreview",
         "continueNumberingMode", "continueNumberingLastChoice", "statisticsMaxSurfaceIntervalHours",
+        "copyTemplateGasMode", "copyTemplateGasLastChoice",
     ]
 
     private static let appGroup = "group.app.bluedive.universal"
@@ -76,6 +77,7 @@ struct UserPreferencesDefaultsTests {
         prefs.copySiteGPSMode = .on
         prefs.replaceWeatherMode = .off
         prefs.continueNumberingMode = .off
+        prefs.copyTemplateGasMode = .off
         prefs.fetchWeatherOnline = !UserPreferences.Defaults.fetchWeatherOnline
         prefs.fetchTaxonomyOnline = !UserPreferences.Defaults.fetchTaxonomyOnline
         prefs.taxonomyNameLanguage = "fr"
@@ -105,6 +107,7 @@ struct UserPreferencesDefaultsTests {
         #expect(prefs.copySiteGPSMode == D.copySiteGPSMode)
         #expect(prefs.replaceWeatherMode == D.replaceWeatherMode)
         #expect(prefs.continueNumberingMode == D.continueNumberingMode)
+        #expect(prefs.copyTemplateGasMode == D.copyTemplateGasMode)
         #expect(prefs.fetchWeatherOnline == D.fetchWeatherOnline)
         #expect(prefs.fetchTaxonomyOnline == D.fetchTaxonomyOnline)
         #expect(prefs.taxonomyNameLanguage == D.taxonomyNameLanguage)
@@ -129,7 +132,7 @@ struct UserPreferencesDefaultsTests {
             // e.g. a value written by a newer version of the app.
             for key in ["depthUnit", "pressureUnit", "temperatureUnit", "volumeUnit", "weightUnit",
                         "appearanceMode", "languageMode", "copySiteGPSMode", "replaceWeatherMode",
-                        "continueNumberingMode"] {
+                        "continueNumberingMode", "copyTemplateGasMode"] {
                 UserDefaults.standard.set("unknown", forKey: key)
             }
             let prefs = UserPreferences()
@@ -143,6 +146,7 @@ struct UserPreferencesDefaultsTests {
             #expect(prefs.copySiteGPSMode == UserPreferences.Defaults.copySiteGPSMode)
             #expect(prefs.replaceWeatherMode == UserPreferences.Defaults.replaceWeatherMode)
             #expect(prefs.continueNumberingMode == UserPreferences.Defaults.continueNumberingMode)
+            #expect(prefs.copyTemplateGasMode == UserPreferences.Defaults.copyTemplateGasMode)
         }
     }
 
@@ -192,6 +196,7 @@ struct UserPreferencesDefaultsTests {
             prefs.copySiteGPSLastChoice = true
             prefs.replaceWeatherLastChoice = true
             prefs.continueNumberingLastChoice = false
+            prefs.copyTemplateGasLastChoice = false
             UserDefaults.standard.set(!UserPreferences.Defaults.filterUnusedTanks, forKey: "filterUnusedTanks")
             UserDefaults.standard.set(!UserPreferences.Defaults.autoSequenceEnabled, forKey: "autoSequenceEnabled")
 
@@ -201,6 +206,7 @@ struct UserPreferencesDefaultsTests {
             #expect(prefs.copySiteGPSLastChoice == nil)
             #expect(prefs.replaceWeatherLastChoice == nil)
             #expect(prefs.continueNumberingLastChoice == nil)
+            #expect(prefs.copyTemplateGasLastChoice == nil)
             #expect(UserDefaults.standard.bool(forKey: "filterUnusedTanks") == UserPreferences.Defaults.filterUnusedTanks)
             #expect(UserDefaults.standard.bool(forKey: "autoSequenceEnabled") == UserPreferences.Defaults.autoSequenceEnabled)
             // Saved too: the next launch also starts from the defaults.
@@ -234,6 +240,7 @@ struct UserPreferencesDefaultsTests {
             #expect(reloaded.copySiteGPSMode == .on)
             #expect(reloaded.replaceWeatherMode == .off)
             #expect(reloaded.continueNumberingMode == .off)
+            #expect(reloaded.copyTemplateGasMode == .off)
             #expect(reloaded.fetchWeatherOnline == !UserPreferences.Defaults.fetchWeatherOnline)
             #expect(reloaded.fetchTaxonomyOnline == !UserPreferences.Defaults.fetchTaxonomyOnline)
             #expect(reloaded.taxonomyNameLanguage == "fr")
@@ -279,6 +286,30 @@ struct UserPreferencesDefaultsTests {
             prefs.continueNumberingMode = .off
             prefs.continueNumberingLastChoice = true
             #expect(!prefs.initialContinueNumbering)
+        }
+    }
+
+    // MARK: - Also Copy Gas Mix
+
+    /// Edit Gas's "Also copy gas mix": Last Used by default, on until the user flips the switch.
+    @Test func copyTemplateGasStartsOnUntilTheUserChangesTheSwitch() {
+        withSavedPreferences {
+            for key in Self.preferenceKeys {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            let prefs = UserPreferences()
+            #expect(prefs.copyTemplateGasMode == .lastUsed)
+            #expect(prefs.initialCopyTemplateGas)
+
+            prefs.copyTemplateGasLastChoice = false
+            #expect(!prefs.initialCopyTemplateGas)
+            #expect(!UserPreferences().initialCopyTemplateGas)
+
+            prefs.copyTemplateGasMode = .on
+            #expect(prefs.initialCopyTemplateGas)
+            prefs.copyTemplateGasMode = .off
+            prefs.copyTemplateGasLastChoice = true
+            #expect(!prefs.initialCopyTemplateGas)
         }
     }
 

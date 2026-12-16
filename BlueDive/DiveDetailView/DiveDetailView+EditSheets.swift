@@ -3392,6 +3392,9 @@ struct EditGazView: View {
     /// The template picked under Copy from Tank Template, kept while switching tanks so it
     /// can be copied to several of them.
     @State private var selectedTemplateName = ""
+    /// "Also copy gas mix" under Copy from Tank Template (shown when the template has a mix),
+    /// started from Settings → Dive Profile (Last Used by default, starting on).
+    @State private var copyTemplateGas = UserPreferences.shared.initialCopyTemplateGas
 
     enum UsageTimeUnit: String, CaseIterable {
         case minutes = "Minutes"
@@ -3534,6 +3537,7 @@ struct EditGazView: View {
                                           volumeUnit: volumeUnit,
                                           pressureUnit: pressureUnit,
                                           selectedTemplateName: $selectedTemplateName,
+                                          copyTemplateGas: $copyTemplateGas,
                                           showAddTemplate: $showAddTemplate)
                     }
                 }
@@ -3654,6 +3658,8 @@ private struct TankDraftSections: View {
     @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
     /// The template picked under Copy from Tank Template (kept by the editor across tanks).
     @Binding var selectedTemplateName: String
+    /// Whether Copy Tank Information also copies the template's gas mix (kept by the editor).
+    @Binding var copyTemplateGas: Bool
     /// "Create Tank Template…" (shown while there is none) opens the new-template sheet,
     /// presented by the editor.
     @Binding var showAddTemplate: Bool
@@ -3735,8 +3741,23 @@ private struct TankDraftSections: View {
     /// Volume conversion between litres (water capacity) and cubic feet (gas capacity)
     /// uses the working pressure: cuft = (L × wp_bar) / 28.3168, L = (cuft × 28.3168) / wp_bar.
     /// Pressure is converted between units (bar ↔ psi is a direct conversion).
-    /// Does NOT modify gas mix (O2/He) or start/end pressure (those are dive-specific).
+    /// Copies the template's gas mix (O2/He) only when it has one and "Also copy gas mix" is on:
+    /// dive computers usually report the gases they were set up with. Never modifies the
+    /// start/end pressure (dive-specific).
     private func applyTemplate(from template: TankTemplate) {
+        // Written like a mix chosen in the picker: the fields' onChange takes it as the
+        // working mix, so the tank saves whole percentages (a template's fractional 0.325 is
+        // copied as 33 %), as choosing from the picker does. A copy showing the tank's own
+        // percentages still keeps the tank's stored fraction (`resolvedTank`).
+        if copyTemplateGas, let mix = template.gasMixPercentages {
+            o2Text = GasBlendInput.percentText(mix.o2)
+            heText = GasBlendInput.percentText(mix.he)
+            // Also set directly: the fields' onChange runs only while their rows are drawn,
+            // and an iOS Form does not draw rows scrolled off screen. The mix is always valid.
+            workingO2 = mix.o2
+            workingHe = mix.he
+        }
+
         // Convert working pressure first (always valid: bar ↔ psi is linear)
         if let wp = template.workingPressure {
             let converted = pressureUnit.convert(wp, from: template.storedPressureUnit)
@@ -3875,9 +3896,36 @@ private struct TankDraftSections: View {
                 }
                 .tint(.orange)
 
+                // Only for a template with a gas mix. The user's flips are recorded as
+                // Settings' Last Used choice (whatever the mode).
+                let selectedTemplate = templates.first(where: { $0.name == selectedTemplateName })
+                if let mix = selectedTemplate?.gasMixPercentages {
+                    Toggle(isOn: Binding(
+                        get: { copyTemplateGas },
+                        set: { newValue in
+                            copyTemplateGas = newValue
+                            UserPreferences.shared.copyTemplateGasLastChoice = newValue
+                        })) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bubbles.and.sparkles")
+                                .foregroundStyle(.purple)
+                                .frame(width: 24)
+                            Text("Also copy gas mix (\(mix.displayName))")
+                        }
+                    }
+                    .fullWidthSwitch()
+                } else if let selectedTemplate,
+                          TankTemplate.validatedGasMix(o2: selectedTemplate.o2, he: selectedTemplate.he) != nil {
+                    // A stored mix whose whole percentages break the limits (e.g. 34 % + 67 %
+                    // from a file): kept in the template, but never copied, so say so.
+                    Text("This template's gas mix is not copied: its percentages are outside the limits of Edit Gas. Edit the template to correct it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Button {
-                    if let source = templates.first(where: { $0.name == selectedTemplateName }) {
-                        applyTemplate(from: source)
+                    if let selectedTemplate {
+                        applyTemplate(from: selectedTemplate)
                     }
                 } label: {
                     HStack {

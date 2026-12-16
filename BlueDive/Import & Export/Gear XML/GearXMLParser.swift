@@ -107,6 +107,9 @@ final class GearXMLParser: NSObject, XMLParserDelegate {
         var format: String?
         var manufacturer: String?
         var model: String?
+        /// Gas mix as fractions; nil when the template has none (or the file predates it).
+        var o2: Double? = nil
+        var he: Double? = nil
     }
 
     struct GearParseResult {
@@ -177,6 +180,8 @@ final class GearXMLParser: NSObject, XMLParserDelegate {
     private var tempTemplateFormat: String?
     private var tempTemplateManufacturer: String?
     private var tempTemplateModel: String?
+    private var tempTemplateO2: String?
+    private var tempTemplateHe: String?
 
     // MARK: - Date Formatter
 
@@ -403,7 +408,15 @@ final class GearXMLParser: NSObject, XMLParserDelegate {
         case "format":          tempTemplateFormat = text.nilIfEmpty
         case "manufacturer":    tempTemplateManufacturer = text.nilIfEmpty
         case "model":           tempTemplateModel = text.nilIfEmpty
+        case "o2":              tempTemplateO2 = text.nilIfEmpty
+        case "he":              tempTemplateHe = text.nilIfEmpty
         case "tankTemplate":
+            // An invalid mix is dropped (both values), never adjusted. A missing <he> reads as
+            // He 0, but an <he> that cannot be read drops the mix: it is not taken as 0.
+            let parsedHe = tempTemplateHe.map(Double.init)
+            let mix = parsedHe == .some(nil) ? nil
+                : TankTemplate.validatedGasMix(o2: tempTemplateO2.flatMap(Double.init),
+                                               he: parsedHe ?? nil)
             let parsed = ParsedTankTemplate(
                 // Missing/invalid <id> gets a new UUID — dedup by UUID won't match templates from other devices
                 // that exported independently with a different UUID.
@@ -416,7 +429,9 @@ final class GearXMLParser: NSObject, XMLParserDelegate {
                 material: tempTemplateMaterial,
                 format: tempTemplateFormat,
                 manufacturer: tempTemplateManufacturer,
-                model: tempTemplateModel
+                model: tempTemplateModel,
+                o2: mix?.o2,
+                he: mix?.he
             )
             tankTemplates.append(parsed)
             isInTankTemplate = false
@@ -470,6 +485,8 @@ final class GearXMLParser: NSObject, XMLParserDelegate {
         tempTemplateFormat = nil
         tempTemplateManufacturer = nil
         tempTemplateModel = nil
+        tempTemplateO2 = nil
+        tempTemplateHe = nil
     }
 }
 

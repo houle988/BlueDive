@@ -204,6 +204,39 @@ struct DiveProfileSettingsCards: View {
             )
             .padding(.horizontal)
 
+            VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    // Purple and bubbles, as the gas mix in Edit Gas.
+                    Label("Copy the gas mix from a tank template", systemImage: "bubbles.and.sparkles")
+                        .font(.subheadline)
+                        .foregroundStyle(.purple)
+                    Picker("Copy the gas mix from a tank template", selection: $prefs.copyTemplateGasMode) {
+                        ForEach(SwitchStartMode.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .fullWidthSegmentedPicker()
+                    SettingDefaultCaption(UserPreferences.Defaults.copyTemplateGasMode.label)
+                }
+                .padding()
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
+                Text("Sets whether Also copy gas mix is on when Edit Gas opens. It is shown under Copy from Tank Template when the chosen template has a gas mix that Edit Gas can use. Last Used keeps the choice you made the last time, and starts on. When on, Copy Tank Information also copies the template's O₂ and He; when off, the tank keeps its own mix, such as the gas your dive computer reported.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.primary.opacity(0.03))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                    )
+            )
+            .padding(.horizontal)
+
             // The dive list's profile preview: macOS (also toggled from View → Show Profile
             // Preview) and iPad, where it shows in a wide window. iPhone has no preview.
             if WideWindowLayout.isSupportedOnDevice {
