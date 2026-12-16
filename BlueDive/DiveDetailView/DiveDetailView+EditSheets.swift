@@ -3906,11 +3906,12 @@ private struct TankDraftSections: View {
                             copyTemplateGas = newValue
                             UserPreferences.shared.copyTemplateGasLastChoice = newValue
                         })) {
-                        HStack(spacing: 12) {
+                        // A Label, like the Gas Type row, so the icon and text line up with it.
+                        Label {
+                            Text("Also copy gas mix (\(mix.displayName))")
+                        } icon: {
                             Image(systemName: "bubbles.and.sparkles")
                                 .foregroundStyle(.purple)
-                                .frame(width: 24)
-                            Text("Also copy gas mix (\(mix.displayName))")
                         }
                     }
                     .fullWidthSwitch()
