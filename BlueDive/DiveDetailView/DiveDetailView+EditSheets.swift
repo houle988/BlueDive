@@ -3350,6 +3350,12 @@ struct TankDraft: Identifiable {
         return TankData(o2: Double(workingO2) / 100.0, he: Double(workingHe) / 100.0).pickerLabel(index: index)
     }
 
+    /// The tank's mix as `menuLabel` names it, without the tank number (Apply Tank Templates).
+    var mixDisplayName: String {
+        if let stored = storedTank, mixIsUnchanged { return stored.gasDisplayName() }
+        return TankData(o2: Double(workingO2) / 100.0, he: Double(workingHe) / 100.0).gasDisplayName()
+    }
+
     /// Formats a Double? into an editable string for TextField pre-fill (no grouping separators).
     static func formatDouble(_ value: Double?) -> String {
         guard let value else { return "" }
@@ -3386,15 +3392,12 @@ struct EditGazView: View {
     @State private var volumeUnit: VolumeUnit
     @State private var pressureUnit: PressureUnit
     /// "Create Tank Template…" (shown while there is none) opens the new-template sheet. Kept
-    /// here, on a view that is always shown: the row is removed once a template exists (e.g.
-    /// synced from another device), which would close a sheet attached to it.
+    /// on the editor, not the row: the row is replaced once a template exists (e.g. synced
+    /// from another device), which would close a sheet attached to it.
     @State private var showAddTemplate = false
-    /// The template picked under Copy from Tank Template, kept while switching tanks so it
-    /// can be copied to several of them.
-    @State private var selectedTemplateName = ""
-    /// "Also copy gas mix" under Copy from Tank Template (shown when the template has a mix),
-    /// started from Settings → Dive Profile (Last Used by default, starting on).
-    @State private var copyTemplateGas = UserPreferences.shared.initialCopyTemplateGas
+    /// Apply Tank Templates (shown while a template exists).
+    @State private var showApplyTemplates = false
+    @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
 
     enum UsageTimeUnit: String, CaseIterable {
         case minutes = "Minutes"
@@ -3507,6 +3510,29 @@ struct EditGazView: View {
                         }
                         .listRowButton()
 
+                        // Templates for several tanks at once: the tanks the dive has (e.g. a
+                        // dive computer's, without their size) and new ones. While there is no
+                        // template, the row tells that templates exist.
+                        if templates.isEmpty {
+                            Button {
+                                showAddTemplate = true
+                            } label: {
+                                Label("Create Tank Template…", systemImage: "cylinder")
+                                    // On the label: macOS's list-row button style redraws the
+                                    // label in the default text colour.
+                                    .foregroundStyle(.orange)
+                            }
+                            .listRowButton()
+                        } else {
+                            Button {
+                                showApplyTemplates = true
+                            } label: {
+                                Label("Apply Tank Templates…", systemImage: "cylinder")
+                                    .foregroundStyle(.orange)
+                            }
+                            .listRowButton()
+                        }
+
                         if drafts.count > 1 {
                             Button(role: .destructive) {
                                 // A tank added in this session and left blank is removed at
@@ -3535,10 +3561,7 @@ struct EditGazView: View {
                     ForEach([selectedID], id: \.self) { id in
                         TankDraftSections(draft: draftBinding(for: id),
                                           volumeUnit: volumeUnit,
-                                          pressureUnit: pressureUnit,
-                                          selectedTemplateName: $selectedTemplateName,
-                                          copyTemplateGas: $copyTemplateGas,
-                                          showAddTemplate: $showAddTemplate)
+                                          pressureUnit: pressureUnit)
                     }
                 }
                 .groupedFormStyleOnMac()
@@ -3547,6 +3570,12 @@ struct EditGazView: View {
             .sheet(isPresented: $showAddTemplate) {
                 AddTankTemplateView()
                     .standardSheetPresentation()
+            }
+            .sheet(isPresented: $showApplyTemplates) {
+                ApplyTankTemplatesSheet(drafts: drafts, volumeUnit: volumeUnit, pressureUnit: pressureUnit) { assignments, additions, gasCopiedTankIDs in
+                    applyTemplates(assignments: assignments, additions: additions, gasCopiedTankIDs: gasCopiedTankIDs)
+                }
+                .standardSheetPresentation()
             }
             .alert("Remove Tank?", isPresented: $showRemoveTankConfirmation) {
                 Button("Remove", role: .destructive) { removeSelectedTank() }
@@ -3601,6 +3630,19 @@ struct EditGazView: View {
         selectedID = draft.id
     }
 
+    /// Applies Apply Tank Templates' choices to the tanks, and edits the first new tank.
+    /// Nothing is stored before Save.
+    private func applyTemplates(assignments: [UUID: TankTemplate], additions: [TankTemplate],
+                                gasCopiedTankIDs: Set<UUID>) {
+        let result = TankDraft.applyingTemplates(to: drafts, assignments: assignments, additions: additions,
+                                                 gasCopiedTankIDs: gasCopiedTankIDs,
+                                                 volumeUnit: volumeUnit, pressureUnit: pressureUnit)
+        drafts = result.drafts
+        if let first = result.firstAddedID {
+            selectedID = first
+        }
+    }
+
     /// Takes the selected tank out of the list and edits the one that took its place. A stored
     /// tank is removed, with its readings, only by Save.
     private func removeSelectedTank() {
@@ -3648,21 +3690,12 @@ struct EditGazView: View {
     }
 }
 
-/// Edit Gas's fields for one tank (template, gas blend, tank, pressure, usage time), edited
-/// in its draft.
+/// Edit Gas's fields for one tank (gas blend, tank, pressure, usage time), edited in its draft.
 private struct TankDraftSections: View {
     @Binding var draft: TankDraft
     /// The dive's import units, which its tanks are stored in.
     let volumeUnit: VolumeUnit
     let pressureUnit: PressureUnit
-    @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
-    /// The template picked under Copy from Tank Template (kept by the editor across tanks).
-    @Binding var selectedTemplateName: String
-    /// Whether Copy Tank Information also copies the template's gas mix (kept by the editor).
-    @Binding var copyTemplateGas: Bool
-    /// "Create Tank Template…" (shown while there is none) opens the new-template sheet,
-    /// presented by the editor.
-    @Binding var showAddTemplate: Bool
 
     // The draft's values, under the names the fields use.
     private var workingO2: Int { get { draft.workingO2 } nonmutating set { draft.workingO2 = newValue } }
@@ -3715,14 +3748,6 @@ private struct TankDraftSections: View {
         seconds.map { TankDraft.formatDouble(usageTimeUnit.fromSeconds($0)) } ?? ""
     }
 
-    /// Writes text computed from an exact value, marking it so the field's onChange does not
-    /// re-parse it (see skipsProgrammaticText). Unchanged text fires no onChange: no marker then.
-    private func setProgrammaticText(_ text: String, into field: inout String, marker: inout String?) {
-        guard field != text else { return }
-        marker = text
-        field = text
-    }
-
     /// True when `text` is the programmatic text just written (the marker is then consumed).
     /// Any other change clears the marker and must be parsed, so what the field shows is always
     /// what is saved.
@@ -3736,66 +3761,6 @@ private struct TankDraftSections: View {
 
     private let materialOptions = ["Steel", "Galvanized Steel", "Aluminium", "Carbon"]
     private let typeOptions     = ["Single tank", "Twinset", "Sidemount", "Pony", "Stage", "Bailout", "Drysuit", "Rebreather", "Diluent", "O2", "Other"]
-
-    /// Copy physical tank properties from a template into the working state variables.
-    /// Volume conversion between litres (water capacity) and cubic feet (gas capacity)
-    /// uses the working pressure: cuft = (L × wp_bar) / 28.3168, L = (cuft × 28.3168) / wp_bar.
-    /// Pressure is converted between units (bar ↔ psi is a direct conversion).
-    /// Copies the template's gas mix (O2/He) only when it has one and "Also copy gas mix" is on:
-    /// dive computers usually report the gases they were set up with. Never modifies the
-    /// start/end pressure (dive-specific).
-    private func applyTemplate(from template: TankTemplate) {
-        // Written like a mix chosen in the picker: the fields' onChange takes it as the
-        // working mix, so the tank saves whole percentages (a template's fractional 0.325 is
-        // copied as 33 %), as choosing from the picker does. A copy showing the tank's own
-        // percentages still keeps the tank's stored fraction (`resolvedTank`).
-        if copyTemplateGas, let mix = template.gasMixPercentages {
-            o2Text = GasBlendInput.percentText(mix.o2)
-            heText = GasBlendInput.percentText(mix.he)
-            // Also set directly: the fields' onChange runs only while their rows are drawn,
-            // and an iOS Form does not draw rows scrolled off screen. The mix is always valid.
-            workingO2 = mix.o2
-            workingHe = mix.he
-        }
-
-        // Convert working pressure first (always valid: bar ↔ psi is linear)
-        if let wp = template.workingPressure {
-            let converted = pressureUnit.convert(wp, from: template.storedPressureUnit)
-            workingWorkingPressure = converted
-            setProgrammaticText(TankDraft.formatDouble(converted), into: &workingPressureText,
-                                marker: &programmaticWorkingPressureText)
-        }
-
-        if let vol = template.volume, let wp = template.workingPressure {
-            if template.storedVolumeUnit == volumeUnit {
-                // Same unit system — copy directly
-                workingCylinderSize = vol
-                setProgrammaticText(TankDraft.formatDouble(vol), into: &cylinderSizeText,
-                                    marker: &programmaticCylinderSizeText)
-            } else {
-                // Cross-unit conversion using working pressure.
-                // First get working pressure in bar for the formula.
-                let wpBar = PressureUnit.bar.convert(wp, from: template.storedPressureUnit)
-
-                if template.storedVolumeUnit == .liters && volumeUnit == .cubicFeet {
-                    // L → cu ft:  cuft = (L × wp_bar) / 28.3168
-                    let converted = (vol * wpBar) / 28.3168
-                    workingCylinderSize = converted
-                    setProgrammaticText(TankDraft.formatDouble(converted), into: &cylinderSizeText,
-                                        marker: &programmaticCylinderSizeText)
-                } else if template.storedVolumeUnit == .cubicFeet && volumeUnit == .liters {
-                    // cu ft → L:  L = (cuft × 28.3168) / wp_bar
-                    let converted = (vol * 28.3168) / wpBar
-                    workingCylinderSize = converted
-                    setProgrammaticText(TankDraft.formatDouble(converted), into: &cylinderSizeText,
-                                        marker: &programmaticCylinderSizeText)
-                }
-            }
-        }
-
-        workingCylinderMaterial = template.material ?? ""
-        workingCylinderType = template.format ?? ""
-    }
 
     /// The mix picker's selection: the fields' mix, nil while they are invalid. Choosing a mix
     /// writes both fields, whose onChange takes it as the working mix (as typing it would), so
@@ -3885,74 +3850,6 @@ private struct TankDraftSections: View {
     }
 
     var body: some View {
-        // Copy from Tank Template
-        if !templates.isEmpty {
-            Section {
-                Picker("Template", selection: $selectedTemplateName) {
-                    Text("Select a template...").tag("")
-                    ForEach(templates) { template in
-                        Text(template.name).tag(template.name)
-                    }
-                }
-                .tint(.orange)
-
-                // Only for a template with a gas mix. The user's flips are recorded as
-                // Settings' Last Used choice (whatever the mode).
-                let selectedTemplate = templates.first(where: { $0.name == selectedTemplateName })
-                if let mix = selectedTemplate?.gasMixPercentages {
-                    Toggle(isOn: Binding(
-                        get: { copyTemplateGas },
-                        set: { newValue in
-                            copyTemplateGas = newValue
-                            UserPreferences.shared.copyTemplateGasLastChoice = newValue
-                        })) {
-                        // A Label, like the Gas Type row, so the icon and text line up with it.
-                        Label {
-                            Text("Also copy gas mix (\(mix.displayName))")
-                        } icon: {
-                            Image(systemName: "bubbles.and.sparkles")
-                                .foregroundStyle(.purple)
-                        }
-                    }
-                    .fullWidthSwitch()
-                } else if let selectedTemplate,
-                          TankTemplate.validatedGasMix(o2: selectedTemplate.o2, he: selectedTemplate.he) != nil {
-                    // A stored mix whose whole percentages break the limits (e.g. 34 % + 67 %
-                    // from a file): kept in the template, but never copied, so say so.
-                    Text("This template's gas mix is not copied: its percentages are outside the limits of Edit Gas. Edit the template to correct it.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Button {
-                    if let selectedTemplate {
-                        applyTemplate(from: selectedTemplate)
-                    }
-                } label: {
-                    // A Label, like the rows around it, so its icon and text line up with them.
-                    Label {
-                        Text("Copy Tank Information")
-                    } icon: {
-                        Image(systemName: "doc.on.doc")
-                    }
-                    #if os(macOS)
-                    // On the label: macOS's list-row button style redraws the label
-                    // in the default text colour (and dims it while disabled).
-                    .foregroundStyle(.orange)
-                    #endif
-                }
-                .disabled(selectedTemplateName.isEmpty)
-                .foregroundStyle(.orange)
-                .listRowButton()
-            } header: {
-                Label("Copy from Tank Template", systemImage: "doc.on.doc")
-                    .foregroundStyle(.orange)
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .textCase(nil)
-            }
-        }
-
         Section {
             // Standard mixes; the name is worked out from the O₂ and He values,
             // so a hand-edited mix shows its own.
@@ -4152,9 +4049,9 @@ private struct TankDraftSections: View {
             .fullWidthSegmentedPicker()
             .onChange(of: usageTimeUnit) {
                 // Rewritten from the exact seconds: marked so it is not re-parsed.
-                setProgrammaticText(usageTimeText(workingUsageStartTime), into: &usageStartTimeText,
+                TankDraft.setProgrammaticText(usageTimeText(workingUsageStartTime), into: &usageStartTimeText,
                                     marker: &programmaticUsageStartText)
-                setProgrammaticText(usageTimeText(workingUsageEndTime), into: &usageEndTimeText,
+                TankDraft.setProgrammaticText(usageTimeText(workingUsageEndTime), into: &usageEndTimeText,
                                     marker: &programmaticUsageEndText)
             }
 
@@ -4217,32 +4114,6 @@ private struct TankDraftSections: View {
         } footer: {
             Text("Optional. Specify when this tank was used during the dive for more accurate RMV/SAC calculation.")
                 .font(.caption2)
-        }
-
-        // While there is no template, the Copy from Tank Template card above is not
-        // shown: this row tells that templates exist. Last, so the fields never move.
-        if templates.isEmpty {
-            Section {
-                Button {
-                    showAddTemplate = true
-                } label: {
-                    // A Label, like the Add Tank and Gas Type rows, so its icon and text line up
-                    // with them (the Cylinder, Pressures and Times rows keep their own icon column).
-                    Label {
-                        Text("Create Tank Template…")
-                    } icon: {
-                        Image(systemName: "cylinder")
-                            .accessibilityHidden(true)
-                    }
-                    // On the label: macOS's list-row button style redraws the label
-                    // in the default text colour.
-                    .foregroundStyle(.orange)
-                }
-                .listRowButton()
-            } footer: {
-                Text("Save a tank you use often, then fill in its details here with one tap.")
-                    .font(.caption2)
-            }
         }
     }
 }

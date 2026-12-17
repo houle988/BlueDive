@@ -38,6 +38,25 @@ struct DiveProfileSettingsCards: View {
     // stale and the chart would keep rendering the old state until the next launch.
     @State private var prefs = UserPreferences.shared
 
+    /// A suggestion tolerance row: its title and the value, e.g. "±2 points".
+    private func toleranceRow(_ title: LocalizedStringKey, points: Int) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(verbatim: Self.toleranceText(points))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+    }
+
+    /// "±2 points": percentage points of O₂ or He (0 to 20: no grouping separator needed).
+    private static func toleranceText(_ points: Int) -> String {
+        String.localizedStringWithFormat(NSLocalizedString(
+            "±%lld points", bundle: Bundle.forAppLanguage(), value: "±%lld points",
+            comment: "Settings → Dive Profile: a template suggestion tolerance, in percentage points of O₂ or He; %lld is a number from 0 to 20, e.g. ±2 points"),
+            points)
+    }
+
     var body: some View {
         VStack(spacing: 20) {
             VStack(spacing: 12) {
@@ -206,24 +225,47 @@ struct DiveProfileSettingsCards: View {
 
             VStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    // Purple and bubbles, as the gas mix in Edit Gas.
-                    Label("Copy the gas mix from a tank template", systemImage: "bubbles.and.sparkles")
-                        .font(.subheadline)
-                        .foregroundStyle(.purple)
-                    Picker("Copy the gas mix from a tank template", selection: $prefs.copyTemplateGasMode) {
-                        ForEach(SwitchStartMode.allCases, id: \.self) { mode in
-                            Text(mode.label).tag(mode)
+                    Toggle(isOn: $prefs.useTemplateGasMix) {
+                        // Purple and bubbles, as the gas mix in Edit Gas.
+                        Label {
+                            Text("Use the template's gas mix")
+                        } icon: {
+                            Image(systemName: "bubbles.and.sparkles")
+                                .foregroundStyle(.purple)
                         }
                     }
-                    .fullWidthSegmentedPicker()
-                    SettingDefaultCaption(UserPreferences.Defaults.copyTemplateGasMode.label)
+                    .fullWidthSwitch()
+                    SettingDefaultCaption(isOn: UserPreferences.Defaults.useTemplateGasMix)
                 }
                 .padding()
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
 
-                Text("Sets whether Also copy gas mix is on when Edit Gas opens. It is shown under Copy from Tank Template when the chosen template has a gas mix that Edit Gas can use. Last Used keeps the choice you made the last time, and starts on. When on, Copy Tank Information also copies the template's O₂ and He; when off, the tank keeps its own mix, such as the gas your dive computer reported.")
+                Text("In Edit Gas → Apply Tank Templates, when you choose a template whose gas mix differs from the tank's, sets whether the tank starts on Use (the template's mix) or Keep (its own mix, such as the gas your dive computer reported). A template already chosen for a tank always starts on Keep. New tanks always take their template's mix.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Stepper(value: $prefs.templateSuggestionOxygenTolerance,
+                            in: UserPreferences.templateSuggestionOxygenToleranceRange) {
+                        toleranceRow("O₂ tolerance", points: prefs.templateSuggestionOxygenTolerance)
+                    }
+                    SettingDefaultCaption(verbatim: Self.toleranceText(UserPreferences.Defaults.templateSuggestionOxygenTolerance))
+                    Divider()
+                    Stepper(value: $prefs.templateSuggestionHeliumTolerance,
+                            in: UserPreferences.templateSuggestionHeliumToleranceRange) {
+                        toleranceRow("He tolerance", points: prefs.templateSuggestionHeliumTolerance)
+                    }
+                    SettingDefaultCaption(verbatim: Self.toleranceText(UserPreferences.Defaults.templateSuggestionHeliumTolerance))
+                }
+                .padding()
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
+                Text("When a dive's tank has a gas mix within these limits of exactly one template that does not contradict its size, working pressure, material or format, Apply Tank Templates already chooses that template for it. 0 chooses a template only for the same mix.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
             }
             .padding()

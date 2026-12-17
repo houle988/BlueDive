@@ -17,8 +17,8 @@ final class TankTemplate {
     var model: String?             // Tank model
     /// Optional gas mix, as fractions like `TankData` (O₂ 0.32 = 32 %). Nil when the template
     /// has no gas: dive computers usually report every gas they were set up with, so a
-    /// template's gas is copied into a tank only when the user asks (Edit Gas → Copy from
-    /// Tank Template → "Also copy gas mix"). Both are set or both are nil (`setGasMix`).
+    /// template's gas is copied into an existing tank only when the user asks (Edit Gas → Apply
+    /// Tank Templates → Use, per tank); a new tank added from it always takes it. Both are set or both are nil (`setGasMix`).
     var o2: Double?
     var he: Double?
 
@@ -110,19 +110,24 @@ extension TankTemplate {
     /// Converts tank volume to the target volume unit using the working pressure.
     /// L → cu ft:  cuft = (L × wp_bar) / 28.3168
     /// cu ft → L:  L = (cuft × 28.3168) / wp_bar
-    /// Returns the original value if units match or working pressure is unavailable.
+    /// Returns the original value when the units match; nil when they differ and the template
+    /// has no usable working pressure (finite, above 0) to convert it, so a size is never shown
+    /// with a unit it is not in (nor as ∞ or NaN).
     func convertedVolume(to targetUnit: VolumeUnit) -> Double? {
-        guard let vol = volume else { return nil }
+        guard let vol = volume, vol.isFinite else { return nil }
         if storedVolumeUnit == targetUnit { return vol }
-        guard let wp = workingPressure else { return vol }
+        guard let wp = workingPressure, wp.isFinite, wp > 0 else { return nil }
 
         let wpBar = PressureUnit.bar.convert(wp, from: storedPressureUnit)
+        let converted: Double
         if storedVolumeUnit == .liters && targetUnit == .cubicFeet {
-            return (vol * wpBar) / 28.3168
+            converted = (vol * wpBar) / 28.3168
         } else if storedVolumeUnit == .cubicFeet && targetUnit == .liters {
-            return (vol * 28.3168) / wpBar
+            converted = (vol * 28.3168) / wpBar
+        } else {
+            converted = vol
         }
-        return vol
+        return converted.isFinite ? converted : nil
     }
 
     /// A summary string for display in lists, using the user's preferred units.
@@ -133,8 +138,11 @@ extension TankTemplate {
         var parts: [String] = []
         if let displayVol = convertedVolume(to: prefs.volumeUnit) {
             parts.append(displayVol.localizedString(decimals: 1) + " \(prefs.volumeUnit.symbol)")
+        } else if let vol = volume, vol.isFinite {
+            // Not convertible (no usable working pressure): shown in its own unit.
+            parts.append(vol.localizedString(decimals: 1) + " \(storedVolumeUnit.symbol)")
         }
-        if let wp = workingPressure {
+        if let wp = workingPressure, wp.isFinite, wp > 0 {
             let displayWP = prefs.pressureUnit.convert(wp, from: storedPressureUnit)
             parts.append(displayWP.localizedString(decimals: 0) + " \(prefs.pressureUnit.symbol)")
         }

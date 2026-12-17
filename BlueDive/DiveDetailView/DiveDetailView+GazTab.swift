@@ -165,7 +165,7 @@ extension DiveDetailView {
             showTankToolsSheet = true
         } label: {
             HStack {
-                // Orange, like the Copy from Tank Template tool in Edit Gas.
+                // Orange, like Apply Tank Templates in Edit Gas.
                 Label("Tank Tools…", systemImage: "wrench.and.screwdriver")
                     .foregroundStyle(.orange)
                 Spacer()

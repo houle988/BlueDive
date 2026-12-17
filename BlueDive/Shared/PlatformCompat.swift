@@ -16,6 +16,18 @@ extension View {
         #endif
     }
 
+    /// A switch without its label, for a row that draws the Toggle's title itself beside other
+    /// controls (Apply Tank Templates' tank rows: name, template menu, switch), where
+    /// `fullWidthSwitch()` would draw the title a second time. The Toggle keeps its label for
+    /// VoiceOver. On iOS the default style is already the switch: only the label is hidden.
+    func labelHiddenSwitch() -> some View {
+        #if os(macOS)
+        self.toggleStyle(.switch).labelsHidden()
+        #else
+        self.labelsHidden()
+        #endif
+    }
+
     /// Same as `fullWidthSwitch()`, for a Toggle that sets an explicit style on iOS:
     /// `style` is applied on iOS only, exactly as before.
     func fullWidthSwitch<S: ToggleStyle>(iOS style: S) -> some View {

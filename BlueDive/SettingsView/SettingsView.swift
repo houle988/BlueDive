@@ -291,7 +291,7 @@ enum WeightUnit: String, CaseIterable {
 // MARK: - Switch Start Mode
 
 /// How a sheet's switch starts when the sheet opens: Edit Site Details' "Include GPS Coordinates
-/// (Entry & Exit)" and Edit Gas's "Also copy gas mix" (Settings → Dive Profile), Edit
+/// (Entry & Exit)" (Settings → Dive Profile), Edit
 /// Conditions' "Replace existing weather" (Settings → Online Services), the import options' "Continue Numbering" (Settings → File
 /// Import) and the Marine Life tab's "Group by Category" (Settings → Appearance & Language).
 enum SwitchStartMode: String, CaseIterable {
@@ -635,32 +635,26 @@ class UserPreferences {
     var initialCopySiteGPSCoordinates: Bool {
         copySiteGPSMode.initialValue(lastChoice: copySiteGPSLastChoice)
     }
-    /// How Edit Gas's "Also copy gas mix" switch (Copy from Tank Template, shown when the
-    /// chosen template has a gas mix) starts each time the sheet opens (`initialCopyTemplateGas`).
-    /// When on, Copy Tank Information also writes the template's O₂ and He into the tank; when
-    /// off, the tank keeps its own mix (e.g. the gas the dive computer reported). Last Used by
-    /// default, starting on. No App Group write: the widget does not show tanks.
-    var copyTemplateGasMode: SwitchStartMode {
-        didSet { UserDefaults.standard.set(copyTemplateGasMode.rawValue, forKey: "copyTemplateGasMode") }
+    /// How a tank's gas choice starts in Edit Gas → Apply Tank Templates when the user picks a
+    /// template whose mix differs from the tank's: Use (the template's mix) when on, Keep (the
+    /// tank's own mix, e.g. the gas the dive computer reported) when off. Off by default; a
+    /// template the sheet chose itself always starts on Keep, and new tanks always take their
+    /// template's mix. No App Group write: the widget does not show tanks.
+    var useTemplateGasMix: Bool {
+        didSet { UserDefaults.standard.set(useTemplateGasMix, forKey: "useTemplateGasMix") }
     }
-    /// The state the user last gave that switch in Edit Gas, recorded whatever the mode so that
-    /// choosing Last Used later starts from it. Absent (nil) until the switch is first changed,
-    /// so Last Used starts on (`Defaults.copyTemplateGasFirstValue`).
-    /// Not observed, for the same reason as `copySiteGPSLastChoice`.
-    @ObservationIgnored var copyTemplateGasLastChoice: Bool? {
-        didSet {
-            if let copyTemplateGasLastChoice {
-                UserDefaults.standard.set(copyTemplateGasLastChoice, forKey: "copyTemplateGasLastChoice")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "copyTemplateGasLastChoice")
-            }
-        }
+    /// Apply Tank Templates chooses a template for a tank when its mix is the only one within
+    /// these many percentage points of the tank's O₂ and He (`TankDraft.suggestedTemplate`); 0 is
+    /// an exact match. A dive computer's mix may differ a little from the template's (an analysed
+    /// fill, e.g. 31 % for a 32 % template). No App Group write: the widget does not show tanks.
+    var templateSuggestionOxygenTolerance: Int {
+        didSet { UserDefaults.standard.set(templateSuggestionOxygenTolerance, forKey: "templateSuggestionOxygenTolerance") }
     }
-    /// The state Edit Gas's "Also copy gas mix" switch starts in.
-    var initialCopyTemplateGas: Bool {
-        copyTemplateGasMode.initialValue(lastChoice: copyTemplateGasLastChoice,
-                                         firstValue: Defaults.copyTemplateGasFirstValue)
+    static let templateSuggestionOxygenToleranceRange = 0...10
+    var templateSuggestionHeliumTolerance: Int {
+        didSet { UserDefaults.standard.set(templateSuggestionHeliumTolerance, forKey: "templateSuggestionHeliumTolerance") }
     }
+    static let templateSuggestionHeliumToleranceRange = 0...20
     /// How Edit Conditions' "Replace existing weather" switch starts each time the sheet opens
     /// (`initialReplaceExistingWeather`). When the switch is on, Fetch Weather replaces values
     /// already in the fields; when off, it fills only empty ones. Last Used by default.
@@ -750,9 +744,9 @@ class UserPreferences {
         /// 0: no limit, every surface interval counts in Statistics.
         static let statisticsMaxSurfaceIntervalHours = 0
         static let copySiteGPSMode: SwitchStartMode = .lastUsed
-        static let copyTemplateGasMode: SwitchStartMode = .lastUsed
-        /// The state the Also copy gas mix switch's Last Used starts in, before the user changes the switch.
-        static let copyTemplateGasFirstValue = true
+        static let useTemplateGasMix = false
+        static let templateSuggestionOxygenTolerance = 2
+        static let templateSuggestionHeliumTolerance = 5
         static let replaceWeatherMode: SwitchStartMode = .lastUsed
         static let continueNumberingMode: SwitchStartMode = .lastUsed
         /// The state Continue Numbering's Last Used starts in, before any import recorded one.
@@ -800,8 +794,26 @@ class UserPreferences {
         self.formatNotesAsMarkdown = UserDefaults.standard.object(forKey: "formatNotesAsMarkdown") as? Bool ?? Defaults.formatNotesAsMarkdown
         self.copySiteGPSMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copySiteGPSMode") ?? "") ?? Defaults.copySiteGPSMode
         self.copySiteGPSLastChoice = UserDefaults.standard.object(forKey: "copySiteGPSLastChoice") as? Bool
-        self.copyTemplateGasMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copyTemplateGasMode") ?? "") ?? Defaults.copyTemplateGasMode
-        self.copyTemplateGasLastChoice = UserDefaults.standard.object(forKey: "copyTemplateGasLastChoice") as? Bool
+        // Earlier builds had a three-way "Copy the gas mix from a tank template" (Off / On /
+        // Last Used): a choice of On is kept, anything else starts off.
+        if let stored = UserDefaults.standard.object(forKey: "useTemplateGasMix") as? Bool {
+            self.useTemplateGasMix = stored
+        } else if let legacyMode = UserDefaults.standard.string(forKey: "copyTemplateGasMode") {
+            // Migrates the earlier "Copy gas mixes" setting once: only an explicit On is kept
+            // (Last Used now starts off); the setting is then saved under its new key and the
+            // old keys are removed.
+            let migrated = legacyMode == SwitchStartMode.on.rawValue ? true : Defaults.useTemplateGasMix
+            self.useTemplateGasMix = migrated
+            UserDefaults.standard.set(migrated, forKey: "useTemplateGasMix")
+            UserDefaults.standard.removeObject(forKey: "copyTemplateGasMode")
+            UserDefaults.standard.removeObject(forKey: "copyTemplateGasLastChoice")
+        } else {
+            self.useTemplateGasMix = Defaults.useTemplateGasMix
+        }
+        let storedOxygenTolerance = UserDefaults.standard.object(forKey: "templateSuggestionOxygenTolerance") as? Int ?? Defaults.templateSuggestionOxygenTolerance
+        self.templateSuggestionOxygenTolerance = min(max(storedOxygenTolerance, Self.templateSuggestionOxygenToleranceRange.lowerBound), Self.templateSuggestionOxygenToleranceRange.upperBound)
+        let storedHeliumTolerance = UserDefaults.standard.object(forKey: "templateSuggestionHeliumTolerance") as? Int ?? Defaults.templateSuggestionHeliumTolerance
+        self.templateSuggestionHeliumTolerance = min(max(storedHeliumTolerance, Self.templateSuggestionHeliumToleranceRange.lowerBound), Self.templateSuggestionHeliumToleranceRange.upperBound)
         self.replaceWeatherMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "replaceWeatherMode") ?? "") ?? Defaults.replaceWeatherMode
         self.replaceWeatherLastChoice = UserDefaults.standard.object(forKey: "replaceWeatherLastChoice") as? Bool
         self.continueNumberingMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "continueNumberingMode") ?? "") ?? Defaults.continueNumberingMode
@@ -851,8 +863,9 @@ class UserPreferences {
         showPhotosOnProfile = Defaults.showPhotosOnProfile
         copySiteGPSMode = Defaults.copySiteGPSMode
         copySiteGPSLastChoice = nil
-        copyTemplateGasMode = Defaults.copyTemplateGasMode
-        copyTemplateGasLastChoice = nil
+        useTemplateGasMix = Defaults.useTemplateGasMix
+        templateSuggestionOxygenTolerance = Defaults.templateSuggestionOxygenTolerance
+        templateSuggestionHeliumTolerance = Defaults.templateSuggestionHeliumTolerance
         replaceWeatherMode = Defaults.replaceWeatherMode
         replaceWeatherLastChoice = nil
         continueNumberingMode = Defaults.continueNumberingMode

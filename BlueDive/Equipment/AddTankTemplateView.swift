@@ -373,8 +373,8 @@ struct AddTankTemplateView: View {
 
 /// A tank template's optional gas mix: a switch, then the same mix choices and O₂ / He limits
 /// as Edit Gas (`StandardGasMix`, `GasBlendInput`). Dive computers usually report every gas
-/// they were set up with, so the mix is optional and Edit Gas copies it only when its
-/// "Also copy gas mix" switch is on.
+/// they were set up with, so the mix is optional and Edit Gas → Apply Tank Templates copies it
+/// into an existing tank only when the tank is set to Use (its Keep/Use choice).
 struct TankTemplateGasCard: View {
     @Binding var includesGas: Bool
     @Binding var o2Text: String
@@ -518,7 +518,7 @@ struct TankTemplateGasCard: View {
                 }
             }
 
-            Text("Optional. Dive computers usually report the gases they were set up with, so Edit Gas copies this mix into a tank only when Also copy gas mix is on.")
+            Text("Optional. Dive computers usually report the gases they were set up with, so Apply Tank Templates copies this mix into an existing tank only when you choose Use for it. A tank added from this template always takes it.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
