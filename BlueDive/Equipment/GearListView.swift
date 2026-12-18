@@ -240,7 +240,7 @@ struct GearListView: View {
             }
         }
         .sheet(isPresented: $showAddGear) {
-            AddGearView()
+            AddGearView(prefilledDiverName: selectedDiver)
                 .standardSheetPresentation()
         }
         .sheet(isPresented: $showFilterSheet) {

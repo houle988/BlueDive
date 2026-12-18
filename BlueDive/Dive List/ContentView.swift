@@ -918,7 +918,15 @@ struct ContentView: View {
             .onChange(of: store.searchText) { _, _ in
                 store.scheduleSearchRebuild(dives: dives, selectedDiver: selectedDiver)
             }
-            .onChange(of: selectedDiver)              { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
+            .onChange(of: selectedDiver)              { oldDiver, newDiver in
+                store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver)
+                // An untouched New Dive Date diver follows the filter: the filter can be cleared
+                // as stale after the sheet opened (Add Dive shortcut at a cold launch, before the
+                // diver list is loaded), or changed in another window.
+                if showManualDiveDatePicker && manualDiveDiverName == oldDiver {
+                    manualDiveDiverName = newDiver
+                }
+            }
             .onChange(of: store.filterDateRange)      { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
             .onChange(of: store.filterGasType)        { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
             .onChange(of: store.filterGasTypeNegate)  { _, _ in store.rebuildFilteredDives(dives: dives, selectedDiver: selectedDiver) }
@@ -1394,7 +1402,9 @@ struct ContentView: View {
 
     private func addManualDive() {
         manualDiveDate = .now
-        manualDiveDiverName = ""
+        // The diver filter's diver (empty for All Divers): the dive is numbered after that
+        // diver's dives and stays in the filtered list.
+        manualDiveDiverName = selectedDiver
         showManualDiveDatePicker = true
     }
 

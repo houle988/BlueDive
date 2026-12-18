@@ -143,6 +143,10 @@ Dives tab → … → Edit Multiple Dives (`BulkEditDivesSheet.swift`; write rul
 - **Diver changes** renumber the divers involved when Auto Sequence is on, as Move Dive does. A new field affecting order, numbering or surface intervals needs the same care.
 - **Add a test** in `BulkDiveEditTests` for each new field's write rule, and translate its strings as usual.
 
+## Diver Field on New Items
+
+A sheet that creates an item with a Diver field starts it with the diver filter's diver (`selectedDiver`; empty for All Divers), so the new item stays in the filtered list and a new dive is numbered among that diver's dives: Add Gear, Add Tank Template (Equipment → Tank Templates), Add Certification / Add Insurance (Documents, Diver Profile), Add Dive (New Dive Date, also from the Add Dive shortcut) and the Bluetooth Dive Computer card (#162; only when it is a listed diver). The field stays editable; a tank template for every diver needs it cleared. Edit Gas → Create Tank Template starts it with the **dive's** diver instead (read once when Edit Gas opens), since Apply Tank Templates on that dive lists only the templates for every diver and for the dive's diver. A new sheet sets the starting value once in its `init` (`State(initialValue:)`, as Add Gear and Add Tank Template do), not in `.onAppear`, which can run again while the sheet is open and refill a field the user cleared (the Documents sheets set it in `.onAppear` together with loading the edited item). While Add Dive's field is untouched it follows a filter change (cleared as stale at a cold launch, or changed in another window). Edit sheets of existing items, Edit Multiple Dives, Move to Diver, file imports and Bluetooth downloads never use the filter.
+
 ## Dive Duration
 
 A dive's time is stored in two fields:

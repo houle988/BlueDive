@@ -61,7 +61,7 @@ struct TankTemplateListView: View {
                 Text("This action is irreversible. The tank template will be permanently deleted.")
             }
             .sheet(isPresented: $showAddTemplate) {
-                AddTankTemplateView()
+                AddTankTemplateView(prefilledDiverName: selectedDiver)
                     .standardSheetPresentation()
             }
             .sheet(item: $selectedTemplate) { template in

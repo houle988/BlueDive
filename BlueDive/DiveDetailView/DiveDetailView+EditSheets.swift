@@ -3391,6 +3391,9 @@ struct EditGazView: View {
     /// a rebuild then keeps these instead of the fallback units).
     @State private var volumeUnit: VolumeUnit
     @State private var pressureUnit: PressureUnit
+    /// The dive's diver, trimmed, read once like the units: Create Tank Template starts its
+    /// Diver field with it, and Apply Tank Templates suggests the templates for it.
+    @State private var diveDiverName: String
     /// "Create Tank Template…" (shown while there is none) opens the new-template sheet. Kept
     /// on the editor, not the row: the row is replaced once a template exists (e.g. synced
     /// from another device), which would close a sheet attached to it.
@@ -3433,6 +3436,7 @@ struct EditGazView: View {
         let isLive = !dive.isDeleted && dive.modelContext != nil
         _volumeUnit = State(initialValue: isLive ? dive.storedVolumeUnit : .liters)
         _pressureUnit = State(initialValue: isLive ? dive.storedPressureUnit : .bar)
+        _diveDiverName = State(initialValue: isLive ? dive.diverName.trimmingCharacters(in: .whitespacesAndNewlines) : "")
         var drafts = (isLive ? dive.tanks : []).map { TankDraft(tank: $0) }
         // A dive without a tank opens on a new one (Air), which Save adds.
         if drafts.isEmpty {
@@ -3568,12 +3572,14 @@ struct EditGazView: View {
                 .scrollContentBackground(.hidden)
             }
             .sheet(isPresented: $showAddTemplate) {
-                AddTankTemplateView()
+                // The dive's diver (not the filter's): Apply Tank Templates on this dive lists
+                // only the templates for every diver and for the dive's diver.
+                AddTankTemplateView(prefilledDiverName: diveDiverName)
                     .standardSheetPresentation()
             }
             .sheet(isPresented: $showApplyTemplates) {
                 ApplyTankTemplatesSheet(drafts: drafts, volumeUnit: volumeUnit, pressureUnit: pressureUnit,
-                                        diverName: dive.diverName) { assignments, additions, gasCopiedTankIDs in
+                                        diverName: diveDiverName) { assignments, additions, gasCopiedTankIDs in
                     applyTemplates(assignments: assignments, additions: additions, gasCopiedTankIDs: gasCopiedTankIDs)
                 }
                 .standardSheetPresentation()

@@ -27,7 +27,14 @@ struct AddGearView: View {
     @State private var showNextServiceDue = false
     @State private var gearNotes = ""
 
-    @State private var diverName = ""
+    @State private var diverName: String
+
+    /// `prefilledDiverName` starts the Diver field (the diver filter's diver); the user can
+    /// change or clear it. Set once here, not in `.onAppear`, which can run again while the
+    /// sheet is open and would refill a cleared field.
+    init(prefilledDiverName: String = "") {
+        _diverName = State(initialValue: prefilledDiverName)
+    }
 
     // Validation state
     @State private var showValidationError = false

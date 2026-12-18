@@ -22,7 +22,14 @@ struct AddTankTemplateView: View {
     @State private var o2Text = GasBlendInput.percentText(21)
     @State private var heText = GasBlendInput.percentText(0)
     @State private var matchOnBluetoothImport = false
-    @State private var diverName = ""
+    @State private var diverName: String
+
+    /// `prefilledDiverName` starts the Diver field (the diver filter's diver, or the dive's in
+    /// Edit Gas); the user can change or clear it. Set once here, not in `.onAppear`, which can
+    /// run again while the sheet is open and would refill a cleared field.
+    init(prefilledDiverName: String = "") {
+        _diverName = State(initialValue: prefilledDiverName)
+    }
     /// Match on Bluetooth import's information, also offered in the toolbar (as in the
     /// Bluetooth screen), besides the "i" next to its switch.
     @State private var showBluetoothMatchInfo = false
