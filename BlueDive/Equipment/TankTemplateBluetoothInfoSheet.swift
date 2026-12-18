@@ -41,7 +41,7 @@ struct TankTemplateBluetoothInfoSheet: View {
                             .foregroundStyle(.purple)
                         Text("With Include gas mix on, the template's mix is used to recognize a tank. It never changes a tank's mix on its own.")
                         Text("**Bluetooth import:** a new dive's tanks always keep the gas mix your dive computer reported. The template only fills the size, working pressure, material and format the tank is missing.")
-                        Text("**Edit Gas → Apply Tank Templates:** a tank keeps its own mix unless you choose Use for it. A template Edit Gas suggests starts on Keep; a template you pick starts as set by Use the template's gas mix in Settings → Dive Profile.")
+                        Text("**Edit Gas:** a tank keeps its own mix unless you choose Use for it in Apply Tank Templates, or turn on Also copy gas mix under Copy from Tank Template. A template Apply Tank Templates suggests starts on Keep; a template you pick starts as set by Use the template's gas mix in Settings → Dive Profile.")
                         Text("If you dive the same cylinder with different gases, create one template per gas, for example an aluminium 80 with EAN32 and another with EAN50. Each new dive's tanks then get the template of the gas they were filled with.")
                         Text("A tank you add with Add Tanks starts with the template's mix. A template without a gas mix never matches.")
                             .foregroundStyle(.secondary)

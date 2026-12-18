@@ -334,4 +334,57 @@ struct ApplyTankTemplatesTests {
                                               volumeUnit: .liters, pressureUnit: .bar)
         #expect(one.drafts.map(\.resolvedTank.o2) == [0.18, 0.49])
     }
+
+    // MARK: - Edit Gas: Copy from Tank Template (one tank)
+
+    @Test func theGasSwitchIsShownOnlyWhenTheMixDiffers() {
+        let bailout = TankDraft(tank: TankData(o2: 0.49))
+        #expect(bailout.templateGasChoice(for: al40Bailout())?.o2 == 50)
+        let sameMix = TankDraft(tank: TankData(o2: 0.50))
+        #expect(sameMix.templateGasChoice(for: al40Bailout()) == nil)
+        // A template without a mix: no choice.
+        #expect(bailout.templateGasChoice(for: TankTemplate(name: "Size only", volume: 3)) == nil)
+        // A blank new tank shows it too (Air may be what was breathed), starting on.
+        let blank = TankDraft(tank: nil)
+        #expect(blank.templateGasChoice(for: al40Bailout())?.o2 == 50)
+        #expect(blank.templateGasStartsOnUse(preference: false))
+        #expect(!bailout.templateGasStartsOnUse(preference: false))
+        // A blank tank and an air template: no switch.
+        #expect(blank.templateGasChoice(for: TankTemplate(name: "AL80 Air", volume: 11.1, o2: 0.21, he: 0)) == nil)
+    }
+
+    @Test func copyingOneTankFillsItAsTheSheetDoes() {
+        let tank = TankDraft(tank: TankData(o2: 0.49, startPressure: 200, endPressure: 120))
+        for copyGas in [false, true] {
+            var fromCard = tank
+            fromCard.apply(template: al40Bailout(), volumeUnit: .liters, pressureUnit: .bar, copyGas: copyGas)
+            let fromSheet = TankDraft.applyingTemplates(
+                to: [tank], assignments: [tank.id: al40Bailout()], additions: [],
+                gasCopiedTankIDs: copyGas ? [tank.id] : [], volumeUnit: .liters, pressureUnit: .bar)
+            let copiedTank = fromCard.resolvedTank, sheetTank = fromSheet.drafts[0].resolvedTank
+            #expect(copiedTank.o2 == sheetTank.o2 && copiedTank.he == sheetTank.he)
+            #expect(copiedTank.volume == sheetTank.volume && copiedTank.workingPressure == sheetTank.workingPressure)
+            #expect(copiedTank.tankMaterial == sheetTank.tankMaterial && copiedTank.tankType == sheetTank.tankType)
+            #expect(copiedTank.startPressure == 200 && copiedTank.endPressure == 120)
+        }
+    }
+
+    @Test func aBlankNewTankCanKeepAirOrUseTheTemplatesMix() {
+        var kept = TankDraft(tank: nil)
+        kept.apply(template: al40Bailout(), volumeUnit: .liters, pressureUnit: .bar, copyGas: false)
+        #expect(kept.resolvedTank.o2 == 0.21)
+        #expect(kept.resolvedTank.volume == 5.7)
+
+        var used = TankDraft(tank: nil)
+        used.apply(template: al40Bailout(), volumeUnit: .liters, pressureUnit: .bar, copyGas: true)
+        #expect(used.resolvedTank.o2 == 0.50)
+    }
+
+    @Test func withoutAChoiceTheTanksStoredMixIsKept() {
+        // Same whole percentages: the tank's stored mix is kept.
+        var stored = TankDraft(tank: TankData(o2: 0.501))
+        stored.applyWithoutGasChoice(template: al40Bailout(), volumeUnit: .liters, pressureUnit: .bar)
+        #expect(stored.resolvedTank.o2 == 0.501)
+        #expect(stored.resolvedTank.tankType == "Bailout")
+    }
 }

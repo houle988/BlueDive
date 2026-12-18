@@ -319,71 +319,36 @@
         }
       }
     },
-    "**Edit Gas → Apply Tank Templates:** a tank keeps its own mix unless you choose Use for it. A template Edit Gas suggests starts on Keep; a template you pick starts as set by Use the template's gas mix in Settings → Dive Profile." : {
+    "**Edit Gas:** a tank keeps its own mix unless you choose Use for it in Apply Tank Templates, or turn on Also copy gas mix under Copy from Tank Template. A template Apply Tank Templates suggests starts on Keep; a template you pick starts as set by Use the template's gas mix in Settings → Dive Profile." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "**Gas bearbeiten → Flaschenvorlagen anwenden:** Eine Flasche behält ihre eigene Mischung, außer du wählst für sie Verwenden. Eine von Gas bearbeiten vorgeschlagene Vorlage beginnt mit Behalten; eine von dir gewählte Vorlage beginnt wie unter Gasmischung der Vorlage verwenden in Einstellungen → Tauchprofil festgelegt."
+            "value" : "**Gas bearbeiten:** Eine Flasche behält ihre eigene Mischung, außer du wählst für sie Verwenden unter Flaschenvorlagen anwenden oder schaltest Auch Gasmischung kopieren unter Aus Flaschenvorlage kopieren ein. Eine von Flaschenvorlagen anwenden vorgeschlagene Vorlage beginnt mit Behalten; eine von dir gewählte Vorlage beginnt wie unter Gasmischung der Vorlage verwenden in Einstellungen → Tauchprofil festgelegt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "**Editar gas → Aplicar plantillas de botella:** una botella conserva su propia mezcla, a menos que elijas Usar para ella. Una plantilla que sugiere Editar gas empieza en Conservar; una plantilla que eliges tú empieza según Usar la mezcla de gas de la plantilla en Configuración → Perfil de inmersión."
+            "value" : "**Editar gas:** una botella conserva su propia mezcla, a menos que elijas Usar para ella en Aplicar plantillas de botella, o actives Copiar también la mezcla de gas en Copiar de una plantilla de botella. Una plantilla que sugiere Aplicar plantillas de botella empieza en Conservar; una plantilla que eliges tú empieza según Usar la mezcla de gas de la plantilla en Configuración → Perfil de inmersión."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "**Modifier le gaz → Appliquer des modèles de cylindre :** un cylindre conserve son propre mélange, sauf si vous choisissez Utiliser pour lui. Un modèle suggéré par Modifier le gaz commence sur Conserver; un modèle que vous choisissez commence selon Utiliser le mélange gazeux du modèle dans Réglages → Profil de plongée."
+            "value" : "**Modifier le gaz :** un cylindre conserve son propre mélange, sauf si vous choisissez Utiliser pour lui dans Appliquer des modèles de cylindre, ou activez Copier aussi le mélange gazeux sous Copier depuis un modèle de cylindre. Un modèle suggéré par Appliquer des modèles de cylindre commence sur Conserver; un modèle que vous choisissez commence selon Utiliser le mélange gazeux du modèle dans Réglages → Profil de plongée."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "**Rediger gass → Bruk flaskemaler:** en flaske beholder sin egen blanding med mindre du velger Bruk for den. En mal som Rediger gass foreslår, starter på Behold; en mal du velger selv, starter slik Bruk malens gassblanding er satt i Innstillinger → Dykkeprofil."
+            "value" : "**Rediger gass:** en flaske beholder sin egen blanding med mindre du velger Bruk for den i Bruk flaskemaler, eller slår på Kopier også gassblandingen under Kopier fra flaskemal. En mal som Bruk flaskemaler foreslår, starter på Behold; en mal du velger selv, starter slik Bruk malens gassblanding er satt i Innstillinger → Dykkeprofil."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "**Wijzig gas → Tanksjablonen toepassen:** een tank behoudt zijn eigen mengsel, tenzij je er Gebruiken voor kiest. Een sjabloon dat Wijzig gas voorstelt, begint op Behouden; een sjabloon dat je zelf kiest, begint zoals ingesteld bij Gasmengsel van het sjabloon gebruiken in Instellingen → Duikprofiel."
-          }
-        }
-      }
-    },
-    "**Edit Gas → Apply Tank Templates:** a tank keeps its own mix unless you choose Use for it. Its starting choice follows Use the template's gas mix in Settings → Dive Profile." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "**Gas bearbeiten → Flaschenvorlagen anwenden:** Eine Flasche behält ihre eigene Mischung, außer du wählst für sie Verwenden. Die Startauswahl folgt Gasmischung der Vorlage verwenden unter Einstellungen → Tauchprofil."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "**Editar gas → Aplicar plantillas de botella:** una botella conserva su propia mezcla, a menos que elijas Usar para ella. Su opción inicial sigue Usar la mezcla de gas de la plantilla en Configuración → Perfil de inmersión."
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "**Modifier le gaz → Appliquer des modèles de cylindre :** un cylindre conserve son propre mélange, sauf si vous choisissez Utiliser pour lui. Son choix de départ suit Utiliser le mélange gazeux du modèle dans Réglages → Profil de plongée."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "**Rediger gass → Bruk flaskemaler:** en flaske beholder sin egen blanding med mindre du velger Bruk for den. Startvalget følger Bruk malens gassblanding i Innstillinger → Dykkeprofil."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "**Wijzig gas → Tanksjablonen toepassen:** een tank behoudt zijn eigen mengsel, tenzij je er Gebruiken voor kiest. De beginkeuze volgt Gasmengsel van het sjabloon gebruiken in Instellingen → Duikprofiel."
+            "value" : "**Wijzig gas:** een tank behoudt zijn eigen mengsel, tenzij je er Gebruiken voor kiest in Tanksjablonen toepassen, of Ook gasmengsel kopiëren inschakelt onder Kopiëren van tanksjabloon. Een sjabloon dat Tanksjablonen toepassen voorstelt, begint op Behouden; een sjabloon dat je zelf kiest, begint zoals ingesteld bij Gasmengsel van het sjabloon gebruiken in Instellingen → Duikprofiel."
           }
         }
       }
@@ -707,6 +672,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ gebruikt deze naam al."
+          }
+        }
+      }
+    },
+    "%@ applied." : {
+      "comment" : "Edit Gas: footer after Copy Tank Information copied a tank template into the selected tank; %@ is the template's name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ angewendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ aplicada."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ appliqué."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ brukt."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ toegepast."
           }
         }
       }
@@ -10277,7 +10277,6 @@
       }
     },
     "Also copy gas mix (%@)" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21145,7 +21144,6 @@
       }
     },
     "Copy from Tank Template" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21228,7 +21226,6 @@
       }
     },
     "Copy Tank Information" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -44652,36 +44649,36 @@
         }
       }
     },
-    "In Edit Gas → Apply Tank Templates, when you choose a template whose gas mix differs from the tank's, sets whether the tank starts on Use (the template's mix) or Keep (its own mix, such as the gas your dive computer reported). A template already chosen for a tank always starts on Keep. New tanks always take their template's mix." : {
+    "In Edit Gas, when you pick a template whose gas mix differs from the tank's, sets whether its mix is used: Also copy gas mix under Copy from Tank Template, Use rather than Keep in Apply Tank Templates. Last Used keeps the choice you made the last time. A template Apply Tank Templates already chose for a tank always starts on Keep, and a new tank on its template's mix." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Legt in „Gas bearbeiten“ → „Flaschenvorlagen anwenden“ fest, ob eine Flasche mit „verwenden“ (Mischung der Vorlage) oder „behalten“ (ihre eigene Mischung, z. B. das vom Tauchcomputer gemeldete Gas) beginnt, wenn du eine Vorlage mit einer anderen Gasmischung wählst. Eine bereits für eine Flasche ausgewählte Vorlage beginnt immer mit „behalten“. Neue Flaschen übernehmen immer die Mischung ihrer Vorlage."
+            "value" : "Legt in „Gas bearbeiten“ fest, ob die Gasmischung einer Vorlage verwendet wird, wenn du eine Vorlage mit einer anderen Gasmischung als die der Flasche wählst: „Auch Gasmischung kopieren“ unter „Aus Flaschenvorlage kopieren“, „verwenden“ statt „behalten“ in „Flaschenvorlagen anwenden“. „Letzte Wahl“ übernimmt die Einstellung vom letzten Mal. Eine Vorlage, die „Flaschenvorlagen anwenden“ bereits für eine Flasche ausgewählt hat, beginnt immer mit „behalten“, eine neue Flasche mit der Mischung ihrer Vorlage."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "En Editar gas → Aplicar plantillas de botella, cuando eliges una plantilla cuya mezcla de gas difiere de la de la botella, define si la botella empieza en Usar (la mezcla de la plantilla) o Conservar (su propia mezcla, como el gas que indicó tu computadora de buceo). Una plantilla ya elegida para una botella siempre empieza en Conservar. Las botellas nuevas siempre toman la mezcla de su plantilla."
+            "value" : "En Editar gas, cuando eliges una plantilla cuya mezcla de gas difiere de la de la botella, define si se usa su mezcla: Copiar también la mezcla de gas en Copiar de una plantilla de botella, Usar en lugar de Conservar en Aplicar plantillas de botella. Última opción conserva la elección que hiciste la última vez. Una plantilla que Aplicar plantillas de botella ya eligió para una botella siempre empieza en Conservar, y una botella nueva en la mezcla de su plantilla."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dans Modifier le gaz → Appliquer des modèles de cylindre, lorsque vous choisissez un modèle dont le mélange gazeux diffère de celui du cylindre, détermine si le cylindre commence sur Utiliser (le mélange du modèle) ou Conserver (son propre mélange, comme le gaz indiqué par votre ordinateur de plongée). Un modèle déjà choisi pour un cylindre commence toujours sur Conserver. Les nouveaux cylindres prennent toujours le mélange de leur modèle."
+            "value" : "Dans Modifier le gaz, lorsque vous choisissez un modèle dont le mélange gazeux diffère de celui du cylindre, détermine si son mélange est utilisé : Copier aussi le mélange gazeux sous Copier depuis un modèle de cylindre, Utiliser plutôt que Conserver dans Appliquer des modèles de cylindre. Dernier choix conserve le choix que vous avez fait la dernière fois. Un modèle déjà choisi pour un cylindre par Appliquer des modèles de cylindre commence toujours sur Conserver, et un nouveau cylindre sur le mélange de son modèle."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "I Rediger gass → Bruk flaskemaler bestemmer dette om flasken starter på Bruk (malens blanding) eller Behold (sin egen blanding, for eksempel gassen dykkecomputeren rapporterte) når du velger en mal med en annen gassblanding. En mal som allerede er valgt for en flaske, starter alltid på Behold. Nye flasker får alltid malens blanding."
+            "value" : "I Rediger gass bestemmer dette om malens blanding brukes når du velger en mal med en annen gassblanding enn flaskens: Kopier også gassblandingen under Kopier fra flaskemal, Bruk i stedet for Behold i Bruk flaskemaler. Sist brukt beholder valget du gjorde forrige gang. En mal som Bruk flaskemaler allerede har valgt for en flaske, starter alltid på Behold, og en ny flaske på malens blanding."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Bepaalt in Wijzig gas → Tanksjablonen toepassen of een tank begint op Gebruiken (het mengsel van het sjabloon) of Behouden (zijn eigen mengsel, zoals het gas dat je duikcomputer meldde) wanneer je een sjabloon kiest met een ander gasmengsel. Een sjabloon dat al voor een tank is gekozen, begint altijd op Behouden. Nieuwe tanks krijgen altijd het mengsel van hun sjabloon."
+            "value" : "Bepaalt in Wijzig gas of het mengsel van een sjabloon wordt gebruikt wanneer je een sjabloon kiest met een ander gasmengsel dan dat van de tank: Ook gasmengsel kopiëren onder Kopiëren van tanksjabloon, Gebruiken in plaats van Behouden in Tanksjablonen toepassen. Vorige keuze behoudt de keuze die je de vorige keer hebt gemaakt. Een sjabloon dat Tanksjablonen toepassen al voor een tank heeft gekozen, begint altijd op Behouden, en een nieuwe tank op het mengsel van zijn sjabloon."
           }
         }
       }
@@ -72462,7 +72459,6 @@
       }
     },
     "Select a template..." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -72496,8 +72492,8 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selecteer een sjabloon…"
+            "state" : "needs_review",
+            "value" : "Selecteer een sjabloon..."
           }
         }
       }
@@ -81475,7 +81471,6 @@
       }
     },
     "Template" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

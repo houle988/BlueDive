@@ -80,7 +80,7 @@ struct UserPreferencesDefaultsTests {
         prefs.copySiteGPSMode = .on
         prefs.replaceWeatherMode = .off
         prefs.continueNumberingMode = .off
-        prefs.useTemplateGasMix = !UserPreferences.Defaults.useTemplateGasMix
+        prefs.copyTemplateGasMode = .on
         prefs.fetchWeatherOnline = !UserPreferences.Defaults.fetchWeatherOnline
         prefs.fetchTaxonomyOnline = !UserPreferences.Defaults.fetchTaxonomyOnline
         prefs.taxonomyNameLanguage = "fr"
@@ -112,7 +112,7 @@ struct UserPreferencesDefaultsTests {
         #expect(prefs.copySiteGPSMode == D.copySiteGPSMode)
         #expect(prefs.replaceWeatherMode == D.replaceWeatherMode)
         #expect(prefs.continueNumberingMode == D.continueNumberingMode)
-        #expect(prefs.useTemplateGasMix == D.useTemplateGasMix)
+        #expect(prefs.copyTemplateGasMode == D.copyTemplateGasMode)
         #expect(prefs.fetchWeatherOnline == D.fetchWeatherOnline)
         #expect(prefs.fetchTaxonomyOnline == D.fetchTaxonomyOnline)
         #expect(prefs.taxonomyNameLanguage == D.taxonomyNameLanguage)
@@ -137,7 +137,7 @@ struct UserPreferencesDefaultsTests {
             // e.g. a value written by a newer version of the app.
             for key in ["depthUnit", "pressureUnit", "temperatureUnit", "volumeUnit", "weightUnit",
                         "appearanceMode", "languageMode", "copySiteGPSMode", "replaceWeatherMode",
-                        "continueNumberingMode"] {
+                        "continueNumberingMode", "copyTemplateGasMode"] {
                 UserDefaults.standard.set("unknown", forKey: key)
             }
             let prefs = UserPreferences()
@@ -151,6 +151,7 @@ struct UserPreferencesDefaultsTests {
             #expect(prefs.copySiteGPSMode == UserPreferences.Defaults.copySiteGPSMode)
             #expect(prefs.replaceWeatherMode == UserPreferences.Defaults.replaceWeatherMode)
             #expect(prefs.continueNumberingMode == UserPreferences.Defaults.continueNumberingMode)
+            #expect(prefs.copyTemplateGasMode == UserPreferences.Defaults.copyTemplateGasMode)
         }
     }
 
@@ -254,7 +255,7 @@ struct UserPreferencesDefaultsTests {
             #expect(reloaded.copySiteGPSMode == .on)
             #expect(reloaded.replaceWeatherMode == .off)
             #expect(reloaded.continueNumberingMode == .off)
-            #expect(reloaded.useTemplateGasMix == !UserPreferences.Defaults.useTemplateGasMix)
+            #expect(reloaded.copyTemplateGasMode == .on)
             #expect(reloaded.fetchWeatherOnline == !UserPreferences.Defaults.fetchWeatherOnline)
             #expect(reloaded.fetchTaxonomyOnline == !UserPreferences.Defaults.fetchTaxonomyOnline)
             #expect(reloaded.taxonomyNameLanguage == "fr")
@@ -305,29 +306,39 @@ struct UserPreferencesDefaultsTests {
 
     // MARK: - Also Copy Gas Mix
 
-    /// Apply Tank Templates' Keep/Use: Keep (off) by default; a choice of On from the earlier
-    /// three-way setting is kept, Last Used and Off start off.
-    @Test func useTemplateGasMixIsOffByDefaultAndKeepsAnEarlierOn() {
+    /// The template gas mix (Edit Gas's card and Apply Tank Templates' Keep/Use): Last Used by
+    /// default, starting off, then following the last choice; On and Off ignore it.
+    @Test func templateGasMixStartsOffAndFollowsTheMode() {
         withSavedPreferences {
             for key in Self.preferenceKeys {
                 UserDefaults.standard.removeObject(forKey: key)
             }
-            #expect(!UserPreferences().useTemplateGasMix)
+            let prefs = UserPreferences()
+            #expect(prefs.copyTemplateGasMode == .lastUsed)
+            #expect(!prefs.initialCopyTemplateGas)
+            prefs.copyTemplateGasLastChoice = true
+            #expect(prefs.initialCopyTemplateGas)
+            #expect(UserPreferences().initialCopyTemplateGas)
+            prefs.copyTemplateGasMode = .off
+            #expect(!prefs.initialCopyTemplateGas)
+            prefs.copyTemplateGasMode = .on
+            prefs.copyTemplateGasLastChoice = false
+            #expect(prefs.initialCopyTemplateGas)
+        }
+    }
+
+    /// The On/Off switch of development builds (useTemplateGasMix) is carried over once.
+    @Test func theEarlierOnOffSwitchIsCarriedOver() {
+        withSavedPreferences {
+            for key in Self.preferenceKeys {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            UserDefaults.standard.set(true, forKey: "useTemplateGasMix")
+            #expect(UserPreferences().copyTemplateGasMode == .on)
             #expect(UserDefaults.standard.object(forKey: "useTemplateGasMix") == nil)
-            UserDefaults.standard.set("lastUsed", forKey: "copyTemplateGasMode")
-            UserDefaults.standard.set(true, forKey: "copyTemplateGasLastChoice")
-            #expect(!UserPreferences().useTemplateGasMix)
-            UserDefaults.standard.removeObject(forKey: "useTemplateGasMix")
-            UserDefaults.standard.set("on", forKey: "copyTemplateGasMode")
-            UserDefaults.standard.set(true, forKey: "copyTemplateGasLastChoice")
-            #expect(UserPreferences().useTemplateGasMix)
-            // Migrated once: saved under the new key, the old keys removed.
-            #expect(UserDefaults.standard.object(forKey: "useTemplateGasMix") as? Bool == true)
-            #expect(UserDefaults.standard.object(forKey: "copyTemplateGasMode") == nil)
-            #expect(UserDefaults.standard.object(forKey: "copyTemplateGasLastChoice") == nil)
-            #expect(UserPreferences().useTemplateGasMix)
+            #expect(UserPreferences().copyTemplateGasMode == .on)
             UserDefaults.standard.set(false, forKey: "useTemplateGasMix")
-            #expect(!UserPreferences().useTemplateGasMix)
+            #expect(UserPreferences().copyTemplateGasMode == .off)
         }
     }
 

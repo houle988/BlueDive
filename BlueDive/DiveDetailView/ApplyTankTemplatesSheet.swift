@@ -120,6 +120,25 @@ extension TankDraft {
         isUntouchedNewTank || preference
     }
 
+    /// The template's mix when Edit Gas's Copy from Tank Template card shows its "Also copy gas
+    /// mix" switch: the template has a mix Edit Gas can show and it differs from the tank's.
+    /// Also asked for a blank new tank (Air may be what was breathed), as the sheet does;
+    /// `templateGasStartsOnUse` turns the switch on there. Nil: no switch.
+    func templateGasChoice(for template: TankTemplate) -> StandardGasMix? {
+        guard let mix = template.gasMixPercentages,
+              mix.o2 != workingO2 || mix.he != workingHe else { return nil }
+        return mix
+    }
+
+    /// Edit Gas's Copy from Tank Template card, for a template offering no gas choice
+    /// (`templateGasChoice` nil: the same mix, or none to copy): only a blank new tank takes the
+    /// template's mix, written as Edit Gas writes a chosen mix.
+    mutating func applyWithoutGasChoice(template: TankTemplate, volumeUnit: VolumeUnit,
+                                        pressureUnit: PressureUnit) {
+        apply(template: template, volumeUnit: volumeUnit, pressureUnit: pressureUnit,
+              copyGas: isUntouchedNewTank)
+    }
+
     /// The one template that matches the tank (`TankTemplateMatch`: its mix within the
     /// suggestion tolerances, contradicting none of the tank's values as Edit Gas shows them), so
     /// a suggestion only fills what the tank lacks (owner decision 2026-12-17). Nil when no
@@ -202,8 +221,8 @@ struct ApplyTankTemplatesSheet: View {
     /// A tank's own Keep/Use choice, once made; the others start from `copiesGas`.
     @State private var gasOverrides: [UUID: Bool] = [:]
     /// How a tank's Keep/Use choice starts (Settings → Dive Profile → Use the template's gas
-    /// mix), read once when the sheet opens.
-    @State private var startsOnUse = UserPreferences.shared.useTemplateGasMix
+    /// mix: Off, On or Last Used), read once when the sheet opens.
+    @State private var startsOnUse = UserPreferences.shared.initialCopyTemplateGas
     /// Tanks whose gas switch the suggestion turned off (its template's mix differs from the
     /// tank's): a pre-chosen template never changes a mix unasked. Picking a template in the
     /// tank's menu lets the tank start from `copiesGas` again.
@@ -449,6 +468,8 @@ struct ApplyTankTemplatesSheet: View {
             set: {
                 gasOverrides[draft.id] = $0
                 suggestionGasOff.remove(draft.id)
+                // Recorded whatever the mode, for Settings' Last Used.
+                UserPreferences.shared.copyTemplateGasLastChoice = $0
             })) {
             Text(verbatim: String(format: NSLocalizedString(
                 "Keep %@", bundle: Bundle.forAppLanguage(), value: "Keep %@",
@@ -516,7 +537,7 @@ struct ApplyTankTemplatesSheet: View {
 
     /// A stored mix whose whole percentages break Edit Gas's limits (e.g. 34 % + 67 % from a
     /// file): kept in the template, but never copied, so the sheet says so.
-    private static func hasMixNotCopied(_ template: TankTemplate) -> Bool {
+    static func hasMixNotCopied(_ template: TankTemplate) -> Bool {
         template.gasMixPercentages == nil
             && TankTemplate.validatedGasMix(o2: template.o2, he: template.he) != nil
     }

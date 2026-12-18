@@ -3400,7 +3400,26 @@ struct EditGazView: View {
     @State private var showAddTemplate = false
     /// Apply Tank Templates (shown while a template exists).
     @State private var showApplyTemplates = false
+    /// The template picked under Copy from Tank Template, kept while switching tanks so it can
+    /// be copied to several of them.
+    @State private var copyTemplateID: PersistentIdentifier?
+    /// "Also copy gas mix", once the user flipped it; nil follows its starting value
+    /// (`TankDraft.templateGasStartsOnUse`). Reset when the tank or the template changes.
+    @State private var copyTemplateGasChoice: Bool?
+    /// The template last copied with Copy Tank Information, with its tank: the card's footer
+    /// names it and says what it could not copy.
+    @State private var copiedTemplate: CopiedTemplate?
     @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
+
+    struct CopiedTemplate: Equatable {
+        let tankID: UUID
+        let templateID: PersistentIdentifier
+    }
+
+    /// Templates still in the store (one may be deleted on another device while this is open).
+    private var liveTemplates: [TankTemplate] {
+        templates.filter { !$0.isDeleted && $0.modelContext != nil }
+    }
 
     enum UsageTimeUnit: String, CaseIterable {
         case minutes = "Minutes"
@@ -3563,6 +3582,9 @@ struct EditGazView: View {
                     // them afresh from its draft: no field's onChange runs for the switch (it
                     // would re-parse text the code wrote and round the value behind it).
                     ForEach([selectedID], id: \.self) { id in
+                        if !liveTemplates.isEmpty {
+                            copyFromTemplateSection(for: id)
+                        }
                         TankDraftSections(draft: draftBinding(for: id),
                                           volumeUnit: volumeUnit,
                                           pressureUnit: pressureUnit)
@@ -3594,7 +3616,11 @@ struct EditGazView: View {
             .interactiveDismissDisabled(hasUnsavedChanges)
             // The Gas tab follows each tank picked (not on close: moving to another dive closes
             // the sheet, and this dive's position would select a tank of that dive).
-            .onChange(of: selectedID) { _, _ in showsSelectedTankOnGasTab() }
+            .onChange(of: selectedID) { _, _ in
+                showsSelectedTankOnGasTab()
+                // Another tank: its own gas-mix starting value.
+                copyTemplateGasChoice = nil
+            }
             .navigationTitle("Edit Gas")
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -3645,9 +3671,129 @@ struct EditGazView: View {
                                                  gasCopiedTankIDs: gasCopiedTankIDs,
                                                  volumeUnit: volumeUnit, pressureUnit: pressureUnit)
         drafts = result.drafts
+        // The sheet's templates replace what the card's footer describes.
+        copiedTemplate = nil
         if let first = result.firstAddedID {
             selectedID = first
         }
+    }
+
+    // MARK: Copy from Tank Template
+
+    /// Copy from Tank Template, for the selected tank: a template, whether its gas mix is copied
+    /// too, and Copy Tank Information, with the same rule as Apply Tank Templates
+    /// (`TankDraft.apply`).
+    private func copyFromTemplateSection(for id: UUID) -> some View {
+        let draft = draftBinding(for: id).wrappedValue
+        let template = liveTemplates.first { $0.persistentModelID == copyTemplateID }
+        let copied = copiedTemplate.flatMap { copied in
+            copied.tankID == id ? liveTemplates.first { $0.persistentModelID == copied.templateID } : nil
+        }
+        return Section {
+            Picker("Template", selection: Binding(
+                get: { template?.persistentModelID },
+                set: {
+                    copyTemplateID = $0
+                    // Another template: its own gas-mix starting value.
+                    copyTemplateGasChoice = nil
+                })) {
+                Text("Select a template...").tag(PersistentIdentifier?.none)
+                ForEach(liveTemplates) { template in
+                    Text(verbatim: template.name).tag(Optional(template.persistentModelID))
+                }
+            }
+            .tint(.orange)
+
+            if let template, let mix = draft.templateGasChoice(for: template) {
+                Toggle(isOn: Binding(
+                    get: { copiesTemplateGas(draft) },
+                    set: {
+                        copyTemplateGasChoice = $0
+                        // Recorded whatever the mode, for Settings' Last Used.
+                        UserPreferences.shared.copyTemplateGasLastChoice = $0
+                    })) {
+                    // A Label, like the Gas Type row, so the icon and text line up with it.
+                    Label {
+                        Text("Also copy gas mix (\(mix.displayName))")
+                    } icon: {
+                        Image(systemName: "bubbles.and.sparkles")
+                            .foregroundStyle(.purple)
+                    }
+                }
+                .fullWidthSwitch()
+            } else if let template, ApplyTankTemplatesSheet.hasMixNotCopied(template) {
+                Text("This template's gas mix is not copied: its percentages are outside the limits of Edit Gas. Edit the template to correct it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button {
+                if let template {
+                    copyTemplate(template, to: draft)
+                }
+            } label: {
+                // A Label, like the rows around it, so its icon and text line up with them.
+                Label {
+                    Text("Copy Tank Information")
+                } icon: {
+                    Image(systemName: "doc.on.doc")
+                }
+                #if os(macOS)
+                // On the label: macOS's list-row button style redraws the label
+                // in the default text colour (and dims it while disabled).
+                .foregroundStyle(.orange)
+                #endif
+            }
+            .disabled(template == nil)
+            .foregroundStyle(.orange)
+            .listRowButton()
+        } header: {
+            Label("Copy from Tank Template", systemImage: "doc.on.doc")
+                .foregroundStyle(.orange)
+                .font(.caption)
+                .fontWeight(.semibold)
+                .textCase(nil)
+        } footer: {
+            if let copied {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: String(format: NSLocalizedString(
+                        "%@ applied.", bundle: Bundle.forAppLanguage(), value: "%@ applied.",
+                        comment: "Edit Gas: footer after Copy Tank Information copied a tank template into the selected tank; %@ is the template's name"),
+                        copied.name))
+                    if TankDraft.hasSizeNotCopied(copied, volumeUnit: volumeUnit) {
+                        Text("This template's size is not copied: it has no working pressure to convert it to this dive's units.")
+                    }
+                    if draft.holdsBackWorkingPressure(of: copied, volumeUnit: volumeUnit) {
+                        Text("This template's working pressure is not copied without its size: in cubic feet, a tank's size depends on its working pressure.")
+                    }
+                }
+                .font(.caption2)
+            }
+        }
+    }
+
+    /// Whether Copy Tank Information also copies the template's mix: the user's choice, else
+    /// as the sheet starts a tank (Settings → Dive Profile → Use the template's gas mix: Off, On
+    /// or Last Used; on for a blank new tank, whose Air is only a placeholder).
+    private func copiesTemplateGas(_ draft: TankDraft) -> Bool {
+        copyTemplateGasChoice ?? draft.templateGasStartsOnUse(preference: UserPreferences.shared.initialCopyTemplateGas)
+    }
+
+    /// Copies a template into one tank. The mix follows the switch when it is shown
+    /// (`templateGasChoice`); otherwise nothing is to choose (`applyWithoutGasChoice`).
+    /// Nothing is stored before Save.
+    private func copyTemplate(_ template: TankTemplate, to draft: TankDraft) {
+        guard let index = drafts.firstIndex(where: { $0.id == draft.id }) else { return }
+        if drafts[index].templateGasChoice(for: template) != nil {
+            drafts[index].apply(template: template, volumeUnit: volumeUnit, pressureUnit: pressureUnit,
+                                copyGas: copiesTemplateGas(drafts[index]))
+        } else {
+            drafts[index].applyWithoutGasChoice(template: template, volumeUnit: volumeUnit,
+                                                pressureUnit: pressureUnit)
+        }
+        copiedTemplate = CopiedTemplate(tankID: draft.id, templateID: template.persistentModelID)
+        // The tank's mix may now be the template's: the switch starts afresh.
+        copyTemplateGasChoice = nil
     }
 
     /// Takes the selected tank out of the list and edits the one that took its place. A stored

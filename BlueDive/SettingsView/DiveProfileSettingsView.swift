@@ -259,22 +259,22 @@ struct DiveProfileSettingsCards: View {
 
             VStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Toggle(isOn: $prefs.useTemplateGasMix) {
-                        // Purple and bubbles, as the gas mix in Edit Gas.
-                        Label {
-                            Text("Use the template's gas mix")
-                        } icon: {
-                            Image(systemName: "bubbles.and.sparkles")
-                                .foregroundStyle(.purple)
+                    // Purple and bubbles, as the gas mix in Edit Gas.
+                    Label("Use the template's gas mix", systemImage: "bubbles.and.sparkles")
+                        .font(.subheadline)
+                        .foregroundStyle(.purple)
+                    Picker("Use the template's gas mix", selection: $prefs.copyTemplateGasMode) {
+                        ForEach(SwitchStartMode.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
                         }
                     }
-                    .fullWidthSwitch()
-                    SettingDefaultCaption(isOn: UserPreferences.Defaults.useTemplateGasMix)
+                    .fullWidthSegmentedPicker()
+                    SettingDefaultCaption(UserPreferences.Defaults.copyTemplateGasMode.label)
                 }
                 .padding()
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
 
-                Text("In Edit Gas → Apply Tank Templates, when you choose a template whose gas mix differs from the tank's, sets whether the tank starts on Use (the template's mix) or Keep (its own mix, such as the gas your dive computer reported). A template already chosen for a tank always starts on Keep. New tanks always take their template's mix.")
+                Text("In Edit Gas, when you pick a template whose gas mix differs from the tank's, sets whether its mix is used: Also copy gas mix under Copy from Tank Template, Use rather than Keep in Apply Tank Templates. Last Used keeps the choice you made the last time. A template Apply Tank Templates already chose for a tank always starts on Keep, and a new tank on its template's mix.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
