@@ -52,12 +52,15 @@ struct BluetoothTankTemplateTests {
     }
 
     @Test func aReportedValueIsKeptAndOnlyTheMissingOnesAreFilled() {
-        let reported = TankData(o2: 0.32, volume: 11.1, workingPressure: 207, tankType: "Single tank")
+        // Reported values equal to the template's as Edit Gas shows them (4 decimals, case and
+        // surrounding spaces ignored), yet not identical: the tank must keep its own.
+        let reported = TankData(o2: 0.32, volume: 11.10001, workingPressure: 207.00002, tankType: " single TANK ")
         let filled = TankTemplateMatch.filling(reported, among: candidates([al80EAN32()]),
                                                oxygenTolerance: 2, heliumTolerance: 5)
-        #expect(filled?.volume == 11.1)
+        #expect(filled?.volume == 11.10001)
+        #expect(filled?.workingPressure == 207.00002)
+        #expect(filled?.tankType == " single TANK ")
         #expect(filled?.tankMaterial == "Aluminium")
-        #expect(filled?.tankType == "Single tank")
     }
 
     @Test func nothingIsFilledWhenTheTemplateContradictsTheTank() {

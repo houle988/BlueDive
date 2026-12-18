@@ -159,6 +159,8 @@ extension BluetoothScannerView {
                 // downloadedDives and selectedDevice are preserved for an in-session retry.
                 modelContext.rollback()
                 importProgress = 0
+                // The rolled-back dives no longer have the tanks filled from templates.
+                templateFilledTankCount = 0
                 let reason = String(format: NSLocalizedString("Error saving: %@", bundle: Bundle.forAppLanguage(), value: "Error saving: %@", comment: "Error message shown when saving dives to the logbook fails. %@ is the system error description."), error.localizedDescription)
                 importSaveErrorMessage = reason
                 showingImportConfirmation = true

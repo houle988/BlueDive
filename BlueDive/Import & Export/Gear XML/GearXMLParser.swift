@@ -439,7 +439,10 @@ final class GearXMLParser: NSObject, XMLParserDelegate {
                 model: tempTemplateModel,
                 o2: mix?.o2,
                 he: mix?.he,
-                matchOnBluetoothImport: tempTemplateMatchOnBluetoothImport?.lowercased() == "true",
+                // As the editors save it: only a template with a gas mix they can show (whole
+                // percentages, `TankTemplate.matchCandidate`) can match.
+                matchOnBluetoothImport: mix.flatMap(TankTemplate.shownPercentages(of:)) != nil
+                    && tempTemplateMatchOnBluetoothImport?.lowercased() == "true",
                 diverName: tempTemplateDiverName
             )
             tankTemplates.append(parsed)

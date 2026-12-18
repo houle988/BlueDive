@@ -2,7 +2,7 @@ import Foundation
 import DiveComputerKit
 
 /// What the mapping needs from the download session, captured once per import
-/// (`BluetoothScannerView.makeImportContext()`).
+/// (`BluetoothScannerView.makeImportContext(diverName:)`).
 struct DiveImportContext {
     /// Family of the stored device; nil when unknown (the unused-tank filter then applies).
     let deviceFamily: DeviceFamily?

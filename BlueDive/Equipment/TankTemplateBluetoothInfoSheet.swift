@@ -1,10 +1,12 @@
 import SwiftUI
 
-// MARK: - Match on Bluetooth Import: Information
+// MARK: - Gas Mix & Bluetooth Import: Information
 
-/// The "i" sheet of a tank template's Match on Bluetooth import switch (`TankTemplateGasCard`):
-/// how the Bluetooth import fills a new dive's tanks from the templates (`TankTemplateMatch`,
-/// `DiveImportMapper.fillTanksFromTemplates`). Laid out like the Bluetooth screen's Sync Options.
+/// The "i" sheet of a tank template's Match on Bluetooth import switch (`TankTemplateGasCard`)
+/// and of the editors' toolbar: what the template's gas mix is for (it never replaces a tank's
+/// mix by itself) and how the Bluetooth import fills a new dive's tanks from the templates
+/// (`TankTemplateMatch`, `DiveImportMapper.fillTanksFromTemplates`). Laid out like the
+/// Bluetooth screen's Sync Options.
 struct TankTemplateBluetoothInfoSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Settings → Dive Profile, opened by the tolerances link (`DiveProfileSettingsSheet`):
@@ -30,6 +32,24 @@ struct TankTemplateBluetoothInfoSheet: View {
 
                     Divider()
 
+                    // What a template's gas mix is for, and that it never replaces a tank's mix
+                    // by itself (Bluetooth import: never; Apply Tank Templates: only with Use,
+                    // and a template the sheet suggests starts on Keep, `suggestionGasOff`).
+                    VStack(alignment: .leading, spacing: 16) {
+                        Label("The Template's Gas Mix", systemImage: "bubbles.and.sparkles")
+                            .font(.headline)
+                            .foregroundStyle(.purple)
+                        Text("With Include gas mix on, the template's mix is used to recognize a tank. It never changes a tank's mix on its own.")
+                        Text("**Bluetooth import:** a new dive's tanks always keep the gas mix your dive computer reported. The template only fills the size, working pressure, material and format the tank is missing.")
+                        Text("**Edit Gas → Apply Tank Templates:** a tank keeps its own mix unless you choose Use for it. A template Edit Gas suggests starts on Keep; a template you pick starts as set by Use the template's gas mix in Settings → Dive Profile.")
+                        Text("If you dive the same cylinder with different gases, create one template per gas, for example an aluminium 80 with EAN32 and another with EAN50. Each new dive's tanks then get the template of the gas they were filled with.")
+                        Text("A tank you add with Add Tanks starts with the template's mix. A template without a gas mix never matches.")
+                            .foregroundStyle(.secondary)
+                            .font(.callout)
+                    }
+
+                    Divider()
+
                     VStack(alignment: .leading, spacing: 16) {
                         Label("How a Template Matches", systemImage: "bubbles.and.sparkles")
                             .font(.headline)
@@ -46,9 +66,6 @@ struct TankTemplateBluetoothInfoSheet: View {
                         Text("Its format must suit the kind of dive your dive computer reports: on a rebreather dive, a template set to Single tank, Twinset, Sidemount, Pony or Stage is not used; on an open-circuit dive, one set to Bailout, Diluent (CCR), O₂ (CCR) or Rebreather (other) is not used. Oxygen and diluent cylinders your dive computer marks keep their format.")
                         Text("When your dive computer marks the oxygen or diluent cylinders, its other gases are bailouts: they take only a template set to Bailout, a template without a format, or one set to Drysuit or Other, so a bailout you breathed is never counted as a diluent or oxygen cylinder.")
                         Text("It must be the only template that matches the tank. When several templates match, nothing is filled: give a size or a material to templates with the same mix to tell them apart.")
-                        Text("A template without a gas mix never matches.")
-                            .foregroundStyle(.secondary)
-                            .font(.callout)
                     }
 
                     Divider()
@@ -87,7 +104,8 @@ struct TankTemplateBluetoothInfoSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24)
             }
-            .navigationTitle("Match on Bluetooth Import")
+            // Both topics of the sheet: the template's gas mix and Match on Bluetooth import.
+            .navigationTitle("Gas Mix & Bluetooth Import")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

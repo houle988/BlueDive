@@ -31,9 +31,8 @@ struct TankTemplateListView: View {
 
                 if shownTemplates.isEmpty && !templates.isEmpty {
                     // Every template belongs to another diver: say why the list is empty.
-                    ContentUnavailableView(
-                        LocalizedStringKey("No Tank Templates for \(selectedDiver)"),
-                        systemImage: "cylinder",
+                    NoEntriesForDiverView(
+                        title: Text("No Tank Templates for \(selectedDiver)"),
                         description: Text("This list shows the templates for \(selectedDiver) and for every diver. Choose All Divers in the diver filter to see the others.")
                     )
                 } else if shownTemplates.isEmpty {
@@ -42,6 +41,9 @@ struct TankTemplateListView: View {
                         systemImage: "cylinder",
                         description: Text("Create templates for your frequently used tanks to quickly fill in tank details when logging dives.")
                     )
+                    #if os(macOS)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    #endif
                 } else {
                     templateList
                 }

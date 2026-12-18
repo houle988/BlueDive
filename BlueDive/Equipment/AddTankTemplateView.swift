@@ -76,9 +76,9 @@ struct AddTankTemplateView: View {
                     nameSection
                     TankTemplateDiverCard(diverName: $diverName, suggestions: store.cachedUniqueDivers)
                     tankPropertiesSection
+                    identificationSection
                     TankTemplateGasCard(includesGas: $includesGas, o2Text: $o2Text, heText: $heText,
                                         matchOnBluetoothImport: $matchOnBluetoothImport)
-                    identificationSection
 
                     if !basicFieldsValid && (!name.isEmpty || !workingPressureText.isEmpty) {
                         validationSection

@@ -285,6 +285,109 @@
         }
       }
     },
+    "**Bluetooth import:** a new dive's tanks always keep the gas mix your dive computer reported. The template only fills the size, working pressure, material and format the tank is missing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Bluetooth-Import:** Die Flaschen eines neuen Tauchgangs behalten immer die Gasmischung, die dein Tauchcomputer gemeldet hat. Die Vorlage füllt nur die Größe, den Betriebsdruck, das Material und das Format aus, die der Flasche fehlen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Importación por Bluetooth:** las botellas de una nueva inmersión siempre conservan la mezcla de gas que informó tu computadora de buceo. La plantilla solo completa el tamaño, la presión de trabajo, el material y el formato que le faltan a la botella."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Importation Bluetooth :** les cylindres d'une nouvelle plongée conservent toujours le mélange gazeux fourni par votre ordinateur de plongée. Le modèle remplit seulement la taille, la pression de service, le matériau et le format qui manquent au cylindre."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Bluetooth-import:** flaskene i et nytt dykk beholder alltid gassblandingen dykkecomputeren din rapporterte. Malen fyller bare inn størrelsen, arbeidstrykket, materialet og formatet flasken mangler."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Bluetooth-import:** de tanks van een nieuwe duik behouden altijd het gasmengsel dat je duikcomputer heeft gemeld. Het sjabloon vult alleen de grootte, de werkdruk, het materiaal en het formaat in die de tank mist."
+          }
+        }
+      }
+    },
+    "**Edit Gas → Apply Tank Templates:** a tank keeps its own mix unless you choose Use for it. A template Edit Gas suggests starts on Keep; a template you pick starts as set by Use the template's gas mix in Settings → Dive Profile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Gas bearbeiten → Flaschenvorlagen anwenden:** Eine Flasche behält ihre eigene Mischung, außer du wählst für sie Verwenden. Eine von Gas bearbeiten vorgeschlagene Vorlage beginnt mit Behalten; eine von dir gewählte Vorlage beginnt wie unter Gasmischung der Vorlage verwenden in Einstellungen → Tauchprofil festgelegt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Editar gas → Aplicar plantillas de botella:** una botella conserva su propia mezcla, a menos que elijas Usar para ella. Una plantilla que sugiere Editar gas empieza en Conservar; una plantilla que eliges tú empieza según Usar la mezcla de gas de la plantilla en Configuración → Perfil de inmersión."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Modifier le gaz → Appliquer des modèles de cylindre :** un cylindre conserve son propre mélange, sauf si vous choisissez Utiliser pour lui. Un modèle suggéré par Modifier le gaz commence sur Conserver; un modèle que vous choisissez commence selon Utiliser le mélange gazeux du modèle dans Réglages → Profil de plongée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Rediger gass → Bruk flaskemaler:** en flaske beholder sin egen blanding med mindre du velger Bruk for den. En mal som Rediger gass foreslår, starter på Behold; en mal du velger selv, starter slik Bruk malens gassblanding er satt i Innstillinger → Dykkeprofil."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Wijzig gas → Tanksjablonen toepassen:** een tank behoudt zijn eigen mengsel, tenzij je er Gebruiken voor kiest. Een sjabloon dat Wijzig gas voorstelt, begint op Behouden; een sjabloon dat je zelf kiest, begint zoals ingesteld bij Gasmengsel van het sjabloon gebruiken in Instellingen → Duikprofiel."
+          }
+        }
+      }
+    },
+    "**Edit Gas → Apply Tank Templates:** a tank keeps its own mix unless you choose Use for it. Its starting choice follows Use the template's gas mix in Settings → Dive Profile." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Gas bearbeiten → Flaschenvorlagen anwenden:** Eine Flasche behält ihre eigene Mischung, außer du wählst für sie Verwenden. Die Startauswahl folgt Gasmischung der Vorlage verwenden unter Einstellungen → Tauchprofil."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Editar gas → Aplicar plantillas de botella:** una botella conserva su propia mezcla, a menos que elijas Usar para ella. Su opción inicial sigue Usar la mezcla de gas de la plantilla en Configuración → Perfil de inmersión."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Modifier le gaz → Appliquer des modèles de cylindre :** un cylindre conserve son propre mélange, sauf si vous choisissez Utiliser pour lui. Son choix de départ suit Utiliser le mélange gazeux du modèle dans Réglages → Profil de plongée."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Rediger gass → Bruk flaskemaler:** en flaske beholder sin egen blanding med mindre du velger Bruk for den. Startvalget følger Bruk malens gassblanding i Innstillinger → Dykkeprofil."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "**Wijzig gas → Tanksjablonen toepassen:** een tank behoudt zijn eigen mengsel, tenzij je er Gebruiken voor kiest. De beginkeuze volgt Gasmengsel van het sjabloon gebruiken in Instellingen → Duikprofiel."
+          }
+        }
+      }
+    },
     "/ %@ OTU" : {
       "comment" : "The NOAA limit after an OTU value, e.g. / 2,100 OTU",
       "localizations" : {
@@ -6297,6 +6400,75 @@
         }
       }
     },
+    "A tank you add from a template in Edit Gas starts with the template's mix. A template without a gas mix never matches." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eine Flasche, die du in Gas bearbeiten aus einer Vorlage hinzufügst, beginnt mit der Mischung der Vorlage. Eine Vorlage ohne Gasmischung passt nie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Una botella que añades desde una plantilla en Editar gas empieza con la mezcla de la plantilla. Una plantilla sin mezcla de gas nunca coincide."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un cylindre que vous ajoutez à partir d'un modèle dans Modifier le gaz commence avec le mélange du modèle. Un modèle sans mélange gazeux ne correspond jamais."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "En flaske du legger til fra en mal i Rediger gass, starter med malens blanding. En mal uten gassblanding passer aldri."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Een tank die je in Wijzig gas vanuit een sjabloon toevoegt, begint met het mengsel van het sjabloon. Een sjabloon zonder gasmengsel komt nooit overeen."
+          }
+        }
+      }
+    },
+    "A tank you add with Add Tanks starts with the template's mix. A template without a gas mix never matches." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Eine Flasche, die du mit Flaschen hinzufügen hinzufügst, beginnt mit der Mischung der Vorlage. Eine Vorlage ohne Gasmischung passt nie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Una botella que añades con Añadir botellas empieza con la mezcla de la plantilla. Una plantilla sin mezcla de gas nunca coincide."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un cylindre que vous ajoutez avec Ajouter des cylindres commence avec le mélange du modèle. Un modèle sans mélange gazeux ne correspond jamais."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "En flaske du legger til med Legg til flasker, starter med malens blanding. En mal uten gassblanding passer aldri."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Een tank die je met Tanks toevoegen toevoegt, begint met het mengsel van het sjabloon. Een sjabloon zonder gasmengsel komt nooit overeen."
+          }
+        }
+      }
+    },
     "A template fills a tank's material and format, and its size and working pressure only when the tank has none. Templates matching a tank's gas mix are already chosen." : {
       "comment" : "A description of the Apply Tank Templates Sheet.",
       "extractionState" : "stale",
@@ -6329,7 +6501,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Een sjabloon vult het materiaal en het type van een tank in, en de grootte en werkdruk alleen als de tank die niet heeft. Sjablonen die bij het gasmengsel van een tank passen, zijn al gekozen."
+            "value" : "Een sjabloon vult het materiaal en het formaat van een tank in, en de grootte en werkdruk alleen als de tank die niet heeft. Sjablonen die bij het gasmengsel van een tank passen, zijn al gekozen."
           }
         }
       }
@@ -6354,7 +6526,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un modèle remplit le matériau et le format d'un cylindre, et sa taille et sa pression de service si le cylindre n'en a pas, ou toujours avec « Remplacer la taille et la pression de service » activé. Les modèles correspondant au mélange gazeux d'un cylindre sont déjà choisis."
+            "value" : "Un modèle remplit le matériau et le format d'un cylindre, et sa taille et sa pression de service si le cylindre n'en a pas, ou toujours avec « Remplacer la taille et la pression de service » activé. Les modèles correspondant au mélange gazeux d'un cylindre sont déjà choisis."
           }
         },
         "nb" : {
@@ -6366,7 +6538,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Een sjabloon vult het materiaal en het type van een tank in, en de grootte en werkdruk als de tank die niet heeft, of altijd met Grootte en werkdruk vervangen aan. Sjablonen die bij het gasmengsel van een tank passen, zijn al gekozen."
+            "value" : "Een sjabloon vult het materiaal en het formaat van een tank in, en de grootte en werkdruk als de tank die niet heeft, of altijd met Grootte en werkdruk vervangen aan. Sjablonen die bij het gasmengsel van een tank passen, zijn al gekozen."
           }
         }
       }
@@ -6403,7 +6575,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Een sjabloon vervangt de grootte, werkdruk, het materiaal en het type van een tank, ook waarden van de duikcomputer. Sjablonen die bij het gasmengsel van een tank passen, zijn al gekozen."
+            "value" : "Een sjabloon vervangt de grootte, werkdruk, het materiaal en het formaat van een tank, ook waarden van de duikcomputer. Sjablonen die bij het gasmengsel van een tank passen, zijn al gekozen."
           }
         }
       }
@@ -6440,7 +6612,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Een sjabloon vervangt de grootte, werkdruk, het materiaal en het type van een tank, ook waarden van de duikcomputer. Sjablonen die bij het gasmengsel van een tank zonder grootte passen, zijn al gekozen."
+            "value" : "Een sjabloon vervangt de grootte, werkdruk, het materiaal en het formaat van een tank, ook waarden van de duikcomputer. Sjablonen die bij het gasmengsel van een tank zonder grootte passen, zijn al gekozen."
           }
         }
       }
@@ -6512,13 +6684,14 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Een sjabloon met een duiker wordt alleen gebruikt voor de duiken van die duiker: de duiker van de duikcomputer in Duikuitrusting. Een sjabloon zonder duiker wordt voor elke duiker gebruikt."
+            "value" : "Een sjabloon met een duiker wordt alleen gebruikt voor de duiken van die duiker: de duiker van de duikcomputer in Uitrusting. Een sjabloon zonder duiker wordt voor elke duiker gebruikt."
           }
         }
       }
     },
     "A template without a gas mix never matches." : {
       "comment" : "A description of a template's gas mix.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -27793,7 +27966,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Duiken van een duikcomputer zonder duiker in Duikuitrusting gebruiken alleen de sjablonen voor elke duiker."
+            "value" : "Duiken van een duikcomputer zonder duiker in Uitrusting gebruiken alleen de sjablonen voor elke duiker."
           }
         }
       }
@@ -37898,6 +38071,40 @@
         }
       }
     },
+    "Gas Mix & Bluetooth Import" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gasmischung & Bluetooth-Import"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mezcla de gas y Bluetooth"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mélange gazeux et Bluetooth"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gassblanding og Bluetooth-import"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Gasmengsel & Bluetooth-import"
+          }
+        }
+      }
+    },
     "Gas mix becomes %@" : {
       "comment" : "Apply Tank Templates: the chosen template will change this tank's gas mix; %@ is the new mix, e.g. Nitrox 32 %",
       "extractionState" : "stale",
@@ -42972,6 +43179,40 @@
         }
       }
     },
+    "If you dive the same cylinder with different gases, create one template per gas, for example an aluminium 80 with EAN32 and another with EAN50. Each new dive's tanks then get the template of the gas they were filled with." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Tauchst du dieselbe Flasche mit verschiedenen Gasen, erstelle eine Vorlage pro Gas, zum Beispiel eine Aluminium-80 mit EAN32 und eine weitere mit EAN50. Die Flaschen jedes neuen Tauchgangs erhalten dann die Vorlage des Gases, mit dem sie gefüllt wurden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Si buceas con la misma botella con distintos gases, crea una plantilla por gas, por ejemplo una de aluminio 80 con EAN32 y otra con EAN50. Las botellas de cada nueva inmersión reciben entonces la plantilla del gas con el que se llenaron."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si vous plongez le même cylindre avec différents gaz, créez un modèle par gaz, par exemple un aluminium 80 avec EAN32 et un autre avec EAN50. Les cylindres de chaque nouvelle plongée reçoivent alors le modèle du gaz dont ils ont été remplis."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Dykker du med samme flaske med ulike gasser, lag én mal per gass, for eksempel en aluminium 80 med EAN32 og en annen med EAN50. Flaskene i hvert nytt dykk får da malen for gassen de ble fylt med."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Duik je met dezelfde tank met verschillende gassen, maak dan één sjabloon per gas, bijvoorbeeld een aluminium 80 met EAN32 en een andere met EAN50. De tanks van elke nieuwe duik krijgen dan het sjabloon van het gas waarmee ze gevuld zijn."
+          }
+        }
+      }
+    },
     "If you dive tomorrow: %@ OTU on average · up to %@ OTU" : {
       "comment" : "Under the OTU gauge: REPEX's average for one more day in a row, and the most the series total allows tomorrow, e.g. 460 OTU on average · up to 850 OTU",
       "localizations" : {
@@ -44416,7 +44657,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Legt in „Gas bearbeiten“ → „Flaschenvorlagen anwenden“ fest, ob eine Flasche mit „verwenden“ (Mischung der Vorlage) oder „behalten“ (ihre eigene Mischung, z. B. das vom Tauchcomputer gemeldete Gas) beginnt, wenn Sie eine Vorlage mit einer anderen Gasmischung wählen. Eine bereits für eine Flasche ausgewählte Vorlage beginnt immer mit „behalten“. Neue Flaschen übernehmen immer die Mischung ihrer Vorlage."
+            "value" : "Legt in „Gas bearbeiten“ → „Flaschenvorlagen anwenden“ fest, ob eine Flasche mit „verwenden“ (Mischung der Vorlage) oder „behalten“ (ihre eigene Mischung, z. B. das vom Tauchcomputer gemeldete Gas) beginnt, wenn du eine Vorlage mit einer anderen Gasmischung wählst. Eine bereits für eine Flasche ausgewählte Vorlage beginnt immer mit „behalten“. Neue Flaschen übernehmen immer die Mischung ihrer Vorlage."
           }
         },
         "es" : {
@@ -45697,7 +45938,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Debe ser la única plantilla que coincide con la botella. Cuando coinciden varias plantillas, no se completa nada: asigna un tamaño o un material a las plantillas con la misma mezcla para distinguirlas."
+            "value" : "Debe ser la única plantilla que coincida con la botella. Cuando coinciden varias plantillas, no se completa nada: asigna un tamaño o un material a las plantillas con la misma mezcla para distinguirlas."
           }
         },
         "fr-CA" : {
@@ -46935,7 +47176,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Laat leeg om dit sjabloon voor elke duiker te gebruiken. Met een duiker toont Duikuitrusting het onder die duiker, en gebruiken Wijzig gas en de Bluetooth-import het alleen voor de duiken van die duiker."
+            "value" : "Laat leeg om dit sjabloon voor elke duiker te gebruiken. Met een duiker toont Uitrusting het onder die duiker, en gebruiken Wijzig gas en de Bluetooth-import het alleen voor de duiken van die duiker."
           }
         }
       }
@@ -49899,6 +50140,7 @@
     },
     "Match on Bluetooth Import" : {
       "comment" : "The title of a sheet that shows how a tank template's Bluetooth import fills a new dive's tanks.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -61212,7 +61454,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Facultatif. Les ordinateurs de plongée indiquent habituellement les gaz avec lesquels ils ont été configurés : Appliquer des modèles de cylindre copie donc ce mélange dans un cylindre existant seulement lorsque Copier aussi les mélanges gazeux est activé. Un cylindre ajouté à partir de ce modèle le prend toujours."
+            "value" : "Facultatif. Les ordinateurs de plongée indiquent habituellement les gaz avec lesquels ils ont été configurés : Appliquer des modèles de cylindre copie donc ce mélange dans un cylindre existant seulement lorsque Copier aussi les mélanges gazeux est activé. Un cylindre ajouté à partir de ce modèle le prend toujours."
           }
         },
         "nb" : {
@@ -61236,7 +61478,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Optional. Tauchcomputer melden meist die Gase, mit denen sie eingerichtet wurden. Daher kopiert „Flaschenvorlagen anwenden“ diese Mischung nur dann in eine vorhandene Flasche, wenn Sie für sie „verwenden“ wählen. Eine aus dieser Vorlage hinzugefügte Flasche übernimmt sie immer."
+            "value" : "Optional. Tauchcomputer melden meist die Gase, mit denen sie eingerichtet wurden. Daher kopiert „Flaschenvorlagen anwenden“ diese Mischung nur dann in eine vorhandene Flasche, wenn du für sie „verwenden“ wählst. Eine aus dieser Vorlage hinzugefügte Flasche übernimmt sie immer."
           }
         },
         "es" : {
@@ -61248,7 +61490,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Facultatif. Les ordinateurs de plongée indiquent habituellement les gaz avec lesquels ils ont été configurés : Appliquer des modèles de cylindre copie donc ce mélange dans un cylindre existant seulement lorsque vous choisissez Utiliser pour ce cylindre. Un cylindre ajouté à partir de ce modèle le prend toujours."
+            "value" : "Facultatif. Les ordinateurs de plongée indiquent habituellement les gaz avec lesquels ils ont été configurés : Appliquer des modèles de cylindre copie donc ce mélange dans un cylindre existant seulement lorsque vous choisissez Utiliser pour ce cylindre. Un cylindre ajouté à partir de ce modèle le prend toujours."
           }
         },
         "nb" : {
@@ -61285,7 +61527,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Optionnel. Les ordinateurs de plongée indiquent habituellement les gaz avec lesquels ils ont été configurés : Modifier le gaz ne copie donc ce mélange dans un cylindre que si Copier aussi le mélange gazeux est activé."
+            "value" : "Facultatif. Les ordinateurs de plongée indiquent habituellement les gaz avec lesquels ils ont été configurés : Modifier le gaz ne copie donc ce mélange dans un cylindre que si Copier aussi le mélange gazeux est activé."
           }
         },
         "nb" : {
@@ -61325,7 +61567,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Optionnel. Précisez quand ce cylindre a été utilisé durant la plongée pour un calcul RMV/SAC plus précis."
+            "value" : "Facultatif. Précisez quand ce cylindre a été utilisé durant la plongée pour un calcul RMV/SAC plus précis."
           }
         },
         "nb" : {
@@ -83989,7 +84231,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le modèle ne doit contredire aucune taille, pression de service, aucun matériau ni format fourni par votre ordinateur de plongée."
+            "value" : "Le modèle ne doit contredire aucune taille, aucune pression de service, aucun matériau ni aucun format fournis par votre ordinateur de plongée."
           }
         },
         "nb" : {
@@ -84002,6 +84244,42 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Het sjabloon mag niet in strijd zijn met een grootte, werkdruk, materiaal of formaat dat je duikcomputer heeft gemeld."
+          }
+        }
+      }
+    },
+    "The Template's Gas Mix" : {
+      "comment" : "A heading for the gas mix",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Die Gasmischung der Vorlage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "La mezcla de gas de la plantilla"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mélange gazeux du modèle"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Malens gassblanding"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Het gasmengsel van het sjabloon"
           }
         }
       }
@@ -85858,7 +86136,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La taille de ce modèle n'est pas copiée : il n'a pas de pression de service pour la convertir dans les unités de cette plongée."
+            "value" : "La taille de ce modèle n'est pas copiée : il n'a pas de pression de service pour la convertir dans les unités de cette plongée."
           }
         },
         "nb" : {
@@ -85894,7 +86172,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La pression de service de ce modèle n'est pas copiée sans sa taille : en pieds cubes, la taille d'un cylindre dépend de sa pression de service."
+            "value" : "La pression de service de ce modèle n'est pas copiée sans sa taille : en pieds cubes, la taille d'un cylindre dépend de sa pression de service."
           }
         },
         "nb" : {
@@ -93355,7 +93633,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Liegt die Gasmischung einer Flasche des Tauchgangs innerhalb dieser Grenzen genau einer Vorlage, die ihrer Größe, ihrem Betriebsdruck, ihrem Material und ihrem Format nicht widerspricht, wählt „Flaschenvorlagen anwenden“ diese Vorlage bereits für sie aus. Bei 0 wird eine Vorlage nur für dieselbe Mischung gewählt."
+            "value" : "Liegt die Gasmischung einer Flasche des Tauchgangs innerhalb dieser Grenzen genau einer Vorlage, die ihrer Größe, ihrem Betriebsdruck, ihrem Material und ihrem Format nicht widerspricht, wählt „Flaschenvorlagen anwenden“ diese Vorlage bereits für die Flasche aus. Bei 0 wird eine Vorlage nur für dieselbe Mischung gewählt."
           }
         },
         "es" : {
@@ -93390,7 +93668,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Liegt das Gasgemisch einer Flasche des Tauchgangs innerhalb dieser Grenzen genau einer Vorlage, wählt „Flaschenvorlagen anwenden“ diese Vorlage bereits für sie aus. Bei 0 wird eine Vorlage nur für dasselbe Gemisch gewählt."
+            "value" : "Liegt die Gasmischung einer Flasche des Tauchgangs innerhalb dieser Grenzen genau einer Vorlage, wählt „Flaschenvorlagen anwenden“ diese Vorlage bereits für die Flasche aus. Bei 0 wird eine Vorlage nur für dieselbe Mischung gewählt."
           }
         },
         "es" : {
@@ -93672,7 +93950,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Når det gjelder"
+            "value" : "Når den gjelder"
           }
         },
         "nl" : {
@@ -94021,7 +94299,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lorsque votre ordinateur de plongée identifie les cylindres d'oxygène ou de diluant, ses autres gaz sont des bailouts : ils ne prennent qu'un modèle réglé sur Bailout, un modèle sans format, ou un modèle réglé sur Combinaison étanche ou Autre, afin qu'un bailout que vous avez respiré ne soit jamais compté comme un cylindre de diluant ou d'oxygène."
+            "value" : "Lorsque votre ordinateur de plongée identifie les cylindres d'oxygène ou de diluant, ses autres gaz sont des bailouts : ils ne prennent qu'un modèle réglé sur Bailout, un modèle sans format, ou un modèle réglé sur Combinaison étanche ou Autre, afin qu'un bailout que vous avez respiré ne soit jamais compté comme un cylindre de diluant ou d'oxygène."
           }
         },
         "nb" : {
@@ -95087,6 +95365,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Met afbeeldingen…"
+          }
+        }
+      }
+    },
+    "With Include gas mix on, the template's mix is used to recognize a tank. It never changes a tank's mix on its own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Ist Gasmischung einschließen aktiviert, dient die Mischung der Vorlage dazu, eine Flasche zu erkennen. Sie ändert nie von selbst die Mischung einer Flasche."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Con Incluir mezcla de gas activado, la mezcla de la plantilla sirve para reconocer una botella. Nunca cambia por sí sola la mezcla de una botella."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque Inclure le mélange gazeux est activé, le mélange du modèle sert à reconnaître un cylindre. Il ne change jamais de lui-même le mélange d'un cylindre."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Når Inkluder gassblanding er på, brukes malens blanding til å kjenne igjen en flaske. Den endrer aldri en flaskes blanding av seg selv."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Met Gasmengsel opnemen aan wordt het mengsel van het sjabloon gebruikt om een tank te herkennen. Het verandert nooit uit zichzelf het mengsel van een tank."
           }
         }
       }

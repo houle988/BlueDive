@@ -171,6 +171,29 @@ struct TankTemplateGasTests {
         #expect(older.diverName == nil)
     }
 
+    /// As the editors save it: a template whose mix a file does not give (missing or invalid),
+    /// or gives with percentages Edit Gas cannot show, never keeps Match on Bluetooth import on.
+    @Test func aFileTemplateWithoutAMixDoesNotMatchOnBluetoothImport() throws {
+        let template = TankTemplate(name: "AL80", workingPressure: 207)
+        let base = GearXMLExporter.generateXML(for: [], groups: [], tankTemplates: [template])
+        let flag = "<matchOnBluetoothImport>true</matchOnBluetoothImport>"
+        for extra in [flag, flag + "<o2>0.9</o2><he>0.5</he>"] {
+            let xml = base.replacingOccurrences(of: "</tankTemplate>", with: extra + "</tankTemplate>")
+            let parsed = try #require(GearXMLParser().parse(data: Data(xml.utf8))?.tankTemplates.first)
+            #expect(parsed.o2 == nil)
+            #expect(!parsed.matchOnBluetoothImport)
+        }
+        // A valid mix the editors cannot show (33.5 % + 66.5 % shows as 34 % + 67 %) is kept,
+        // but can never match.
+        let unshown = base.replacingOccurrences(of: "</tankTemplate>", with: flag + "<o2>0.335</o2><he>0.665</he></tankTemplate>")
+        let kept335 = try #require(GearXMLParser().parse(data: Data(unshown.utf8))?.tankTemplates.first)
+        #expect(kept335.o2 == 0.335)
+        #expect(!kept335.matchOnBluetoothImport)
+        let withMix = base.replacingOccurrences(of: "</tankTemplate>", with: flag + "<o2>0.32</o2></tankTemplate>")
+        let kept = try #require(GearXMLParser().parse(data: Data(withMix.utf8))?.tankTemplates.first)
+        #expect(kept.matchOnBluetoothImport)
+    }
+
     @Test func anInvalidMixInAFileIsDropped() throws {
         let template = TankTemplate(name: "Bad mix", workingPressure: 232)
         var xml = GearXMLExporter.generateXML(for: [], groups: [], tankTemplates: [template])
