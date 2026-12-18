@@ -7,6 +7,7 @@ struct EditTankTemplateView: View {
     @Bindable var template: TankTemplate
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(DiveStore.self) private var store
 
     // MARK: - Form State
 
@@ -31,6 +32,11 @@ struct EditTankTemplateView: View {
     @State private var openedIncludesGas: Bool
     @State private var openedO2Text: String
     @State private var openedHeText: String
+    @State private var matchOnBluetoothImport: Bool
+    @State private var diverName: String
+    /// Match on Bluetooth import's information, also offered in the toolbar (as in the
+    /// Bluetooth screen), besides the "i" next to its switch.
+    @State private var showBluetoothMatchInfo = false
 
     // Validation
     @State private var showValidationError = false
@@ -67,6 +73,8 @@ struct EditTankTemplateView: View {
         _openedIncludesGas = State(initialValue: mix != nil)
         _openedO2Text = State(initialValue: o2Shown)
         _openedHeText = State(initialValue: heShown)
+        _matchOnBluetoothImport = State(initialValue: template.matchOnBluetoothImport)
+        _diverName = State(initialValue: template.diverName ?? "")
     }
 
     // MARK: - Computed Properties
@@ -118,9 +126,11 @@ struct EditTankTemplateView: View {
                     VStack(spacing: 20) {
                         headerSection
                         nameSection
+                        TankTemplateDiverCard(diverName: $diverName, suggestions: store.cachedUniqueDivers)
                         tankPropertiesSection
                         TankTemplateGasCard(includesGas: $includesGas, o2Text: $o2Text, heText: $heText,
-                                            keptAsStored: !gasCardChanged)
+                                            keptAsStored: !gasCardChanged,
+                                            matchOnBluetoothImport: $matchOnBluetoothImport)
                         identificationSection
 
                         if !basicFieldsValid && (!name.isEmpty || !workingPressureText.isEmpty) {
@@ -129,7 +139,9 @@ struct EditTankTemplateView: View {
                     }
                     .padding(.horizontal)
                     .padding(.bottom, 16)
+                    .suggestionKeyboardSpace()
                 }
+                .keepsSuggestionsAboveKeyboard(inScrollView: true)
 
                 // Bottom bar
                 HStack {
@@ -162,6 +174,15 @@ struct EditTankTemplateView: View {
             .background(AppBackground().ignoresSafeArea())
             .navigationTitle("Edit Tank Template")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .sheetPrimaryAction) {
+                    TankTemplateBluetoothInfoSheet.toolbarButton { showBluetoothMatchInfo = true }
+                }
+            }
+            .sheet(isPresented: $showBluetoothMatchInfo) {
+                TankTemplateBluetoothInfoSheet()
+                    .standardSheetPresentation()
+            }
 
             .alert("Error", isPresented: $showValidationError) {
                 Button("OK", role: .cancel) { }
@@ -422,6 +443,12 @@ struct EditTankTemplateView: View {
                                                    original: originalMix)
             template.setGasMix(o2: mix?.o2, he: mix?.he)
         }
+        // Without a gas mix the template never matches, so the switch is saved off. Written
+        // only when changed, as the diver (compared trimmed, so stored spaces are not rewritten).
+        let match = includesGas && matchOnBluetoothImport
+        if template.matchOnBluetoothImport != match { template.matchOnBluetoothImport = match }
+        let diver = TankTemplateDiverCard.savedDiverName(diverName)
+        if template.trimmedDiverName != diver { template.diverName = diver }
 
         try? modelContext.save()
         dismiss()
@@ -445,4 +472,5 @@ struct EditTankTemplateView: View {
     container.mainContext.insert(sample)
     return EditTankTemplateView(template: sample)
         .modelContainer(container)
+        .environment(DiveStore())
 }

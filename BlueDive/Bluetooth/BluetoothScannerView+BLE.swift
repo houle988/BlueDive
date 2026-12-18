@@ -34,6 +34,7 @@ extension BluetoothScannerView {
     /// Clears the previous sync's cutoff-filtering results so a stale count or date can never
     /// survive onto a later screen.
     func clearCutoffResults() {
+        templateFilledTankCount = 0
         cutoffFilteredCount = 0
         cutoffAppliedDate = nil
         cutoffStopDate = nil

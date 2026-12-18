@@ -4,6 +4,7 @@ import SwiftData
 struct AddTankTemplateView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(DiveStore.self) private var store
 
     private let prefs = UserPreferences.shared
 
@@ -20,6 +21,11 @@ struct AddTankTemplateView: View {
     @State private var includesGas = false
     @State private var o2Text = GasBlendInput.percentText(21)
     @State private var heText = GasBlendInput.percentText(0)
+    @State private var matchOnBluetoothImport = false
+    @State private var diverName = ""
+    /// Match on Bluetooth import's information, also offered in the toolbar (as in the
+    /// Bluetooth screen), besides the "i" next to its switch.
+    @State private var showBluetoothMatchInfo = false
 
     // Validation
     @State private var showValidationError = false
@@ -61,8 +67,10 @@ struct AddTankTemplateView: View {
                 VStack(spacing: 20) {
                     headerSection
                     nameSection
+                    TankTemplateDiverCard(diverName: $diverName, suggestions: store.cachedUniqueDivers)
                     tankPropertiesSection
-                    TankTemplateGasCard(includesGas: $includesGas, o2Text: $o2Text, heText: $heText)
+                    TankTemplateGasCard(includesGas: $includesGas, o2Text: $o2Text, heText: $heText,
+                                        matchOnBluetoothImport: $matchOnBluetoothImport)
                     identificationSection
 
                     if !basicFieldsValid && (!name.isEmpty || !workingPressureText.isEmpty) {
@@ -70,13 +78,19 @@ struct AddTankTemplateView: View {
                     }
                 }
                 .padding()
+                .suggestionKeyboardSpace()
             }
+            .keepsSuggestionsAboveKeyboard(inScrollView: true)
             .background(AppBackground().ignoresSafeArea())
             .navigationTitle("New Template")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.large)
             #endif
             .toolbar { toolbarContent }
+            .sheet(isPresented: $showBluetoothMatchInfo) {
+                TankTemplateBluetoothInfoSheet()
+                    .standardSheetPresentation()
+            }
             .alert("Error", isPresented: $showValidationError) {
                 Button("OK", role: .cancel) { }
             } message: {
@@ -319,6 +333,9 @@ struct AddTankTemplateView: View {
         ToolbarItem(placement: .cancellationAction) {
             Button("Cancel") { dismiss() }
         }
+        ToolbarItem(placement: .sheetPrimaryAction) {
+            TankTemplateBluetoothInfoSheet.toolbarButton { showBluetoothMatchInfo = true }
+        }
         ToolbarItem(placement: .confirmationAction) {
             Button("Save") { saveTemplate() }
                 .disabled(!isFormValid)
@@ -351,7 +368,9 @@ struct AddTankTemplateView: View {
             model: modelText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? nil : modelText.trimmingCharacters(in: .whitespacesAndNewlines),
             o2: mix?.o2,
-            he: mix?.he
+            he: mix?.he,
+            matchOnBluetoothImport: mix != nil && matchOnBluetoothImport,
+            diverName: TankTemplateDiverCard.savedDiverName(diverName)
         )
 
         withAnimation {
@@ -367,6 +386,41 @@ struct AddTankTemplateView: View {
 #Preview {
     AddTankTemplateView()
         .modelContainer(for: TankTemplate.self, inMemory: true)
+        .environment(DiveStore())
+}
+
+// MARK: - Diver Card (shared by Add and Edit Tank Template)
+
+/// The diver a tank template belongs to (`TankTemplate.diverName`), with the diver names of the
+/// logbook as suggestions. Empty: the template is for every diver.
+struct TankTemplateDiverCard: View {
+    @Binding var diverName: String
+    let suggestions: [String]
+
+    /// The name to store: trimmed, nil when empty (for every diver).
+    static func savedDiverName(_ text: String) -> String? {
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeaderView(title: "Diver", icon: "person")
+
+            GearAutocompleteField(
+                label: "Diver Name",
+                icon: "person.fill",
+                placeholder: "Diver Name (optional)",
+                text: $diverName,
+                suggestions: suggestions
+            )
+
+            Text("Leave empty to use this template for every diver. With a diver, Equipment lists it under that diver, and Edit Gas and the Bluetooth import use it only for that diver's dives.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .cardStyle()
+    }
 }
 
 // MARK: - Gas Mix Card (shared by Add and Edit Tank Template)
@@ -383,11 +437,16 @@ struct TankTemplateGasCard: View {
     /// (e.g. 34 % + 67 % from a file) is shown with its limit, plus a note that it is kept
     /// unchanged (Save does not check it) and that Edit Gas does not copy it.
     var keptAsStored: Bool = false
+    /// Match on Bluetooth import (`TankTemplate.matchOnBluetoothImport`), offered with a gas mix
+    /// only: a template without one never matches, and is saved with it off.
+    @Binding var matchOnBluetoothImport: Bool
 
     /// The last valid mix in the fields, which the steppers count from while a field is empty
     /// or out of range (as Edit Gas's working mix does).
     @State private var lastValidO2 = 21
     @State private var lastValidHe = 0
+    /// The "i" sheet explaining Match on Bluetooth import.
+    @State private var showBluetoothMatchInfo = false
 
     /// The first limit the typed mix breaks, nil when it is valid or not included.
     static func issue(includesGas: Bool, o2Text: String, heText: String) -> GasBlendInput.Issue? {
@@ -431,15 +490,11 @@ struct TankTemplateGasCard: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeaderView(title: "Gas Mix", icon: "bubbles.and.sparkles")
 
+            // No icon: the card's header already shows the gas mix symbol.
             Toggle(isOn: $includesGas) {
-                Label {
-                    Text("Include gas mix")
-                } icon: {
-                    Image(systemName: "bubbles.and.sparkles")
-                        .foregroundStyle(.purple)
-                }
-                .font(.subheadline)
-                .fontWeight(.medium)
+                Text("Include gas mix")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
             }
             .fullWidthSwitch()
 
@@ -516,6 +571,35 @@ struct TankTemplateGasCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+
+                // The title, the "i" (TankTemplateBluetoothInfoSheet) and the switch on one row:
+                // the switch draws no title of its own (labelHiddenSwitch).
+                HStack(spacing: 8) {
+                    Text("Match on Bluetooth import")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .accessibilityHidden(true)
+
+                    Button {
+                        showBluetoothMatchInfo = true
+                    } label: {
+                        Image(systemName: "info.circle")
+                            .foregroundStyle(.tint)
+                    }
+                    .borderlessButton()
+                    .accessibilityLabel(Text("Match on Bluetooth import information"))
+
+                    Spacer(minLength: 8)
+
+                    Toggle(isOn: $matchOnBluetoothImport) {
+                        Text("Match on Bluetooth import")
+                    }
+                    .labelHiddenSwitch()
+                }
+
+                Text("Fills the empty tank details of new dives downloaded over Bluetooth.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             Text("Optional. Dive computers usually report the gases they were set up with, so Apply Tank Templates copies this mix into an existing tank only when you choose Use for it. A tank added from this template always takes it.")
@@ -523,6 +607,10 @@ struct TankTemplateGasCard: View {
                 .foregroundStyle(.secondary)
         }
         .cardStyle()
+        .sheet(isPresented: $showBluetoothMatchInfo) {
+            TankTemplateBluetoothInfoSheet()
+                .standardSheetPresentation()
+        }
         .onAppear { recordValidMix() }
         .onChange(of: o2Text) { recordValidMix() }
         .onChange(of: heText) { recordValidMix() }

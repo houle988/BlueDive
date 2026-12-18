@@ -95,6 +95,8 @@ struct BluetoothScannerView: View {
     @State var devicePreparingInterval: ClosedRange<Date>?
     @State var downloadAllDives: Bool = false
     @AppStorage("filterUnusedTanks") var filterUnusedTanks: Bool = UserPreferences.Defaults.filterUnusedTanks
+    /// Tanks of the new dives filled from the tank templates by the last import (sync results).
+    @State var templateFilledTankCount: Int = 0
     @AppStorage("syncDeviceClock") var syncDeviceClock: Bool = true
     /// For the Dive Computer card: saving dives for a diver renumbers both divers' dives when
     /// Auto Sequence is on, as Move to Diver does.

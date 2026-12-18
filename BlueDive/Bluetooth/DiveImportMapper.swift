@@ -19,6 +19,12 @@ struct DiveImportContext {
     /// The device's time zone, which DiveComputerKit read the computer's clock time in
     /// (`DiveParser.localDate`); recorded with each dive as its clock offset.
     var timeZone: TimeZone = .current
+    /// The tank templates with Match on Bluetooth import on and a gas mix, for every diver or
+    /// for the batch's diver, in a download's units (litres, bar).
+    var tankTemplates: [TankTemplateMatch.Candidate] = []
+    /// The suggestion tolerances (Settings → Dive Profile), in percentage points.
+    var templateOxygenTolerance: Int = 0
+    var templateHeliumTolerance: Int = 0
 }
 
 /// Maps a downloaded `DiveData` to the logbook's `Dive`: a new dive (`makeDive`) or a
@@ -1039,6 +1045,37 @@ enum DiveImportMapper {
         }
 
         return dive
+    }
+
+    /// Fills the new dive's tanks from the tank templates set to Match on Bluetooth import
+    /// (`DiveImportContext.tankTemplates`): each tank whose gas mix matches a single template
+    /// (`TankTemplateMatch`) gets the size, working pressure, material and format it lacks. Only
+    /// for new dives: a re-download (`merge`) never runs it, so it changes nothing. Returns the
+    /// number of tanks filled. A tank that several templates match is left as reported and only
+    /// noted in the BLE diagnostic log (owner decision 2026-12-17: nothing on screen).
+    @discardableResult
+    static func fillTanksFromTemplates(of dive: Dive, context: DiveImportContext) -> Int {
+        guard !context.tankTemplates.isEmpty else { return 0 }
+        var filled = 0
+        let tanks = dive.tanks.enumerated().map { index, tank -> TankData in
+            let matches = TankTemplateMatch.matchCount(
+                for: tank, among: context.tankTemplates,
+                oxygenTolerance: context.templateOxygenTolerance,
+                heliumTolerance: context.templateHeliumTolerance)
+            if matches > 1 {
+                DiveComputerLog.shared.log("Tank \(index) (O2 \(tank.o2Percentage)%, He \(tank.hePercentage)%): \(matches) tank templates match — not filled from a template", level: .info)
+                return tank
+            }
+            guard let filledTank = TankTemplateMatch.filling(
+                tank, among: context.tankTemplates,
+                oxygenTolerance: context.templateOxygenTolerance,
+                heliumTolerance: context.templateHeliumTolerance) else { return tank }
+            DiveComputerLog.shared.log("Tank \(index) (O2 \(tank.o2Percentage)%, He \(tank.hePercentage)%): empty values filled from a tank template", level: .info)
+            filled += 1
+            return filledTank
+        }
+        if filled > 0 { dive.tanks = tanks }
+        return filled
     }
 
     /// Stores the dive time (seconds in DiveData): the computer's own (DC_FIELD_DIVETIME) with

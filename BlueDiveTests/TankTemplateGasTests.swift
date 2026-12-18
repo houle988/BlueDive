@@ -154,6 +154,23 @@ struct TankTemplateGasTests {
         #expect(nitrox.he == 0)
     }
 
+    @Test func gearXMLCarriesTheBluetoothMatchAndTheDiver() throws {
+        let template = TankTemplate(name: "AL80 EAN32", workingPressure: 207, o2: 0.32,
+                                    matchOnBluetoothImport: true, diverName: "Alex Diver")
+        let parsed = try #require(try roundTrip([template]).first)
+        #expect(parsed.matchOnBluetoothImport)
+        #expect(parsed.diverName == "Alex Diver")
+
+        // Written only when set; a file without them gives off and every diver.
+        let plain = TankTemplate(name: "AL80", workingPressure: 207)
+        let xml = GearXMLExporter.generateXML(for: [], groups: [], tankTemplates: [plain])
+        #expect(!xml.contains("matchOnBluetoothImport"))
+        #expect(!xml.contains("diverName"))
+        let older = try #require(try roundTrip([plain]).first)
+        #expect(!older.matchOnBluetoothImport)
+        #expect(older.diverName == nil)
+    }
+
     @Test func anInvalidMixInAFileIsDropped() throws {
         let template = TankTemplate(name: "Bad mix", workingPressure: 232)
         var xml = GearXMLExporter.generateXML(for: [], groups: [], tankTemplates: [template])

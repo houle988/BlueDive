@@ -466,7 +466,9 @@ extension BluetoothScannerView {
         // read (a protocol error, or a timeout after some dives). `isPartialSync` is set only when
         // dives were downloaded, so a sync with nothing new never shows it.
         let showsPartialWarning = isPartialSync
+        let showsTemplateFill = templateFilledTankCount > 0
         let showsDetails = showsImported || showsMerged || showsSkipped || showsCutoff || showsCutoffExplanation
+            || showsTemplateFill
             || cutoffStopDate != nil || showsPartialWarning
 
         // Read so a cleared cache redraws the screen (the cache itself is not observed).
@@ -527,6 +529,9 @@ extension BluetoothScannerView {
                     }
                     if showsCutoff {
                         detailRow(cutoffCountText(cutoffFilteredCount), systemImage: "calendar.badge.minus", color: .orange)
+                    }
+                    if showsTemplateFill {
+                        detailRow(templateFilledCountText(templateFilledTankCount), systemImage: "cylinder", color: .orange)
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1230,6 +1235,13 @@ extension BluetoothScannerView {
 
     // %@ + localizedString, not %lld + a raw Int: a dive count can reach four digits and must
     // carry the OS region's thousands separator per the Number Formatting rule.
+
+    /// Tanks of the new dives filled from the tank templates set to Match on Bluetooth import.
+    private func templateFilledCountText(_ count: Int) -> String {
+        count == 1
+            ? NSLocalizedString("1 tank filled from a tank template", bundle: .forAppLanguage(), value: "1 tank filled from a tank template", comment: "Bluetooth sync results: exactly one tank of the new dives got its empty size, working pressure, material or format from a tank template (templates set to Match on Bluetooth import).")
+            : String(format: NSLocalizedString("%@ tanks filled from tank templates", bundle: .forAppLanguage(), value: "%@ tanks filled from tank templates", comment: "Bluetooth sync results: how many tanks of the new dives got their empty size, working pressure, material or format from a tank template (templates set to Match on Bluetooth import). %@ is the locale-formatted tank count."), Double(count).localizedString(decimals: 0))
+    }
 
     /// "Added", not "imported": an updated dive is imported too, so "imported" would read as the total.
     private func importedCountText(_ count: Int) -> String {

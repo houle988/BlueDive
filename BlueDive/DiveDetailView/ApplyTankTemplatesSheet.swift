@@ -59,7 +59,7 @@ extension TankDraft {
     ///   percentages, written like a mix chosen in the picker).
     /// The template's size, working pressure, material and format replace the tank's, also
     /// values a dive computer reported (owner decision); a value the template does not have
-    /// never clears the tank's, and a value the tank already has (`sameText`, `sameValue`: as
+    /// never clears the tank's, and a value the tank already has (`TankTemplateMatch.sameText`, `sameValue`: as
     /// the suggestions compare them) is left as stored, so a template that only looks the same
     /// never rewrites it.
     mutating func apply(template: TankTemplate, volumeUnit: VolumeUnit, pressureUnit: PressureUnit,
@@ -78,44 +78,27 @@ extension TankDraft {
            !holdsBackWorkingPressure(of: template, volumeUnit: volumeUnit) {
             // bar ↔ psi ↔ Pa is linear: always convertible.
             let converted = pressureUnit.convert(wp, from: template.storedPressureUnit)
-            if !Self.sameValue(workingWorkingPressure, converted) {
+            if !TankTemplateMatch.sameValue(workingWorkingPressure, converted) {
                 workingWorkingPressure = converted
                 Self.setProgrammaticText(Self.formatDouble(converted), into: &workingPressureText,
                                          marker: &programmaticWorkingPressureText)
             }
         }
 
-        if let volume = templateSize, !Self.sameValue(workingCylinderSize, volume) {
+        if let volume = templateSize, !TankTemplateMatch.sameValue(workingCylinderSize, volume) {
             workingCylinderSize = volume
             Self.setProgrammaticText(Self.formatDouble(volume), into: &cylinderSizeText,
                                      marker: &programmaticCylinderSizeText)
         }
 
-        if let material = template.material, !Self.isBlank(material),
-           !Self.sameText(workingCylinderMaterial, material) {
+        if let material = template.material, !TankTemplateMatch.isBlank(material),
+           !TankTemplateMatch.sameText(workingCylinderMaterial, material) {
             workingCylinderMaterial = material
         }
-        if let format = template.format, !Self.isBlank(format),
-           !Self.sameText(workingCylinderType, format) {
+        if let format = template.format, !TankTemplateMatch.isBlank(format),
+           !TankTemplateMatch.sameText(workingCylinderType, format) {
             workingCylinderType = format
         }
-    }
-
-    private static func isBlank(_ text: String) -> Bool {
-        text.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// Material or format text equal ignoring case and surrounding spaces.
-    static func sameText(_ tankValue: String, _ templateValue: String) -> Bool {
-        tankValue.trimmingCharacters(in: .whitespaces)
-            .caseInsensitiveCompare(templateValue.trimmingCharacters(in: .whitespaces)) == .orderedSame
-    }
-
-    /// Equal as Edit Gas's fields show them (`formatDouble`), so a difference hidden past
-    /// its decimals does not count.
-    static func sameValue(_ tankValue: Double?, _ templateValue: Double) -> Bool {
-        guard let tankValue else { return false }
-        return formatDouble(tankValue) == formatDouble(templateValue)
     }
 
     /// Writes text computed from an exact value and marks it, so the field's onChange (when the
@@ -137,41 +120,26 @@ extension TankDraft {
         isUntouchedNewTank || preference
     }
 
-    /// The one template whose mix is within the suggestion tolerances (percentage points,
-    /// Settings → Dive Profile; 0 is an exact match) of the tank's mix (as shown in Edit Gas), and
-    /// that contradicts none of the tank's other values: size and working pressure (in the
-    /// dive's units, compared as Edit Gas shows them), material and format. An empty value, on
-    /// either side, contradicts nothing, so a suggestion only fills what the tank lacks (e.g. a
-    /// dive computer's tank, reported with its size but never its material or format); a tank
-    /// changes otherwise only on the user's explicit choice (owner decision 2026-12-17).
-    /// Nil when no template or several match, or for a blank new tank (its Air is a default,
-    /// not a gas anyone entered).
+    /// The one template that matches the tank (`TankTemplateMatch`: its mix within the
+    /// suggestion tolerances, contradicting none of the tank's values as Edit Gas shows them), so
+    /// a suggestion only fills what the tank lacks (owner decision 2026-12-17). Nil when no
+    /// template or several match, or for a blank new tank (its Air is a default, not a gas anyone
+    /// entered).
     static func suggestedTemplate(for draft: TankDraft, among templates: [TankTemplate],
                                   volumeUnit: VolumeUnit, pressureUnit: PressureUnit,
                                   oxygenTolerance: Int, heliumTolerance: Int) -> TankTemplate? {
         guard !draft.isUntouchedNewTank else { return nil }
-        func compatible(_ tankValue: String, _ templateValue: String?) -> Bool {
-            guard let templateValue, !isBlank(templateValue), !isBlank(tankValue) else { return true }
-            return sameText(tankValue, templateValue)
+        let tank = TankTemplateMatch.TankValues(
+            o2: draft.workingO2, he: draft.workingHe,
+            volume: draft.workingCylinderSize, workingPressure: draft.workingWorkingPressure,
+            material: draft.workingCylinderMaterial, format: draft.workingCylinderType)
+        let candidates = templates.compactMap { template in
+            template.matchCandidate(volumeUnit: volumeUnit, pressureUnit: pressureUnit).map { (template, $0) }
         }
-        /// Nil on either side contradicts nothing.
-        func compatible(_ tankValue: Double?, _ templateValue: Double?) -> Bool {
-            guard let tankValue, let templateValue else { return true }
-            return sameValue(tankValue, templateValue)
-        }
-        let matches = templates.filter { template in
-            guard let mix = template.gasMixPercentages,
-                  abs(mix.o2 - draft.workingO2) <= oxygenTolerance,
-                  abs(mix.he - draft.workingHe) <= heliumTolerance else { return false }
-            let templatePressure = usableWorkingPressure(of: template).map {
-                pressureUnit.convert($0, from: template.storedPressureUnit)
-            }
-            return compatible(draft.workingCylinderType, template.format)
-                && compatible(draft.workingCylinderMaterial, template.material)
-                && compatible(draft.workingCylinderSize, templateVolume(template, in: volumeUnit))
-                && compatible(draft.workingWorkingPressure, templatePressure)
-        }
-        return matches.count == 1 ? matches[0] : nil
+        return TankTemplateMatch.uniqueMatch(for: tank, among: candidates.map(\.1),
+                                             oxygenTolerance: oxygenTolerance,
+                                             heliumTolerance: heliumTolerance)
+            .map { candidates[$0].0 }
     }
 
     /// Applies Apply Tank Templates to Edit Gas's tanks: each chosen template fills its tank (its
@@ -213,6 +181,9 @@ struct ApplyTankTemplatesSheet: View {
     /// template's size and working pressure with a tank's for the suggestions.
     let volumeUnit: VolumeUnit
     let pressureUnit: PressureUnit
+    /// The dive's diver: only the templates for every diver and this diver's own are suggested
+    /// (`TankTemplate.applies(toDiver:)`); the menus still offer every template.
+    let diverName: String?
     /// The templates chosen per tank (by tank id), the new tanks' templates, in order, and the
     /// tanks whose template also copies its gas mix.
     let onApply: (_ assignments: [UUID: TankTemplate], _ additions: [TankTemplate], _ gasCopiedTankIDs: Set<UUID>) -> Void
@@ -332,7 +303,7 @@ struct ApplyTankTemplatesSheet: View {
         let prefs = UserPreferences.shared
         for (_, draft) in listedTanks {
             if let template = TankDraft.suggestedTemplate(
-                for: draft, among: liveTemplates,
+                for: draft, among: liveTemplates.filter { $0.applies(toDiver: diverName) },
                 volumeUnit: volumeUnit, pressureUnit: pressureUnit,
                 oxygenTolerance: prefs.templateSuggestionOxygenTolerance,
                 heliumTolerance: prefs.templateSuggestionHeliumTolerance) {

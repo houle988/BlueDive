@@ -21,6 +21,14 @@ final class TankTemplate {
     /// Tank Templates → Use, per tank); a new tank added from it always takes it. Both are set or both are nil (`setGasMix`).
     var o2: Double?
     var he: Double?
+    /// The Bluetooth import fills a new dive's tanks from this template when its gas mix matches
+    /// (`TankTemplateMatch`). Only a template with a gas mix can match; the editors save it off
+    /// without one.
+    var matchOnBluetoothImport: Bool = false
+    /// The diver this template belongs to; nil (or empty) for every diver. The Bluetooth import
+    /// uses it only for that diver's dives, Edit Gas suggests it only on them, and Equipment →
+    /// Tank Templates lists it under the diver filter.
+    var diverName: String?
 
     init(
         id: UUID = UUID(),
@@ -34,7 +42,9 @@ final class TankTemplate {
         manufacturer: String? = nil,
         model: String? = nil,
         o2: Double? = nil,
-        he: Double? = nil
+        he: Double? = nil,
+        matchOnBluetoothImport: Bool = false,
+        diverName: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -49,6 +59,28 @@ final class TankTemplate {
         let mix = Self.validatedGasMix(o2: o2, he: he)
         self.o2 = mix?.o2
         self.he = mix?.he
+        self.matchOnBluetoothImport = matchOnBluetoothImport
+        self.diverName = diverName
+    }
+}
+
+// MARK: - Diver
+
+extension TankTemplate {
+    /// The template's diver, trimmed; nil when it is for every diver.
+    var trimmedDiverName: String? {
+        let name = (diverName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    /// Whether the template applies to a dive of this diver: a template for every diver applies
+    /// to every dive; a diver's own template only to that diver's dives (names compared ignoring
+    /// surrounding spaces only, as Equipment's diver filter compares them), never to a dive
+    /// without a diver.
+    func applies(toDiver diver: String?) -> Bool {
+        guard let own = trimmedDiverName else { return true }
+        let other = (diver ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return !other.isEmpty && own == other
     }
 }
 

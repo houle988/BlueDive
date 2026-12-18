@@ -127,6 +127,13 @@ enum GearXMLExporter {
             lines.append(xmlTag("o2",          String(mix.o2),                              indent: 6))
             lines.append(xmlTag("he",          String(mix.he),                              indent: 6))
         }
+        // Written only when set: older files (and older app versions) give off / every diver.
+        if template.matchOnBluetoothImport {
+            lines.append(xmlTag("matchOnBluetoothImport", "true",                           indent: 6))
+        }
+        if let diver = template.diverName, !diver.isEmpty {
+            lines.append(xmlTag("diverName",   diver,                                       indent: 6))
+        }
         lines.append("    </tankTemplate>")
         return lines
     }

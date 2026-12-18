@@ -3,15 +3,24 @@ import SwiftUI
 struct DiveProfileSettingsView: View {
     /// The Settings sheet's close action on macOS, for the Dive Detail Tabs page pushed from here.
     @Environment(\.sheetDismiss) private var sheetDismiss
+    /// Opens scrolled to the tank template card (the page shown from the tank template
+    /// information's link, `DiveProfileSettingsSheet`).
+    var scrollsToTankTemplates = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                DiveProfileSettingsCards()
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 20) {
+                    DiveProfileSettingsCards()
 
-                diveDetailTabsCard
+                    diveDetailTabsCard
+                }
+                .padding(.vertical)
             }
-            .padding(.vertical)
+            .onAppear {
+                guard scrollsToTankTemplates else { return }
+                proxy.scrollTo(DiveProfileSettingsCards.tankTemplatesCardID, anchor: .top)
+            }
         }
         .settingsGradientBackground()
         .navigationTitle(Text(verbatim: NSLocalizedString("Dive Profile", bundle: .forAppLanguage(), value: "Dive Profile", comment: "")))
@@ -30,9 +39,34 @@ struct DiveProfileSettingsView: View {
     }
 }
 
+/// Settings → Dive Profile shown in a sheet of its own, above a tank template editor (the link in
+/// its Match on Bluetooth import information, `TankTemplateBluetoothInfoSheet`): Settings itself
+/// is presented by the main window, which cannot show it over the editor's sheets. Opens on the tank template
+/// card; a changed tolerance applies at once (both read `UserPreferences`).
+struct DiveProfileSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            DiveProfileSettingsView(scrollsToTankTemplates: true)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        closeToolbarButton { dismiss() }
+                    }
+                }
+                #if os(macOS)
+                // The Dive Detail Tabs page pushed from here gets this sheet's close button.
+                .environment(\.sheetDismiss, SheetDismissAction(action: { dismiss() }))
+                #endif
+        }
+    }
+}
+
 /// The dive page, notes and site-copy preferences, shared by Settings → Dive Profile and
 /// Getting Started. The Dive Detail Tabs link stays on the page.
 struct DiveProfileSettingsCards: View {
+    /// The tank template card's scroll identifier (`DiveProfileSettingsSheet`).
+    static let tankTemplatesCardID = "tankTemplatesCard"
     // Bound to the shared UserPreferences rather than @AppStorage: UserPreferences.init()
     // reads the key once at launch, so an @AppStorage write would leave the in-memory prefs
     // stale and the chart would keep rendering the old state until the next launch.
@@ -278,6 +312,7 @@ struct DiveProfileSettingsCards: View {
                     )
             )
             .padding(.horizontal)
+            .id(Self.tankTemplatesCardID)
 
             // The dive list's profile preview: macOS (also toggled from View → Show Profile
             // Preview) and iPad, where it shows in a wide window. iPhone has no preview.

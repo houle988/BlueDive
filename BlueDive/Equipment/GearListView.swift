@@ -1235,7 +1235,9 @@ struct GearListView: View {
                 manufacturer: parsedTemplate.manufacturer,
                 model: parsedTemplate.model,
                 o2: parsedTemplate.o2,
-                he: parsedTemplate.he
+                he: parsedTemplate.he,
+                matchOnBluetoothImport: parsedTemplate.matchOnBluetoothImport,
+                diverName: parsedTemplate.diverName
             )
             modelContext.insert(template)
             existingTemplateIDs.insert(parsedTemplate.id)

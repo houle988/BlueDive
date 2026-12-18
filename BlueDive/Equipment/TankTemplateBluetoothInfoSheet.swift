@@ -1,0 +1,118 @@
+import SwiftUI
+
+// MARK: - Match on Bluetooth Import: Information
+
+/// The "i" sheet of a tank template's Match on Bluetooth import switch (`TankTemplateGasCard`):
+/// how the Bluetooth import fills a new dive's tanks from the templates (`TankTemplateMatch`,
+/// `DiveImportMapper.fillTanksFromTemplates`). Laid out like the Bluetooth screen's Sync Options.
+struct TankTemplateBluetoothInfoSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    /// Settings → Dive Profile, opened by the tolerances link (`DiveProfileSettingsSheet`):
+    /// Settings itself cannot be presented over the editor's sheets.
+    @State private var showDiveProfileSettings = false
+
+    /// The scheme of the tolerances link (handled here, never opened by the system).
+    private static let settingsLinkScheme = "bluedive-settings"
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Label("What It Does", systemImage: "dot.radiowaves.left.and.right")
+                            .font(.headline)
+                            .foregroundStyle(.blue)
+                        Text("When a new dive is downloaded from your dive computer over Bluetooth, each of its tanks whose gas mix matches this template gets the size, working pressure, material and format it is missing.")
+                        Text("The sync results show how many tanks were filled.")
+                            .foregroundStyle(.secondary)
+                            .font(.callout)
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        Label("How a Template Matches", systemImage: "bubbles.and.sparkles")
+                            .font(.headline)
+                            .foregroundStyle(.purple)
+
+                        // The link opens Settings → Dive Profile above this sheet.
+                        Text("The template's gas mix must be within the tolerances set in [Settings → Dive Profile](bluedive-settings:dive-profile) of the tank's mix.")
+                            .environment(\.openURL, OpenURLAction { url in
+                                guard url.scheme == Self.settingsLinkScheme else { return .systemAction }
+                                showDiveProfileSettings = true
+                                return .handled
+                            })
+                        Text("The template must not contradict a size, working pressure, material or format your dive computer reported.")
+                        Text("It must be the only template that matches the tank. When several templates match, nothing is filled: give a size or a material to templates with the same mix to tell them apart.")
+                        Text("A template without a gas mix never matches.")
+                            .foregroundStyle(.secondary)
+                            .font(.callout)
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        Label("What Is Kept", systemImage: "checkmark.shield")
+                            .font(.headline)
+                            .foregroundStyle(.green)
+                        Text("The gas mix and every value your dive computer reported are kept. Only empty values are filled; nothing is replaced.")
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        Label("Divers", systemImage: "person.2")
+                            .font(.headline)
+                            .foregroundStyle(.orange)
+                        Text("A template with a diver is used only for that diver's dives: the diver of the dive computer in Equipment. A template without a diver is used for every diver.")
+                        Text("Dives from a dive computer that has no diver in Equipment use only the templates for every diver.")
+                            .foregroundStyle(.secondary)
+                            .font(.callout)
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        Label("When It Applies", systemImage: "arrow.down.circle")
+                            .font(.headline)
+                            .foregroundStyle(.cyan)
+                        Text("Only to new dives. Dives downloaded again (Download All Dives) are not changed.")
+                        Text("For dives already in your logbook, use Edit Gas → Apply Tank Templates.")
+                            .foregroundStyle(.secondary)
+                            .font(.callout)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(24)
+            }
+            .navigationTitle("Match on Bluetooth Import")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    closeToolbarButton { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showDiveProfileSettings) {
+                DiveProfileSettingsSheet()
+                    .standardSheetPresentation()
+            }
+        }
+    }
+}
+
+extension TankTemplateBluetoothInfoSheet {
+    /// The editors' toolbar "i" (top right on iOS, the sheet's bottom bar on macOS), as the
+    /// Bluetooth screen's; the Gas Mix card also has one next to the switch.
+    static func toolbarButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "info")
+                .sheetToolbarIconOnMac()
+        }
+        .sheetToolbarControlOnMac()
+        .accessibilityLabel(Text("Information"))
+    }
+}
+
+#Preview {
+    TankTemplateBluetoothInfoSheet()
+}

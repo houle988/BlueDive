@@ -43,6 +43,7 @@ extension BluetoothScannerView {
         Task { @MainActor in
             var importedCount = 0
             var mergedCount = 0
+            templateFilledTankCount = 0
             var skippedCount = 0
             // New and re-downloaded dives, for the weather fetch offered after the save.
             var weatherCandidates: [(dive: Dive, isNew: Bool)] = []
@@ -53,7 +54,7 @@ extension BluetoothScannerView {
             // Resolve the diver name once for the entire batch — the same computer is used for all dives.
             let batchDiverName = resolveGearDiverName(forSerial: selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString)?.serial }, in: modelContext)
             // Device and settings for the mapping, likewise captured once for the batch.
-            let importContext = makeImportContext()
+            let importContext = makeImportContext(diverName: batchDiverName)
 
             // New dives continue their diver's own sequence, independently of other divers, and
             // the first one's surface interval is measured from the dive before it (the diver's
@@ -127,6 +128,7 @@ extension BluetoothScannerView {
                 } else {
                     let dive = DiveImportMapper.makeDive(from: diveData, diveNumber: nextDiveNumber, previousDiveEndTime: previousDiveEndTime,
                                                          diverName: batchDiverName, context: importContext)
+                    templateFilledTankCount += DiveImportMapper.fillTanksFromTemplates(of: dive, context: importContext)
                     modelContext.insert(dive)
                     nextDiveNumber += 1
                     importedCount += 1
@@ -432,8 +434,9 @@ extension BluetoothScannerView {
     /// The connected device and the import settings, for `DiveImportMapper`. The dives' computer
     /// name is the model chosen for the computer (`chosenComputerModel`: so a Shearwater Tern TX
     /// or Scubapro G2 Console is not named after the Tern or G2 sharing its model number), else,
-    /// as before, the first catalog model with its family and model number.
-    func makeImportContext() -> DiveImportContext {
+    /// as before, the first catalog model with its family and model number. `diverName` is the
+    /// batch's diver, whose tank templates (and those for every diver) can fill the new dives.
+    func makeImportContext(diverName: String?) -> DiveImportContext {
         let stored = selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString) }
         let serial = stored?.serial
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -447,8 +450,20 @@ extension BluetoothScannerView {
             connectedDeviceName: connectedDeviceName,
             computerSerial: serial,
             filterUnusedTanks: filterUnusedTanks,
-            importWeightUnit: (WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "kilograms") ?? .kilograms).symbol
+            importWeightUnit: (WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "kilograms") ?? .kilograms).symbol,
+            tankTemplates: tankTemplateCandidates(diverName: diverName),
+            templateOxygenTolerance: UserPreferences.shared.templateSuggestionOxygenTolerance,
+            templateHeliumTolerance: UserPreferences.shared.templateSuggestionHeliumTolerance
         )
+    }
+
+    /// The tank templates that can fill the new dives' tanks, in a download's units (litres, bar):
+    /// those with Match on Bluetooth import on and a gas mix, for every diver or for the batch's
+    /// diver (`TankTemplate.applies(toDiver:)`). Read once per import.
+    private func tankTemplateCandidates(diverName: String?) -> [TankTemplateMatch.Candidate] {
+        let descriptor = FetchDescriptor<TankTemplate>(predicate: #Predicate { $0.matchOnBluetoothImport })
+        let templates = (try? modelContext.fetch(descriptor)) ?? []
+        return TankTemplateMatch.importCandidates(from: templates, diverName: diverName)
     }
 
     // MARK: - Weather Fetch After Import

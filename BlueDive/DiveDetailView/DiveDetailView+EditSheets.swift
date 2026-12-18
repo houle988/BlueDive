@@ -3572,7 +3572,8 @@ struct EditGazView: View {
                     .standardSheetPresentation()
             }
             .sheet(isPresented: $showApplyTemplates) {
-                ApplyTankTemplatesSheet(drafts: drafts, volumeUnit: volumeUnit, pressureUnit: pressureUnit) { assignments, additions, gasCopiedTankIDs in
+                ApplyTankTemplatesSheet(drafts: drafts, volumeUnit: volumeUnit, pressureUnit: pressureUnit,
+                                        diverName: dive.diverName) { assignments, additions, gasCopiedTankIDs in
                     applyTemplates(assignments: assignments, additions: additions, gasCopiedTankIDs: gasCopiedTankIDs)
                 }
                 .standardSheetPresentation()
