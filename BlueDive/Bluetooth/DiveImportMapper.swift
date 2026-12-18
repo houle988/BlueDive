@@ -1053,15 +1053,20 @@ enum DiveImportMapper {
     /// for new dives: a re-download (`merge`) never runs it, so it changes nothing. Returns the
     /// number of tanks filled. A tank that several templates match is left as reported and only
     /// noted in the BLE diagnostic log (owner decision 2026-12-17: nothing on screen).
+    /// `diveMode` is the dive mode the computer reported (`templateDiveKind(for:)`): a tank
+    /// without a format takes only a template whose format fits it.
     @discardableResult
-    static func fillTanksFromTemplates(of dive: Dive, context: DiveImportContext) -> Int {
+    static func fillTanksFromTemplates(of dive: Dive, diveMode: DiveData.DiveMode?,
+                                       context: DiveImportContext) -> Int {
         guard !context.tankTemplates.isEmpty else { return 0 }
+        let diveKind = templateDiveKind(for: diveMode, tanks: dive.tanks)
         var filled = 0
         let tanks = dive.tanks.enumerated().map { index, tank -> TankData in
             let matches = TankTemplateMatch.matchCount(
                 for: tank, among: context.tankTemplates,
                 oxygenTolerance: context.templateOxygenTolerance,
-                heliumTolerance: context.templateHeliumTolerance)
+                heliumTolerance: context.templateHeliumTolerance,
+                diveKind: diveKind)
             if matches > 1 {
                 DiveComputerLog.shared.log("Tank \(index) (O2 \(tank.o2Percentage)%, He \(tank.hePercentage)%): \(matches) tank templates match — not filled from a template", level: .info)
                 return tank
@@ -1069,13 +1074,31 @@ enum DiveImportMapper {
             guard let filledTank = TankTemplateMatch.filling(
                 tank, among: context.tankTemplates,
                 oxygenTolerance: context.templateOxygenTolerance,
-                heliumTolerance: context.templateHeliumTolerance) else { return tank }
+                heliumTolerance: context.templateHeliumTolerance,
+                diveKind: diveKind) else { return tank }
             DiveComputerLog.shared.log("Tank \(index) (O2 \(tank.o2Percentage)%, He \(tank.hePercentage)%): empty values filled from a tank template", level: .info)
             filled += 1
             return filledTank
         }
         if filled > 0 { dive.tanks = tanks }
         return filled
+    }
+
+    /// The kind of dive a template's format must fit: open circuit or rebreather (closed or
+    /// semi-closed circuit) as the computer reports it, a rebreather's split by whether the
+    /// computer flagged any of the new dive's tanks as its oxygen or diluent (`tankType(forUsage:)`,
+    /// so its unflagged tanks are bailouts). Gauge (also used on a rebreather's backup
+    /// computer), freediving and no dive mode give none: every format fits, as before.
+    static func templateDiveKind(for diveMode: DiveData.DiveMode?, tanks: [TankData]) -> TankTemplateMatch.DiveKind? {
+        switch diveMode {
+        case .openCircuit?: return .openCircuit
+        case .closedCircuit?, .semiClosedCircuit?:
+            let flagged = tanks.contains { tank in
+                ["Diluent", "O2"].contains { tank.tankType?.caseInsensitiveCompare($0) == .orderedSame }
+            }
+            return flagged ? .rebreatherWithFlaggedCylinders : .rebreather
+        case .gauge?, .freedive?, nil: return nil
+        }
     }
 
     /// Stores the dive time (seconds in DiveData): the computer's own (DC_FIELD_DIVETIME) with

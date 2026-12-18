@@ -128,7 +128,7 @@ extension BluetoothScannerView {
                 } else {
                     let dive = DiveImportMapper.makeDive(from: diveData, diveNumber: nextDiveNumber, previousDiveEndTime: previousDiveEndTime,
                                                          diverName: batchDiverName, context: importContext)
-                    templateFilledTankCount += DiveImportMapper.fillTanksFromTemplates(of: dive, context: importContext)
+                    templateFilledTankCount += DiveImportMapper.fillTanksFromTemplates(of: dive, diveMode: diveData.diveMode, context: importContext)
                     modelContext.insert(dive)
                     nextDiveNumber += 1
                     importedCount += 1

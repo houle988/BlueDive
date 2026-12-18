@@ -43,6 +43,8 @@ struct TankTemplateBluetoothInfoSheet: View {
                                 return .handled
                             })
                         Text("The template must not contradict a size, working pressure, material or format your dive computer reported.")
+                        Text("Its format must suit the kind of dive your dive computer reports: on a rebreather dive, a template set to Single tank, Twinset, Sidemount, Pony or Stage is not used; on an open-circuit dive, one set to Bailout, Diluent (CCR), O₂ (CCR) or Rebreather (other) is not used. Oxygen and diluent cylinders your dive computer marks keep their format.")
+                        Text("When your dive computer marks the oxygen or diluent cylinders, its other gases are bailouts: they take only a template set to Bailout, a template without a format, or one set to Drysuit or Other, so a bailout you breathed is never counted as a diluent or oxygen cylinder.")
                         Text("It must be the only template that matches the tank. When several templates match, nothing is filled: give a size or a material to templates with the same mix to tell them apart.")
                         Text("A template without a gas mix never matches.")
                             .foregroundStyle(.secondary)

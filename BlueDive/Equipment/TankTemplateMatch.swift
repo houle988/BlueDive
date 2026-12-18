@@ -94,8 +94,11 @@ enum TankTemplateMatch {
     /// material or format is filled. The computer's gas mix and every value it reported are kept
     /// (the match contradicts none of them). Nil when no single template matches or nothing is
     /// missing. `candidates` are in the dive's units (litres and bar for a download).
+    /// `diveKind` is the kind of dive the computer reports (`candidates(for:among:diveKind:)`).
     static func filling(_ tank: TankData, among candidates: [Candidate],
-                        oxygenTolerance: Int, heliumTolerance: Int) -> TankData? {
+                        oxygenTolerance: Int, heliumTolerance: Int,
+                        diveKind: DiveKind? = nil) -> TankData? {
+        let candidates = Self.candidates(for: tank, among: candidates, diveKind: diveKind)
         guard let index = uniqueMatch(for: values(of: tank), among: candidates,
                                       oxygenTolerance: oxygenTolerance, heliumTolerance: heliumTolerance)
         else { return nil }
@@ -133,9 +136,66 @@ extension TankTemplateMatch {
 
     /// How many candidates match a downloaded tank (the import logs a tie, which fills nothing).
     static func matchCount(for tank: TankData, among candidates: [Candidate],
-                           oxygenTolerance: Int, heliumTolerance: Int) -> Int {
-        matchingIndices(for: values(of: tank), among: candidates,
+                           oxygenTolerance: Int, heliumTolerance: Int,
+                           diveKind: DiveKind? = nil) -> Int {
+        matchingIndices(for: values(of: tank),
+                        among: Self.candidates(for: tank, among: candidates, diveKind: diveKind),
                         oxygenTolerance: oxygenTolerance, heliumTolerance: heliumTolerance).count
+    }
+}
+
+// MARK: - Rebreather and Open-Circuit Formats
+
+extension TankTemplateMatch {
+    /// The kind of dive the dive computer reports (its dive mode), which decides the formats a
+    /// template may give a downloaded tank that has none.
+    enum DiveKind: Equatable {
+        /// Open circuit.
+        case openCircuit
+        /// Closed or semi-closed circuit rebreather whose computer flagged none of its tanks
+        /// as the rebreather's oxygen or diluent: an unflagged tank may be either.
+        case rebreather
+        /// Closed or semi-closed circuit rebreather whose computer flagged its oxygen or
+        /// diluent cylinders: the unflagged tanks are its open-circuit gases, the bailouts.
+        case rebreatherWithFlaggedCylinders
+    }
+
+    /// The formats of a rebreather's cylinders (stored values): its bailout, diluent, oxygen
+    /// and other rebreather cylinders.
+    static let rebreatherFormats = ["Bailout", "Diluent", "O2", "Rebreather"]
+    /// The rebreather formats of the loop's own cylinders (not the bailout). Diluent and O2
+    /// leave a tank out of RMV/SAC (`TankData.isExcludedFromRMV`).
+    static let loopFormats = ["Diluent", "O2", "Rebreather"]
+    /// The formats of open-circuit breathing cylinders (stored values). Drysuit, Other and any
+    /// other text belong to neither kind and fit every dive.
+    static let openCircuitFormats = ["Single tank", "Twinset", "Sidemount", "Pony", "Stage"]
+
+    /// Whether a template's format can label an unflagged tank of this kind of dive: a
+    /// rebreather format only on a rebreather dive (only Bailout when the computer flagged the
+    /// loop's cylinders, so a breathed bailout never becomes a diluent or oxygen cylinder and
+    /// leaves RMV/SAC), an open-circuit format only on an open-circuit dive; no format, a
+    /// format of neither kind, or an unknown kind of dive fit.
+    static func format(_ format: String?, fits diveKind: DiveKind?) -> Bool {
+        guard let diveKind, let format, !isBlank(format) else { return true }
+        let isFormat: ([String]) -> Bool = { list in list.contains { sameText(format, $0) } }
+        switch diveKind {
+        case .rebreather:  return !isFormat(openCircuitFormats)
+        case .rebreatherWithFlaggedCylinders: return !isFormat(openCircuitFormats) && !isFormat(loopFormats)
+        case .openCircuit: return !isFormat(rebreatherFormats)
+        }
+    }
+
+    /// The candidates that can match a downloaded tank. A tank without a format (one the
+    /// computer did not flag as a rebreather's diluent or oxygen) takes only the templates
+    /// whose format fits the kind of dive: on a rebreather dive an unflagged oxygen or diluent
+    /// cylinder is never labelled Stage or Single tank (nor given that template's size), a
+    /// bailout on a dive whose computer flagged the loop's cylinders is never labelled Diluent
+    /// or O₂ (CCR), and on an open-circuit dive a deco bottle is never labelled O₂ (CCR). A tank with a format
+    /// is matched as before: a template with another format contradicts it.
+    static func candidates(for tank: TankData, among candidates: [Candidate],
+                           diveKind: DiveKind?) -> [Candidate] {
+        guard diveKind != nil, isBlank(tank.tankType) else { return candidates }
+        return candidates.filter { format($0.format, fits: diveKind) }
     }
 }
 
