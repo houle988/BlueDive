@@ -145,28 +145,114 @@ struct DiveImportMapperTests {
         #expect(dive.tanks.map(\.o2) == [0.32])
     }
 
-    /// A Halcyon Symbios-style dive: the 8 slots of the gas table, all reported whether enabled or
-    /// not, with the profile on the given slots (the parser reports the starting gas as a switch).
+    /// A Halcyon Symbios-style dive: its enabled gases only (libdivecomputer `e03cdf9` hides the
+    /// disabled slots of the gas table), with the profile on the given gases (the parser reports
+    /// the starting gas as a switch).
     private func symbiosDive(breathing slots: [Int]) -> DiveData {
         var data = DiveData(number: 1, datetime: Date(timeIntervalSince1970: 1_800_000_000),
                             maxDepth: 20, avgDepth: 12, divetime: 2700, reportedDivetime: 2700, temperature: 14)
-        data.gasMixes = [GasMix(helium: 0, oxygen: 0.30, nitrogen: 0.70, usage: .none)]
-            + Array(repeating: GasMix(helium: 0, oxygen: 0.21, nitrogen: 0.79, usage: .none), count: 7)
+        data.gasMixes = [GasMix(helium: 0, oxygen: 0.30, nitrogen: 0.70, usage: .none),
+                         GasMix(helium: 0, oxygen: 0.50, nitrogen: 0.50, usage: .none)]
         data.profile = slots.enumerated().map { ProfileSample(time: Double($0.offset * 600), depth: 10, currentGas: $0.element) }
             + [ProfileSample(time: 2700, depth: 0)]
         return data
     }
 
-    @Test func symbiosUnusedGasTableSlotsAreDroppedWhenTheSettingIsOn() {
-        let all = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                            context: context(family: .halcyonSymbios, filterUnusedTanks: false))
-        #expect(all.tanks.count == 8)
-        let used = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                             context: context(family: .halcyonSymbios, filterUnusedTanks: true))
-        #expect(used.tanks.map(\.o2) == [0.30])
-        let switched = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0, 2]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                                 context: context(family: .halcyonSymbios, filterUnusedTanks: true))
-        #expect(switched.tanks.map(\.o2) == [0.30, 0.21])
+    /// The Symbios is no longer covered by Filter unused tanks: its parser already reports only
+    /// the enabled gases, so an enabled gas not breathed (a deco or bailout gas) is kept.
+    @Test func symbiosEnabledGasesAreKeptWhateverTheSetting() {
+        for filter in [false, true] {
+            let dive = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                                 context: context(family: .halcyonSymbios, filterUnusedTanks: filter))
+            #expect(dive.tanks.map(\.o2) == [0.30, 0.50])
+        }
+    }
+
+    /// A Halcyon Symbios CCR dive as its parser reports it: an open-circuit (bailout) gas and a
+    /// diluent flagged `.diluent`, the oxygen supply from the rebreather record (flagged oxygen,
+    /// no gas mix) and a transmitter on the diluent. `oxygenMix` adds an enabled 100 % open-circuit gas.
+    private func symbiosCCRDive(oxygenMix: Bool = false) -> DiveData {
+        var data = DiveData(number: 1, datetime: Date(timeIntervalSince1970: 1_800_000_000),
+                            maxDepth: 30, avgDepth: 18, divetime: 3600, reportedDivetime: 3600, temperature: 10,
+                            diveMode: .closedCircuit)
+        data.gasMixes = [GasMix(helium: 0, oxygen: 0.32, nitrogen: 0.68, usage: .none),
+                         GasMix(helium: 0, oxygen: 0.21, nitrogen: 0.79, usage: .diluent)]
+            + (oxygenMix ? [GasMix(helium: 0, oxygen: 1.0, nitrogen: 0, usage: .none)] : [])
+        let unknown = Int(UInt32.max)    // DC_GASMIX_UNKNOWN
+        data.tanks = [DiveData.Tank(volume: 0, workingPressure: 0, beginPressure: 200, endPressure: 150, gasMix: unknown, usage: .oxygen),
+                      DiveData.Tank(volume: 0, workingPressure: 0, beginPressure: 200, endPressure: 140, gasMix: 1, usage: .none)]
+        data.profile = [ProfileSample(time: 0, depth: 0, currentGas: 1),
+                        ProfileSample(time: 1200, depth: 30),
+                        ProfileSample(time: 3600, depth: 0)]
+        return data
+    }
+
+    /// The Symbios oxygen supply is pure oxygen (DECISIONS.md L10),
+    /// never the bailout or diluent gas by position; the diluent transmitter takes the diluent's
+    /// flag and the bailout gas its own gas-only tank.
+    @Test func symbiosOxygenSupplyWithoutAnOxygenGasIsPureOxygen() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.map(\.o2) == [1.0, 0.21, 0.32])
+        #expect(dive.tanks.map(\.tankType) == ["O2", "Diluent", nil])
+        #expect(DiveImportMapper.templateDiveKind(for: .closedCircuit, tanks: dive.tanks) == .rebreatherWithFlaggedCylinders)
+    }
+
+    /// An enabled 100 % gas is an open-circuit oxygen bottle (the gas table has no oxygen slot):
+    /// it keeps its own tank, and the oxygen supply is still pure oxygen without a mix.
+    @Test func symbiosOxygenGasKeepsItsOwnTank() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(oxygenMix: true), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.map(\.o2) == [1.0, 0.21, 0.32, 1.0])
+        #expect(dive.tanks.map(\.tankType) == ["O2", "Diluent", nil, nil])
+    }
+
+    /// Another family's oxygen-flagged tank without a gas keeps the earlier tiers (only the
+    /// Symbios and flagged Shearwater CCR dives get pure oxygen): here the first gas in profile
+    /// order, the diluent.
+    @Test func otherFamiliesOxygenTankWithoutMixIsUnchanged() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .divesoftFreedom))
+        #expect(dive.tanks.first?.o2 == 0.21)
+    }
+
+    /// On a re-download the oxygen supply keeps a near-pure gas the user set; any other stored
+    /// gas (e.g. the bailout gas an earlier version put there by position) becomes pure oxygen.
+    @Test func symbiosOxygenSupplyMergeKeepsAUsersNearPureOxygen() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        var tanks = dive.tanks
+        tanks[0] = TankData(id: tanks[0].id, o2: 0.995, he: 0, tankType: tanks[0].tankType)
+        dive.tanks = tanks
+        DiveImportMapper.merge(symbiosCCRDive(), into: dive, context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.first?.o2 == 0.995)
+
+        tanks = dive.tanks
+        tanks[0] = TankData(id: tanks[0].id, o2: 0.32, he: 0, tankType: tanks[0].tankType)
+        dive.tanks = tanks
+        DiveImportMapper.merge(symbiosCCRDive(), into: dive, context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.first?.o2 == 1.0)
+    }
+
+    /// A Symbios dive stored before the parser hid the disabled gases (8 gas-only tanks) is
+    /// re-downloaded: the enabled gases keep their stored tanks (same id, the user's details),
+    /// and the hidden slots' tanks are gone.
+    @Test func symbiosRedownloadOverTheEightSlotDive() {
+        var old = symbiosDive(breathing: [0])
+        old.gasMixes = [GasMix(helium: 0, oxygen: 0.30, nitrogen: 0.70, usage: .none)]
+            + Array(repeating: GasMix(helium: 0, oxygen: 0.21, nitrogen: 0.79, usage: .none), count: 6)
+            + [GasMix(helium: 0, oxygen: 0.50, nitrogen: 0.50, usage: .none)]
+        let dive = DiveImportMapper.makeDive(from: old, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.count == 8)
+        var tanks = dive.tanks
+        tanks[0] = TankData(id: tanks[0].id, o2: 0.30, he: 0, volume: 11.1, tankMaterial: "Aluminum", tankType: "Single")
+        dive.tanks = tanks
+        let ids = (tanks[0].id, tanks[7].id)
+        DiveImportMapper.merge(symbiosDive(breathing: [0]), into: dive, context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.map(\.o2) == [0.30, 0.50])
+        #expect(dive.tanks[0].id == ids.0 && dive.tanks[1].id == ids.1)
+        #expect(dive.tanks[0].volume == 11.1 && dive.tanks[0].tankMaterial == "Aluminum" && dive.tanks[0].tankType == "Single")
     }
 
     // MARK: Merge into an edited dive

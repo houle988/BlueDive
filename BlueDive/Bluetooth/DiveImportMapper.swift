@@ -54,14 +54,14 @@ enum DiveImportMapper {
     // - Deepblu:        Deepblu Cosmiq+
     // - Oceans:         Oceans S1
     // - McLean:         McLean Extreme
-    // - Halcyon:        Halcyon Symbios — reports all 8 slots of its gas table,
-    //                   enabled or not (the parser ignores the enabled flag)
     //
     // NOT AFFECTED (C-level parser already filters unused tanks)
     // ----------------------------------------------------------
     // Shearwater, Suunto, Scubapro/Uwatec, Mares, Divesoft, DiveSystem/Ratio
     // — these parsers only report tanks that are active/enabled with pressure
-    //   data.  No Swift-side filtering is applied; data passes through as-is.
+    //   data.  Halcyon Symbios reports only its enabled gases (libdivecomputer
+    //   e03cdf9), with or without a transmitter.  No Swift-side filtering is
+    //   applied; data passes through as-is.
     //
     // LOGIC
     // -----
@@ -73,8 +73,8 @@ enum DiveImportMapper {
     //    c) Falling back to {0} (primary gas) if no evidence is found
     // 3. In the gas-mixes-only tank-building path (Path 3), only gas mixes whose
     //    index is in the used set are converted to TankData objects.
-    // 4. The toggle is only visible in the UI when the connected (or previously
-    //    paired) device belongs to an affected family.
+    // 4. The toggle is always shown (Settings → Bluetooth Import, and Getting
+    //    Started); it has no effect on the families not listed above.
     //
     // USER OVERRIDE
     // -------------
@@ -93,7 +93,6 @@ enum DiveImportMapper {
         .deepbluCosmiq,
         .oceansS1,
         .mcleanExtreme,
-        .halcyonSymbios, // Reports all 8 gas table slots, enabled or not
     ]
 
     /// Maximum pressure drop (bar) allowed per profile sample pair before the reading is
@@ -258,21 +257,15 @@ enum DiveImportMapper {
             o2 = dcGasMixes[tankIndex].oxygen
             he = dcGasMixes[tankIndex].helium
             resolvedMixIdx = tankIndex
-        } else if deviceFamily == .halcyonSymbios, tankUsage == .oxygen,
-                  let pureO2Idx = dcGasMixes.indices.first(where: { dcGasMixes[$0].oxygen >= 0.99 }) {
-            // Halcyon Symbios CCR: O2 supply tank carries DC_GASMIX_UNKNOWN by design.
-            // Resolve by composition — find the pure-O2 mix (≥99% O2) instead of using index.
-            o2 = dcGasMixes[pureO2Idx].oxygen
-            he = dcGasMixes[pureO2Idx].helium
-            resolvedMixIdx = pureO2Idx
         } else if deviceFamily != .halcyonSymbios,
                   tankIndex < profileGasMixOrder.count, profileGasMixOrder[tankIndex] < dcGasMixes.count {
             // DC_GASMIX_UNKNOWN on non-Shearwater: infer from profile appearance order.
             // Halcyon Symbios is excluded for two reasons: (a) tank enumeration order is
             // driven by transmitter wake-up time, decoupled from gas-switch order; (b) on
-            // CCR dives the O2 supply tank and unpaired transmitters carry DC_GASMIX_UNKNOWN
-            // by design and have no corresponding breathed mix — mapping them to "N-th
-            // breathed mix" is semantically wrong. Halcyon falls to the positional tier below.
+            // CCR dives unpaired transmitters carry DC_GASMIX_UNKNOWN by design (the O2 supply
+            // is given pure oxygen before this, isSymbiosOxygenSupply) and have no corresponding
+            // breathed mix — mapping them to "N-th breathed mix" is semantically wrong. Halcyon
+            // falls to the positional tier below.
             if tankIndex >= dcGasMixes.count {
                 DiveComputerLog.shared.log("Tank \(tankIndex): \(tankCount) tanks but only \(dcGasMixes.count) mixes; using profile-order fallback", level: .warning)
             }
@@ -626,6 +619,15 @@ enum DiveImportMapper {
         return tankType(forUsage: dcGasMixes[tank.gasMix].usage)
     }
 
+    /// Whether a tank is a Halcyon Symbios CCR's oxygen supply: flagged oxygen (the
+    /// rebreather record's cylinder) with no gas mix of its own. The Symbios gas table has no
+    /// oxygen slot, so a reported 100 % gas is an open-circuit bottle, never this cylinder.
+    static func isSymbiosOxygenSupply(_ tank: DiveData.Tank, dcGasMixes: [GasMix],
+                                      deviceFamily: DeviceFamily?) -> Bool {
+        deviceFamily == .halcyonSymbios && tank.usage == .oxygen
+            && !dcGasMixes.indices.contains(tank.gasMix)
+    }
+
     /// Whether a Shearwater dive's transmitters carry the rebreather flags libdivecomputer
     /// sets on CC/CC2/SC dives (transmitter named "O…"/"D…", or the HP-CCR slots). Such a
     /// dive's gases are matched by `shearwaterCCRMixForTank`, never by position across groups.
@@ -674,8 +676,9 @@ enum DiveImportMapper {
     /// Builds the tank list from the tanks the dive computer reports (DC_FIELD_TANK), plus a
     /// gas-only tank for every gas mix no tank claims, and the gas-mix index → tank-array index
     /// map used to remap the profile's currentGas and derive usage times. `oxygenSupplyTanks`
-    /// holds the indices of a flagged Shearwater CCR's oxygen transmitters, given pure oxygen
-    /// because the computer reports no gas for them (`merge` keeps a user's near-pure value).
+    /// holds the indices of a flagged Shearwater CCR's oxygen transmitters and of a Halcyon
+    /// Symbios CCR's oxygen supply, given pure oxygen because the
+    /// computer reports no gas for them (`merge` keeps a user's near-pure value).
     ///
     /// Shared by the first download (`makeDive`) and the re-download merge
     /// (`merge`) so both assign gases to tanks identically: a re-download must not
@@ -749,6 +752,14 @@ enum DiveImportMapper {
                 DiveComputerLog.shared.log("Tank \(index): no gas mix of its kind; defaulting to 21% O2", level: .warning)
                 o2 = 0.21
                 he = 0.0
+            } else if Self.isSymbiosOxygenSupply(tank, dcGasMixes: dcGasMixes, deviceFamily: deviceFamily) {
+                // A Halcyon Symbios CCR's oxygen supply (its rebreather record, flagged oxygen):
+                // the gas table has no oxygen slot. Owner decision (DECISIONS.md L10, 2026-12-18):
+                // pure oxygen, as for Shearwater, never another gas: a reported 100 % gas is an
+                // open-circuit bottle and keeps its own tank. No profile sample points at it.
+                o2 = 1.0
+                he = 0.0
+                oxygenSupplyTanks.insert(index)
             } else {
                 let result = Self.resolveGasMix(
                     mixIndex: tank.gasMix,
@@ -1217,7 +1228,7 @@ enum DiveImportMapper {
             let pairedStored = Self.storedTanks(for: built.tanks, existing: existingTanks, transmitterCount: dcTanks.count)
             dive.tanks = built.tanks.enumerated().map { (index, tank) in
                 let existing = pairedStored[index]
-                // A Shearwater CCR's oxygen supply: the computer reports no gas for it, so a
+                // A CCR's oxygen supply (Shearwater, Halcyon Symbios): the computer reports no gas for it, so a
                 // near-pure oxygen the user set (e.g. 99.5 %) is kept; any other stored gas (such
                 // as a bailout gas an earlier version put there) becomes pure oxygen.
                 let keepsUserOxygen = built.oxygenSupplyTanks.contains(index) && (existing?.o2 ?? 0) >= 0.99
