@@ -296,7 +296,7 @@ struct DiveProfileSettingsCards: View {
                 .padding()
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
 
-                Text("When a dive's tank has a gas mix within these limits of exactly one template that does not contradict its size, working pressure, material or format, Apply Tank Templates already chooses that template for it. 0 chooses a template only for the same mix.")
+                Text("When a dive's tank has a gas mix within these limits of exactly one template that does not contradict its size, working pressure, material or format, Apply Tank Templates already chooses that template for it, and a template set to Match on Bluetooth import fills that tank on a new Bluetooth dive. 0 chooses a template only for the same mix.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

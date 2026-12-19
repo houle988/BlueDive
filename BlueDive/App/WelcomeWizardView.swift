@@ -60,7 +60,7 @@ struct WelcomeWizardView: View {
             features: [
                 Feature(icon: "wrench.and.screwdriver", color: .gray, title: "Equipment", description: "Track your gear with service dates and get automatic maintenance reminders."),
                 Feature(icon: "tray.2", color: .brown, title: "Gear Groups", description: "Organize equipment into groups — e.g. tropical kit, cold water setup."),
-                Feature(icon: "cylinder", color: .mint, title: "Tank Templates", description: "Save your favourite tank configurations for quick reuse."),
+                Feature(icon: "cylinder", color: .mint, title: "Tank Templates", description: "Save your tank setups with their gas mix, apply them to a dive's tanks, and fill the tanks of new Bluetooth dives."),
                 Feature(icon: "graduationcap", color: .blue, title: "Certifications", description: "Store diving certifications and get expiry alerts."),
                 Feature(icon: "shield", color: .green, title: "Diving Insurance", description: "Store your dive insurance policies and keep renewal dates at hand."),
             ]
