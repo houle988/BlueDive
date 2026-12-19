@@ -367,10 +367,7 @@ enum BlueDiveUDDFExporter {
     /// Extracts GF Low/High from an algorithm string like "ZHL-16C GF 40/85" or "Buehlmann GF 30/70".
     /// Returns fractions (0.0–1.0) suitable for UDDF export.
     private static func parseGradientFactors(from algorithm: String) -> (low: Double, high: Double)? {
-        // Match patterns like "GF 40/85", "GF40/85", "gf 30/70"
-        let pattern = #/[Gg][Ff]\s*(\d+)\s*/\s*(\d+)/#
-        guard let match = algorithm.firstMatch(of: pattern) else { return nil }
-        guard let low = Int(match.output.1), let high = Int(match.output.2) else { return nil }
+        guard let (low, high) = Dive.gradientFactors(in: algorithm) else { return nil }
         guard low > 0, low <= 100, high > 0, high <= 100 else { return nil }
         return (low: Double(low) / 100.0, high: Double(high) / 100.0)
     }

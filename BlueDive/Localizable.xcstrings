@@ -79,7 +79,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " : %@"
+            "value" : " : %@"
           }
         }
       },
@@ -40028,41 +40028,6 @@
         }
       }
     },
-    "GF %@" : {
-      "comment" : "Dive chart: accessibility label of the dotted line at 100 % of the GF, the raw Bühlmann M-value; %@ is the percentage (e.g. '100 %')",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "GF %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "GF %@"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GF %@"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "GF %@"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "GF %@"
-          }
-        }
-      }
-    },
     "GF could not be calculated for this dive" : {
       "comment" : "Dive chart legend note: the dive's gas is unknown from its first stretch (e.g. a tank with no O₂ recorded, or on the CCR loop with no gas that holds inert gas), so no GF99 or Surface GF could be calculated",
       "localizations" : {
@@ -40121,7 +40086,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GF Élevé"
+            "value" : "GF haut"
           }
         },
         "nb" : {
@@ -40134,6 +40099,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GF Hoog"
+          }
+        }
+      }
+    },
+    "GF High %@" : {
+      "comment" : "Dive chart: accessibility label of the dotted line at the GF High recorded for the dive (the dive computer's gradient factor setting); %@ is the percentage (e.g. '85 %')",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GF Hoch %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GF alto %@"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GF haut %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GF High %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "GF Hoog %@"
           }
         }
       }
@@ -40161,7 +40161,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GF Bas"
+            "value" : "GF bas"
           }
         },
         "nb" : {
@@ -40201,7 +40201,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GF Bas/Haut"
+            "value" : "GF bas/haut"
           }
         },
         "nb" : {

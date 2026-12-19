@@ -1747,6 +1747,42 @@ final class Dive {
 
 // MARK: - Extensions
 
+// MARK: Recorded Gradient Factors
+
+extension Dive {
+    /// The GF Low/High written in a decompression algorithm text, e.g. "Bühlmann GF 30/70"
+    /// (Bluetooth), "Bühlmann ZH-L16C GF 40/85" (Garmin FIT), "Buehlmann GF 40/85" (UDDF) or
+    /// "ZHL-16C GF 30 / 85" (MacDive, BlueDive XML): the first "GF low/high" match, ignoring
+    /// case, with the values as written ("GF 0/0", which a computer reporting zeros gives,
+    /// included). The one reader of the GFs in `decompressionAlgorithm`; each caller applies
+    /// its own rule to the values (the chart's GF High line, the UDDF export's 1–100 range).
+    nonisolated static func gradientFactors(in algorithm: String) -> (low: Int, high: Int)? {
+        guard let match = algorithm.firstMatch(of: #/(?i)GF\s*(\d+)\s*/\s*(\d+)/#),
+              let low = Int(match.output.1), let high = Int(match.output.2) else { return nil }
+        return (low, high)
+    }
+
+    /// The algorithm text without its "GF low/high" part ("Bühlmann GF 30/70" → "Bühlmann"),
+    /// for a display that shows the GFs on their own; the text itself when nothing else is left.
+    nonisolated static func algorithmRemovingGradientFactors(_ algorithm: String) -> String {
+        let cleaned = algorithm.replacing(#/(?i)\s*GF\s*\d+\s*/\s*\d+/#, with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return cleaned.isEmpty ? algorithm : cleaned
+    }
+
+    /// The GF Low/High recorded for this dive in `decompressionAlgorithm`, as written.
+    var recordedGradientFactors: (low: Int, high: Int)? {
+        decompressionAlgorithm.flatMap(Dive.gradientFactors(in:))
+    }
+
+    /// The GF High recorded for this dive, in whole percent; nil without one, or when it is 0
+    /// (a computer that reports no GFs writes "GF 0/0"). The dive chart's GF High line.
+    var recordedGFHigh: Int? {
+        guard let high = recordedGradientFactors?.high, high > 0 else { return nil }
+        return high
+    }
+}
+
 extension Dive {
     /// Key path of the private `tanksData` attribute (`gasType` is derived from it), so
     /// DiveStore can recognise a gas change in persistent-history `updatedAttributes`.

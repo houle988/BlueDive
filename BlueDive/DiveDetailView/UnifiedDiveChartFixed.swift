@@ -252,6 +252,8 @@ extension Color {
 
     /// Colour of GF99 and Surface GF: the chip, lines, legend entries and tooltip rows.
     static var gfMagenta: Color { Color(red: 0.80, green: 0.20, blue: 0.70) }
+    /// Colour of the dotted GF High line and its legend swatch: the GF colour, lighter.
+    static var gfHighLine: Color { gfMagenta.opacity(0.7) }
 }
 
 /// Line colour per physical O2 sensor index — cycles for N > 5.
@@ -577,6 +579,10 @@ private struct StaticChartLayer: View, Equatable {
     let tissueProfile: BuhlmannProfile?
     /// Changes each time `tissueProfile` is rebuilt, so the Equatable check redraws the lines.
     let tissueProfileVersion: Int
+    /// The GF High recorded for the dive (`Dive.recordedGFHigh`), where the GF lines' dotted
+    /// reference line is drawn; nil (no line) without one. A value, so the Equatable check
+    /// redraws the line when the dive's algorithm text changes (a re-download, iCloud).
+    let recordedGFHigh: Int?
     /// The heart rate line and its range (`Dive.heartRateTrace`), computed once per profile by
     /// the chart. Not compared by `==`: it follows the samples, which `profileID` covers.
     var heartRateTrace: HeartRateTrace = .empty
@@ -592,6 +598,7 @@ private struct StaticChartLayer: View, Equatable {
         return lhs.dive.id == rhs.dive.id &&
         lhs.profileID == rhs.profileID &&
         lhs.tissueProfileVersion == rhs.tissueProfileVersion &&
+        lhs.recordedGFHigh == rhs.recordedGFHigh &&
         lhs.tanksO2Hash == rhs.tanksO2Hash &&
         lhs.unitsHash == rhs.unitsHash &&
         lhs.hideClearedDecoStops == rhs.hideClearedDecoStops &&
@@ -1400,24 +1407,27 @@ private struct StaticChartLayer: View, Equatable {
     }
 
     /// GF scale in whole percent: from 0 to the highest GF99 or Surface GF the chart draws,
-    /// never below 100 % so the raw Bühlmann limit (the 100 % line) is always on the plot.
+    /// never below 100 % (the raw Bühlmann M-value), and up to the recorded GF High when a
+    /// computer allows one above 100 %, so its line is always on the plot.
     private func gfAxis(series: [(time: Double, value: Double, run: Int, surface: Bool)]) -> GridAlignedScale {
         let hi = series.map(\.value).max() ?? 0
         // 25 % steps too, so a grid that cannot fit 20 % steps gets 25 rather than 50.
-        return fittedScale(low: 0, high: max(hi, 100),
+        return fittedScale(low: 0, high: max(hi, 100, Double(recordedGFHigh ?? 0)),
                            candidates: GridAlignedScale.candidateSteps(minimumStep: 10, multipliers: [1, 2, 2.5, 5]), minimumValue: 0)
     }
 
     /// GF99 as a solid line and Surface GF as a dashed one, in magenta, with a thin dotted
-    /// line at 100 %, the raw Bühlmann M-value.
+    /// line at the GF High recorded for the dive (none without one): the limit the dive
+    /// computer allowed at the surface, to compare with Surface GF.
     @ChartContentBuilder
     private func gfMarks(scale: GridAlignedScale,
                          series: [(time: Double, value: Double, run: Int, surface: Bool)]) -> some ChartContent {
-        if !series.isEmpty {
+        if !series.isEmpty, let recordedGFHigh {
+            let gfHigh = Double(recordedGFHigh)
             // The percentage is formatted in code (region-dependent spacing before %).
-            RuleMark(y: .value(Text(verbatim: String(format: NSLocalizedString("GF %@", bundle: .forAppLanguage(), value: "GF %@", comment: "Dive chart: accessibility label of the dotted line at 100 % of the GF, the raw Bühlmann M-value; %@ is the percentage (e.g. '100 %')"), gradientFactorText(100))), plotY(100, on: scale)))
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                .foregroundStyle(Color.gfMagenta.opacity(0.7))
+            RuleMark(y: .value(Text(verbatim: String(format: NSLocalizedString("GF High %@", bundle: .forAppLanguage(), value: "GF High %@", comment: "Dive chart: accessibility label of the dotted line at the GF High recorded for the dive (the dive computer's gradient factor setting); %@ is the percentage (e.g. '85 %')"), gradientFactorText(gfHigh))), plotY(gfHigh, on: scale)))
+                .lineStyle(Self.gfHighLineStyle)
+                .foregroundStyle(Color.gfHighLine)
         }
         ForEach(Array(series.enumerated()), id: \.offset) { _, point in
             LineMark(
@@ -1431,6 +1441,9 @@ private struct StaticChartLayer: View, Equatable {
             .foregroundStyle(Color.gfMagenta)
         }
     }
+
+    /// Stroke of the GF High line, shared with its legend swatch.
+    static let gfHighLineStyle = StrokeStyle(lineWidth: 1, dash: [2, 3])
 
     // MARK: - PPO₂ overlay (sensor values preferred per sample; computed as fallback)
 
@@ -1973,6 +1986,9 @@ struct LegendLine: View {
     let dashed: Bool
     let text: Text
     let value: String
+    /// The stroke of the line it names when that is neither the solid nor the dashed GF line
+    /// (the dotted GF High line); `dashed` is then ignored.
+    var style: StrokeStyle? = nil
 
     var body: some View {
         HStack(spacing: 4) {
@@ -1980,7 +1996,7 @@ struct LegendLine: View {
                 path.move(to: CGPoint(x: 0, y: 1))
                 path.addLine(to: CGPoint(x: 14, y: 1))
             }
-            .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: dashed ? [4, 2] : []))
+            .stroke(color, style: style ?? StrokeStyle(lineWidth: 2, lineCap: .round, dash: dashed ? [4, 2] : []))
             .frame(width: 14, height: 2)
             (text + Text(": \(value)"))
                 .font(.caption2)
@@ -2117,6 +2133,9 @@ struct UnifiedDiveChartOptimized: View {
     @State private var cachedSensorPPO2Ranges: [Int: ClosedRange<Double>] = [:]
     /// Range of the voted or computed PPO₂ (dives without sensor readings), for the legend.
     @State private var cachedPPO2Range: ClosedRange<Double>? = nil
+    /// The GF High recorded for the dive (`Dive.recordedGFHigh`), read again only when its
+    /// algorithm text changes: the chart layer and the legend are rebuilt on every cursor move.
+    @State private var cachedRecordedGFHigh: Int? = nil
     /// The `chartCacheKey` the PPO₂ legend caches above were built for. Until they are built
     /// for the current key (the first frame, before `.task` runs, and after moving to another
     /// dive or editing a gas mix) the legend computes its ranges directly.
@@ -2229,6 +2248,9 @@ struct UnifiedDiveChartOptimized: View {
             cachedSensorIndices = sensorPPO2Indices(for: dive)
             cachedHeartRateTrace = Dive.heartRateTrace(of: dive.profileSamples)
             builtProfileCacheID = profileCacheID
+        }
+        .onChange(of: dive.decompressionAlgorithm, initial: true) { _, _ in
+            cachedRecordedGFHigh = dive.recordedGFHigh
         }
         .onChange(of: visibility.showPPO2) { _, newValue in
             if newValue {
@@ -2606,7 +2628,7 @@ struct UnifiedDiveChartOptimized: View {
         let deepestSampleDepth = dive.displayProfileDepth(dive.profileSamples.lazy.map(\.depth).max() ?? 0)
         let depthBase = max(dive.displayMaxDepth, deepestSampleDepth)
 
-        let layer = StaticChartLayer(dive: dive, visibility: visibility, xMax: xMax, depthBase: depthBase, prefs: prefs, tanksO2Hash: tanksO2Hash, unitsHash: unitsHash, hideClearedDecoStops: prefs.hideClearedDecoStops, profileID: profileCacheID, tissueProfile: tissueProfile, tissueProfileVersion: gfCache.version, heartRateTrace: heartRateTraceData, heightRule: chartHeightRule, onPlotHeightChange: onPlotHeightChange)
+        let layer = StaticChartLayer(dive: dive, visibility: visibility, xMax: xMax, depthBase: depthBase, prefs: prefs, tanksO2Hash: tanksO2Hash, unitsHash: unitsHash, hideClearedDecoStops: prefs.hideClearedDecoStops, profileID: profileCacheID, tissueProfile: tissueProfile, tissueProfileVersion: gfCache.version, recordedGFHigh: visibility.showGF ? cachedRecordedGFHigh : nil, heartRateTrace: heartRateTraceData, heightRule: chartHeightRule, onPlotHeightChange: onPlotHeightChange)
         return layer
             .equatable()
             // chartOverlay gives us a ChartProxy so we can read the exact plot-area
@@ -3185,6 +3207,11 @@ struct UnifiedDiveChartOptimized: View {
                    value: gfMaximumText(maxima?.gf99))
         LegendLine(color: .gfMagenta, dashed: true, text: Text("Surface GF"),
                    value: gfMaximumText(maxima?.surfaceGF))
+        // The dotted line, drawn only once something was calculated and the dive has a GF High.
+        if maxima != nil, let gfHigh = cachedRecordedGFHigh {
+            LegendLine(color: .gfHighLine, dashed: false, text: Text("GF High"),
+                       value: gradientFactorText(Double(gfHigh)), style: StaticChartLayer.gfHighLineStyle)
+        }
         if maxima != nil {
             Text("Calculated by BlueDive (Bühlmann ZHL-16C)", comment: "Dive chart legend note: GF99 and Surface GF are calculated by BlueDive with the Bühlmann ZHL-16C model, not reported by the dive computer")
                 .font(.caption2)

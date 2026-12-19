@@ -403,7 +403,7 @@ extension DiveDetailView {
                         value: !decoAlgo.isEmpty ? decoAlgo : "—")
 
             // Try to extract GF Low/High from algorithm string
-            if let gfValues = extractGFValues(from: decoAlgo) {
+            if let gfValues = dive.recordedGradientFactors {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("GF Low")
@@ -634,24 +634,6 @@ extension DiveDetailView {
         case 3: return NSLocalizedString("Deep Stop", bundle: bundle, comment: "Deco stop type: deep stop")
         default: return NSLocalizedString("NDL", bundle: bundle, comment: "Deco stop type: no-decompression limit")
         }
-    }
-
-    func extractGFValues(from algorithm: String) -> (low: Int, high: Int)? {
-        // Try to extract GF values from strings like "ZHL-16C GF 40/85" or "GF 30/70"
-        let pattern = #"GF\s*(\d+)/(\d+)"#
-        if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
-            let nsString = algorithm as NSString
-            let results = regex.matches(in: algorithm, range: NSRange(location: 0, length: nsString.length))
-
-            if let match = results.first, match.numberOfRanges == 3 {
-                let lowString = nsString.substring(with: match.range(at: 1))
-                let highString = nsString.substring(with: match.range(at: 2))
-                if let low = Int(lowString), let high = Int(highString) {
-                    return (low, high)
-                }
-            }
-        }
-        return nil
     }
 
     /// An O₂ toxicity value with its status capsule and a bar clamped to 0–100 % (CNS, OTU). With

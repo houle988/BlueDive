@@ -1242,25 +1242,13 @@ struct PDFDiveLogbook {
         // Algorithm (strip GF values since they are shown separately in GF Low/High)
         let algoStr: String = {
             guard let raw = dive.decompressionAlgorithm, !raw.isEmpty else { return "—" }
-            let pattern = #"\s*GF\s*\d+/\d+"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return raw }
-            let ns = raw as NSString
-            let cleaned = regex.stringByReplacingMatches(in: raw, range: NSRange(location: 0, length: ns.length), withTemplate: "")
-                .trimmingCharacters(in: .whitespaces)
-            return cleaned.isEmpty ? raw : cleaned
+            return Dive.algorithmRemovingGradientFactors(raw)
         }()
 
         // GF values extracted from the raw algorithm string (e.g. "ZHL-16C GF 40/85")
         let gfStr: String = {
-            guard let raw = dive.decompressionAlgorithm, !raw.isEmpty else { return "—" }
-            let pattern = #"GF\s*(\d+)/(\d+)"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return "—" }
-            let ns = raw as NSString
-            let results = regex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
-            guard let match = results.first, match.numberOfRanges == 3 else { return "—" }
-            let low = ns.substring(with: match.range(at: 1))
-            let high = ns.substring(with: match.range(at: 2))
-            return "\(low)/\(high)"
+            guard let gf = dive.recordedGradientFactors else { return "—" }
+            return "\(gf.low)/\(gf.high)"
         }()
 
         // Oxygen exposure (`exposure`, `multiDay`): calculated from the profiles with NOAA's
