@@ -397,6 +397,27 @@ final class DiveStore {
         rebuildFromLatestQueryDelivery()
     }
 
+    /// Badge refresh for several dives at once, after their sightings were added or removed
+    /// here (Marine Life's Delete Species and Sightings, Delete Sightings). One pass for any
+    /// number of dives, unlike a `.rowBadges` commit per dive (each scans every summary, and
+    /// re-filters the whole list while a marine-life filter is on). Not `commitListRebuild()`:
+    /// a full rebuild re-reads fish names only when dive membership changed, so the rows would
+    /// keep the deleted names. Marine Life recomputes (`sightingsVersion`) in every case.
+    func commitBadges(for diveIDs: Set<UUID>) {
+        let listed = diveIDs.filter { diveByID[$0] != nil }
+        sightingsVersion &+= 1
+        guard !listed.isEmpty else { return }
+        refreshBadgeCaches(for: listed, photos: [])
+        patchSummaries(for: listed, badgesFromCaches: listed)
+        if filterMarineLife.isEmpty {
+            rederiveFilteredSummaries()
+        } else {
+            rebuildFilteredDives(dives: dives, selectedDiver: cachedSelectedDiver)
+        }
+        if showFilterSheet { rebuildFilterOptions() }
+        scheduleAggregation(updateFishCaches: true)
+    }
+
     /// Synchronous full rebuild for commit(.list) and commitListRebuild(). It cancels any
     /// debounced @Query rebuild, so it reads the latest @Query delivery (recorded by
     /// scheduleRebuild and rebuildDerivedDiveState) rather than `dives`: a delivery still in

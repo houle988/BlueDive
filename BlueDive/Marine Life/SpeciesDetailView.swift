@@ -30,7 +30,8 @@ struct SpeciesDetailView: View {
     @State private var tab: Tab = .overview
     @State private var showEdit = false
     @State private var showMerge = false
-    @State private var showDeleteAlert = false
+    /// Delete Species, with its sightings counted when chosen, until confirmed.
+    @State private var deleteRequest: SpeciesDeletionRequest?
     @State private var photoPreview: IdentifiablePhotoData?
     /// The photos when the viewer was opened, for a viewer still open after the species is
     /// gone (its photos stay on their dives).
@@ -127,20 +128,21 @@ struct SpeciesDetailView: View {
             )
             .standardSheetPresentation()
         }
-        .alert("Delete Species", isPresented: $showDeleteAlert) {
-            Button("Delete", role: .destructive) {
-                // Leave this page before deleting, so it never reads the deleted species.
-                let target = species
-                let context = modelContext
-                dismiss()
-                Task {
-                    try? await Task.sleep(for: .milliseconds(600))
+        .deleteSpeciesAlert(request: $deleteRequest) { target, withSightings in
+            // Leave this page before deleting, so it never reads the deleted species.
+            let context = modelContext
+            let store = store
+            dismiss()
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                // Deleted or merged meanwhile (here or on another device): nothing to do.
+                guard !target.isDeleted, target.modelContext != nil else { return }
+                if withSightings {
+                    store.commitBadges(for: SpeciesCatalog.deleteWithSightings(target, in: context))
+                } else {
                     SpeciesCatalog.delete(target, in: context)
                 }
             }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("The species is removed from the catalogue. Its sightings stay on their dives with the names they were recorded with, and its photos stay on their dives.")
         }
     }
 
@@ -193,7 +195,7 @@ struct SpeciesDetailView: View {
                 Label("Merge Into Another Species…", systemImage: "arrow.triangle.merge")
             }
             Button(role: .destructive) {
-                showDeleteAlert = true
+                deleteRequest = SpeciesDeletionRequest(species: species, diverName: selectedDiver, in: modelContext)
             } label: {
                 Label("Delete Species", systemImage: "trash")
             }

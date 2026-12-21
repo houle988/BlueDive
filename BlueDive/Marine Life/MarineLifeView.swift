@@ -22,7 +22,10 @@ struct MarineLifeView: View {
     /// Sightings not in the catalogue, shown in a sheet like a catalogue species.
     @State private var shownUnlinkedSpecies: SpeciesAggregate?
     /// The catalogue species whose row was swiped to delete, until confirmed.
-    @State private var speciesToDelete: Species?
+    @State private var speciesToDelete: SpeciesDeletionRequest?
+    /// The name not in the catalogue whose row was swiped to delete its sightings, until
+    /// confirmed.
+    @State private var unlinkedSightingsToDelete: SpeciesCatalog.SightingDeletion?
     /// Whether the species rows show their one-line version (wide window: macOS, iPad at regular
     /// width), reported by the rows; the pinned column header is shown only then. Starts
     /// one-line: the main window opens maximized.
@@ -171,6 +174,25 @@ struct MarineLifeView: View {
     /// Catalogue species in the selected taxon.
     private var speciesInTaxon: [Species] {
         cachedTaxonSpeciesIDs.compactMap { liveSpecies($0) }
+    }
+
+    /// A row swiped to delete: a catalogue species asks whether its sightings go too; a name
+    /// not in the catalogue asks to delete its sightings on the dives its row counts (the
+    /// diver filter's). The counts are read now, when the user asks.
+    private func requestDeletion(of aggregate: SpeciesAggregate) {
+        let diverName = selectedDiver.isEmpty ? nil : selectedDiver
+        if let id = aggregate.speciesID {
+            // Deleted meanwhile (here or on another device): recompute so the row goes.
+            guard let species = liveSpecies(id) else { contentVersion += 1; return }
+            speciesToDelete = SpeciesDeletionRequest(species: species, diverName: selectedDiver, in: modelContext)
+        } else {
+            let sights = SpeciesCatalog.unlinkedSightings(named: aggregate.name, diverName: diverName, in: modelContext)
+            // Deleted or linked meanwhile (e.g. on another device): recompute so the row goes.
+            guard !sights.isEmpty else { contentVersion += 1; return }
+            var request = SpeciesCatalog.deletionSummary(named: aggregate.name, of: sights, diverName: nil)
+            request.diverScope = diverName
+            unlinkedSightingsToDelete = request
+        }
     }
 
     /// The cached species with `id`, unless it was deleted since the cache was built (here,
@@ -656,18 +678,19 @@ struct MarineLifeView: View {
                     Text(verbatim: String(format: NSLocalizedString("%@ sightings will be linked to catalogue species, and %@ new species will be created from their names. Sighting names are not changed.", bundle: .forAppLanguage(), value: "%@ sightings will be linked to catalogue species, and %@ new species will be created from their names. Sighting names are not changed.", comment: "Build catalogue confirmation: sightings to link, species to create (locale-formatted numbers)"), Double(plan.sightingsToLink).localizedString(decimals: 0), Double(plan.newSpeciesNames.count).localizedString(decimals: 0)))
                 }
             }
-            .alert("Delete Species", isPresented: Binding(
-                get: { speciesToDelete != nil },
-                set: { if !$0 { speciesToDelete = nil } }
-            ), presenting: speciesToDelete) { species in
-                Button("Delete", role: .destructive) {
-                    // Deleted or merged meanwhile (here or on another device): nothing to do.
-                    guard !species.isDeleted, species.modelContext != nil else { return }
+            .deleteSpeciesAlert(request: $speciesToDelete) { species, withSightings in
+                // Deleted or merged meanwhile (here or on another device): nothing to do.
+                guard !species.isDeleted, species.modelContext != nil else { return }
+                if withSightings {
+                    store.commitBadges(for: SpeciesCatalog.deleteWithSightings(species, in: modelContext))
+                } else {
                     SpeciesCatalog.delete(species, in: modelContext)
                 }
-                Button("Cancel", role: .cancel) { }
-            } message: { _ in
-                Text("The species is removed from the catalogue. Its sightings stay on their dives with the names they were recorded with, and its photos stay on their dives.")
+            }
+            .deleteSightingsAlert(request: $unlinkedSightingsToDelete) { request in
+                store.commitBadges(for: SpeciesCatalog.deleteUnlinkedSightings(
+                    named: request.name, diverName: request.diverScope, in: modelContext))
+                contentVersion += 1
             }
             .alert("Catalogue Built", isPresented: Binding(
                 get: { buildResult != nil },
@@ -945,8 +968,8 @@ struct MarineLifeView: View {
     }
 
     /// One species row. Its sheet is built only when the row is opened (a catalogue species,
-    /// or sightings not in the catalogue). Only a catalogue species can be swiped
-    /// to delete (sightings not in the catalogue have no catalogue entry to delete).
+    /// or sightings not in the catalogue). Swiped to delete: a catalogue species (with or
+    /// without its sightings), or the sightings of a name not in the catalogue.
     @ViewBuilder
     private func speciesListRow(index: Int, species: SpeciesAggregate, isFirst: Bool, isLast: Bool) -> some View {
         let row = Button {
@@ -967,17 +990,13 @@ struct MarineLifeView: View {
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         #endif
 
-        if let id = species.speciesID {
-            row.swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button(role: .destructive) {
-                    speciesToDelete = liveSpecies(id)
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                .tint(.red)
+        row.swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                requestDeletion(of: species)
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
-        } else {
-            row
+            .tint(.red)
         }
     }
 
@@ -1085,7 +1104,7 @@ struct MarineLifeView: View {
             dives: aggregate.diveIDs.compactMap { store.diveByID[$0] }
                 .filter { !$0.isDeleted && $0.modelContext != nil },
             numberMap: cachedNumberMap,
-            onLinked: { contentVersion += 1 }
+            onChanged: { contentVersion += 1 }
         )
     }
 
@@ -1362,13 +1381,17 @@ struct UnlinkedSightingsView: View {
     let numberMap: [PersistentIdentifier: Int]
     /// The sheet the page is shown in, if any (its dives' pages get its close button).
     @Environment(\.sheetDismiss) private var sheetDismiss
-    /// Called after the sightings were linked to a species (the list must refresh).
-    var onLinked: () -> Void = {}
+    /// Called after the sightings were linked to a species or deleted (the list must refresh).
+    var onChanged: () -> Void = {}
+    @Environment(DiveStore.self) private var store
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @AppStorage(DiverFilter.storageKey) private var selectedDiver: String = ""
     @State private var prefs = UserPreferences.shared
     @State private var showLinkSheet = false
+    /// The sightings "Delete Sightings…" removes, counted when tapped, until confirmed.
+    @State private var sightingsToDelete: SpeciesCatalog.SightingDeletion?
 
     /// Re-checked on every redraw: the page stays open in the Marine Life tab, and a dive
     /// deleted on another device must never be read (it would crash).
@@ -1386,7 +1409,7 @@ struct UnlinkedSightingsView: View {
                 Button {
                     let species = SpeciesCatalog.findOrCreate(named: name, in: modelContext)
                     SpeciesCatalog.linkSightings(named: name, to: species, in: modelContext)
-                    onLinked()
+                    onChanged()
                     dismiss()
                 } label: {
                     Label("Add to Catalogue", systemImage: "plus.circle")
@@ -1402,6 +1425,24 @@ struct UnlinkedSightingsView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+
+                // The sightings on the dives listed below: the diver filter's diver, or every
+                // diver's.
+                Button(role: .destructive) {
+                    let sights = SpeciesCatalog.unlinkedSightings(named: name, diverName: diverScope, in: modelContext)
+                    // Deleted or linked meanwhile (e.g. on another device): close the page and
+                    // refresh the list, as after a delete.
+                    guard !sights.isEmpty else { onChanged(); dismiss(); return }
+                    var request = SpeciesCatalog.deletionSummary(named: name, of: sights, diverName: nil)
+                    request.diverScope = diverScope
+                    sightingsToDelete = request
+                } label: {
+                    Label("Delete Sightings…", systemImage: "trash")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                // The app's cyan tint would otherwise win over the destructive role.
+                .tint(.red)
 
                 ForEach(sortedDives) { dive in
                     NavigationLink {
@@ -1448,12 +1489,20 @@ struct UnlinkedSightingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showLinkSheet) {
             LinkSightingsToSpeciesSheet(name: name) {
-                onLinked()
+                onChanged()
                 dismiss()
             }
             .standardSheetPresentation()
         }
+        .deleteSightingsAlert(request: $sightingsToDelete) { request in
+            store.commitBadges(for: SpeciesCatalog.deleteUnlinkedSightings(named: name, diverName: request.diverScope, in: modelContext))
+            onChanged()
+            dismiss()
+        }
     }
+
+    /// The diver whose sightings the page lists (the diver filter's), nil for every diver.
+    private var diverScope: String? { selectedDiver.isEmpty ? nil : selectedDiver }
 }
 
 // MARK: - Marine Life Filter Sheet
@@ -1798,12 +1847,12 @@ struct UnlinkedSightingsSheet: View {
     let name: String
     let dives: [Dive]
     let numberMap: [PersistentIdentifier: Int]
-    var onLinked: () -> Void = {}
+    var onChanged: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            UnlinkedSightingsView(name: name, dives: dives, numberMap: numberMap, onLinked: onLinked)
+            UnlinkedSightingsView(name: name, dives: dives, numberMap: numberMap, onChanged: onChanged)
                 #if os(iOS)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
