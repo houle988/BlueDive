@@ -110,6 +110,8 @@ struct AboutView: View {
                             Divider().opacity(0.3)
                             ContributorRow(name: "Jan Fisher", role: "Testing and ideas for new features")
                             Divider().opacity(0.3)
+                            ContributorRow(name: "Marcus Doshi", role: "Testing and ideas for new features")
+                            Divider().opacity(0.3)
                             ContributorRow(name: "Lionel Prost", role: "Testing and ideas for new features")
                             Divider().opacity(0.3)
                             ContributorRow(name: "Eduard Lopez", role: "Spanish Translation")
