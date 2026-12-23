@@ -85,7 +85,7 @@ struct WelcomeWizardView: View {
             features: [
                 Feature(icon: "icloud", color: .cyan, title: "iCloud Sync", description: "Your dives sync automatically across all your Apple devices."),
                 Feature(icon: "square.and.arrow.up", color: .indigo, title: "Export Anytime", description: "Export your logbook to XML, UDDF or PDF format whenever you need."),
-                Feature(icon: "rectangle.3.group", color: .blue, title: "Widgets", description: "Add BlueDive widgets to your Home Screen or desktop to start a new dive in one tap and see your dive count and diver stats."),
+                Feature(icon: "rectangle.3.group", color: .blue, title: "Widgets", description: "Add BlueDive widgets to your Home Screen or desktop to start a new dive in one tap and see your dive count, days since your last dive and diver stats."),
                 Feature(icon: "person.circle", color: .pink, title: "Diver Profile", description: "Keep your diver info, emergency contacts, and insurance details handy."),
                 Feature(icon: "gear", color: .gray, title: "Settings", description: "Choose your units (metric/imperial), appearance, language, and notification preferences."),
                 Feature(icon: "book", color: .blue, title: "Documentation", description: "Guides, tips, and reference material to help you get the most out of BlueDive.", url: wikiDocumentationURL),

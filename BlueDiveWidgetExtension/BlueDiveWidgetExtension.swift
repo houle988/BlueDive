@@ -456,6 +456,158 @@ struct DiveCountWidget: Widget {
     }
 }
 
+// MARK: - Days Since Last Dive (shared calculation)
+
+/// Whole calendar days, in the device's zone, from the last dive's clock day
+/// (`mostRecentDiveDate`, written by `DiveStore` from the dive's clock time) to `now`;
+/// 0 on the day of a dive, "—" when there is no dive. Shared by the Diver Stats pill
+/// and the Days Since Last Dive tile so both always show the same number.
+private func formattedDaysSince(_ lastDive: Date?, now: Date, locale: Locale) -> String {
+    guard let lastDive else { return "—" }
+    var cal = Calendar(identifier: .gregorian)
+    cal.locale = locale
+    cal.timeZone = .current
+    let from = cal.startOfDay(for: lastDive)
+    let to = cal.startOfDay(for: now)
+    let days = max(0, cal.dateComponents([.day], from: from, to: to).day ?? 0)
+    let nf = NumberFormatter()
+    nf.locale = .current // Numbers follow the OS region, not the in-app language
+    nf.numberStyle = .decimal
+    return nf.string(from: NSNumber(value: days)) ?? "\(days)"
+}
+
+/// The next local midnight after `date`, when the day count changes.
+private func nextLocalMidnight(after date: Date) -> Date {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = .current
+    return cal.nextDate(after: date,
+                        matching: DateComponents(hour: 0, minute: 0, second: 0),
+                        matchingPolicy: .nextTime)
+        ?? cal.date(byAdding: .day, value: 1, to: date)
+        ?? date.addingTimeInterval(86400)
+}
+
+// MARK: - Days Since Last Dive Widget
+
+struct DaysSinceLastDiveEntry: TimelineEntry {
+    let date: Date
+    let locale: Locale
+    let colorScheme: ColorScheme?
+    let lastDiveDate: Date?
+    let diverLabel: String?         // nil = all divers
+}
+
+extension DaysSinceLastDiveEntry: WidgetColorSchemeEntry {}
+
+struct DaysSinceLastDiveWidgetIntent: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Days Since Last Dive"
+    static var description = IntentDescription("Filter by diver name.")
+
+    @Parameter(title: "Diver")
+    var diver: DiverEntity?
+}
+
+struct DaysSinceLastDiveProvider: AppIntentTimelineProvider {
+    typealias Intent = DaysSinceLastDiveWidgetIntent
+    typealias Entry  = DaysSinceLastDiveEntry
+
+    static func makeEntry(for configuration: DaysSinceLastDiveWidgetIntent?) -> DaysSinceLastDiveEntry {
+        let shared = UserDefaults(suiteName: appGroupSuite)
+        let locale = AddDiveProvider.currentLocale()
+        let colorScheme = AddDiveProvider.currentColorScheme()
+
+        if let diver = configuration?.diver, diver.id != allDiversID {
+            let name = diver.id
+            // A diver that no longer exists (e.g. after erasing all data) falls back to
+            // all divers, as the Diver Stats widget does.
+            var knownNames: [String] = []
+            if let data = shared?.data(forKey: "diverNames"),
+               let names = try? JSONDecoder().decode([String].self, from: data) {
+                knownNames = names
+            }
+            if knownNames.contains(name) {
+                var recentTS: Double = 0
+                if let data = shared?.data(forKey: "mostRecentDiveDateByDiver"),
+                   let dict = try? JSONDecoder().decode([String: Double].self, from: data) {
+                    recentTS = dict[name] ?? 0
+                }
+                return DaysSinceLastDiveEntry(date: .now, locale: locale, colorScheme: colorScheme,
+                                              lastDiveDate: recentTS > 0 ? Date(timeIntervalSince1970: recentTS) : nil,
+                                              diverLabel: name)
+            }
+        }
+
+        let recent = shared?.double(forKey: "mostRecentDiveDate") ?? 0
+        return DaysSinceLastDiveEntry(date: .now, locale: locale, colorScheme: colorScheme,
+                                      lastDiveDate: recent > 0 ? Date(timeIntervalSince1970: recent) : nil,
+                                      diverLabel: nil)
+    }
+
+    func placeholder(in context: Context) -> DaysSinceLastDiveEntry { Self.makeEntry(for: nil) }
+
+    func snapshot(for configuration: DaysSinceLastDiveWidgetIntent, in context: Context) async -> DaysSinceLastDiveEntry {
+        Self.makeEntry(for: configuration)
+    }
+
+    func timeline(for configuration: DaysSinceLastDiveWidgetIntent, in context: Context) async -> Timeline<DaysSinceLastDiveEntry> {
+        let entry = Self.makeEntry(for: configuration)
+        return Timeline(entries: [entry], policy: .after(nextLocalMidnight(after: entry.date)))
+    }
+}
+
+struct DaysSinceLastDiveWidgetView: View {
+    @Environment(\.colorScheme) private var systemColorScheme
+    var entry: DaysSinceLastDiveEntry
+
+    private var isDark: Bool { entry.isDark(system: systemColorScheme) }
+    private var palette: WidgetPalette { WidgetPalette(isDark: isDark) }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            BlueDiveWidgetHeader(palette: palette)
+            Spacer()
+            Text(verbatim: formattedDaysSince(entry.lastDiveDate, now: entry.date, locale: entry.locale))
+                .font(.system(size: 46, weight: .bold, design: .rounded))
+                .foregroundStyle(palette.accent)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+            Text("Days Since Last Dive")
+                .font(.caption2)
+                .foregroundStyle(palette.secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+            if let label = entry.diverLabel {
+                Text(verbatim: label)
+                    .font(.caption2)
+                    .foregroundStyle(palette.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.locale, entry.locale)
+        .containerBackground(for: .widget) { BlueDiveWidgetBackground(isDark: isDark) }
+        .preferredColorScheme(entry.colorScheme)
+    }
+}
+
+struct DaysSinceLastDiveWidget: Widget {
+    let kind = "DaysSinceLastDiveWidget"
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: kind, intent: DaysSinceLastDiveWidgetIntent.self,
+                               provider: DaysSinceLastDiveProvider()) { entry in
+            DaysSinceLastDiveWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Days Since Last Dive")
+        .description("See how many days have passed since your last dive.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
 // Mirrors DepthUnit.metersToFeetFactor in the main app target (widget can't import main target).
 private let metersToFeet: Double = 3.28084
 
@@ -657,17 +809,8 @@ struct DiverStatsWidgetView: View {
     }
 
     private var formattedDaysSinceLastDive: String {
-        guard entry.diveCount > 0, let date = entry.mostRecentDiveDate else { return "—" }
-        var cal = Calendar(identifier: .gregorian)
-        cal.locale = entry.locale
-        cal.timeZone = .current
-        let from = cal.startOfDay(for: date)
-        let to = cal.startOfDay(for: entry.date)
-        let days = max(0, cal.dateComponents([.day], from: from, to: to).day ?? 0)
-        let nf = NumberFormatter()
-        nf.locale = .current // Numbers follow the OS region, not the in-app language
-        nf.numberStyle = .decimal
-        return nf.string(from: NSNumber(value: days)) ?? "\(days)"
+        guard entry.diveCount > 0 else { return "—" }
+        return formattedDaysSince(entry.mostRecentDiveDate, now: entry.date, locale: entry.locale)
     }
 
     var body: some View {

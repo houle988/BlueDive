@@ -1053,6 +1053,7 @@ final class DiveStore {
                 shared?.set(namesData, forKey: "diverNames")
             }
             WidgetCenter.shared.reloadTimelines(ofKind: "DiverStatsWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: "DaysSinceLastDiveWidget")
         }
     }
 

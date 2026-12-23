@@ -7,6 +7,7 @@ struct BlueDiveWidgetExtensionBundle: WidgetBundle {
         ManualDiveWidget()
         BluetoothDiveWidget()
         DiveCountWidget()
+        DaysSinceLastDiveWidget()
         DiverStatsWidget()
     }
 }

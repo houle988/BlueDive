@@ -1112,6 +1112,7 @@ struct DataManagementSettingsView: View {
             shared?.removeObject(forKey: "mostRecentDiveDateByDiver")
             WidgetCenter.shared.reloadTimelines(ofKind: "DiveCountWidget")
             WidgetCenter.shared.reloadTimelines(ofKind: "DiverStatsWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: "DaysSinceLastDiveWidget")
 
             await MainActor.run {
                 activity.isErasing = false
