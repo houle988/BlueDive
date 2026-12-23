@@ -3332,6 +3332,14 @@ struct TankDraft: Identifiable {
         return !Self.sameDetails(resolvedTank, storedTank ?? TankData())
     }
 
+    /// Whether this tank holds the same values as `other`: the mix and every stored field
+    /// (Apply Tank Templates' footer counts a tank its template left unchanged).
+    func holdsSameValues(as other: TankDraft) -> Bool {
+        let mine = resolvedTank
+        let theirs = other.resolvedTank
+        return mine.o2 == theirs.o2 && mine.he == theirs.he && Self.sameDetails(mine, theirs)
+    }
+
     /// Compares every stored field of two tanks except the mix.
     private static func sameDetails(_ a: TankData, _ b: TankData) -> Bool {
         a.volume == b.volume
@@ -3341,13 +3349,16 @@ struct TankDraft: Identifiable {
             && a.usageStartTime == b.usageStartTime && a.usageEndTime == b.usageEndTime
     }
 
-    /// The Tank menu's entry, e.g. "Tank 2 — EAN32", with the mix being edited (the stored
-    /// mix's name while it is untouched).
+    /// The Tank menu's entry, e.g. "2 — EAN32 · Diluent (CCR)", with the mix and format being
+    /// edited (the stored mix's name while it is untouched).
     func menuLabel(index: Int) -> String {
-        if let stored = storedTank, mixIsUnchanged {
-            return stored.pickerLabel(index: index)
-        }
-        return TankData(o2: Double(workingO2) / 100.0, he: Double(workingHe) / 100.0).pickerLabel(index: index)
+        TankData.pickerLabel(index: index, mix: mixDisplayName, format: workingCylinderType)
+    }
+
+    /// `menuLabel` named as a tank ("Tank 2 — EAN32 · Diluent (CCR)"), for a sentence: the
+    /// Remove Tank alert.
+    func sentenceLabel(index: Int) -> String {
+        TankData.pickerLabel(index: index, mix: mixDisplayName, format: workingCylinderType, namesTank: true)
     }
 
     /// The tank's mix as `menuLabel` names it, without the tank number (Apply Tank Templates).
@@ -3409,7 +3420,18 @@ struct EditGazView: View {
     /// The template last copied with Copy Tank Information, with its tank: the card's footer
     /// names it and says what it could not copy.
     @State private var copiedTemplate: CopiedTemplate?
+    /// What the last Apply Tank Templates did, counted for the Tank card's footer (nil before
+    /// any, and after Copy Tank Information).
+    @State private var appliedTemplates: AppliedTemplatesCount?
     @Query(sort: \TankTemplate.name) private var templates: [TankTemplate]
+
+    /// Apply Tank Templates' result, in counts: the existing tanks a template changed, those
+    /// that already held its values, and the tanks added.
+    struct AppliedTemplatesCount: Equatable {
+        var updated = 0
+        var unchanged = 0
+        var added = 0
+    }
 
     struct CopiedTemplate: Equatable {
         let tankID: UUID
@@ -3509,7 +3531,7 @@ struct EditGazView: View {
                                 // A tank whose mix cannot be saved is marked, so it can be found.
                                 if draft.blocksSave {
                                     // In words too: VoiceOver does not read the symbol.
-                                    Label(String(format: NSLocalizedString("%@ (invalid gas mix)", bundle: Bundle.forAppLanguage(), value: "%@ (invalid gas mix)", comment: "Edit Gas: Tank menu entry of a tank whose typed mix cannot be saved; %@ is the tank, e.g. \"Tank 2 — EAN32\""),
+                                    Label(String(format: NSLocalizedString("%@ (invalid gas mix)", bundle: Bundle.forAppLanguage(), value: "%@ (invalid gas mix)", comment: "Edit Gas: Tank menu entry of a tank whose typed mix cannot be saved; %@ is the tank, e.g. \"2 — EAN32 · Diluent (CCR)\""),
                                                  draft.menuLabel(index: index)),
                                           systemImage: "exclamationmark.triangle.fill")
                                         .tag(draft.id)
@@ -3564,7 +3586,7 @@ struct EditGazView: View {
                                 if draft.isNew && !draft.hasChanges {
                                     removeSelectedTank()
                                 } else {
-                                    removeTankLabel = draft.menuLabel(index: selectedIndex)
+                                    removeTankLabel = draft.sentenceLabel(index: selectedIndex)
                                     removeTankIsNew = draft.isNew
                                     showRemoveTankConfirmation = true
                                 }
@@ -3574,8 +3596,13 @@ struct EditGazView: View {
                             .listRowButton()
                         }
                     } footer: {
-                        Text("Save stores the changes to every tank. Cancel discards them.")
-                            .font(.caption2)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let applied = appliedTemplates {
+                                appliedTemplatesFooter(applied)
+                            }
+                            Text("Save stores the changes to every tank. Cancel discards them.")
+                        }
+                        .font(.caption2)
                     }
 
                     // The selected tank's fields. Keyed on the tank, so switching tanks builds
@@ -3661,6 +3688,8 @@ struct EditGazView: View {
         let draft = TankDraft(tank: nil)
         drafts.append(draft)
         selectedID = draft.id
+        // The tanks no longer are those the footer counted.
+        appliedTemplates = nil
     }
 
     /// Applies Apply Tank Templates' choices to the tanks, and edits the first new tank.
@@ -3670,11 +3699,41 @@ struct EditGazView: View {
         let result = TankDraft.applyingTemplates(to: drafts, assignments: assignments, additions: additions,
                                                  gasCopiedTankIDs: gasCopiedTankIDs,
                                                  volumeUnit: volumeUnit, pressureUnit: pressureUnit)
+        // Counted against the tanks before the apply: a template may leave a tank as it was
+        // (e.g. applied again), which the footer says, since nothing on screen changes then.
+        var count = AppliedTemplatesCount()
+        for before in drafts where assignments[before.id] != nil {
+            if let after = result.drafts.first(where: { $0.id == before.id }), after.holdsSameValues(as: before) {
+                count.unchanged += 1
+            } else {
+                count.updated += 1
+            }
+        }
+        count.added = additions.count
         drafts = result.drafts
+        appliedTemplates = count == AppliedTemplatesCount() ? nil : count
         // The sheet's templates replace what the card's footer describes.
         copiedTemplate = nil
         if let first = result.firstAddedID {
             selectedID = first
+        }
+    }
+
+    /// The Tank card's footer after Apply Tank Templates: how many tanks changed, already held
+    /// their template's values, or were added. Nothing is stored before Save.
+    @ViewBuilder
+    private func appliedTemplatesFooter(_ applied: AppliedTemplatesCount) -> some View {
+        if applied.updated > 0 {
+            Text("Templates applied to \(applied.updated) tanks.",
+                 comment: "Edit Gas: footer after Apply Tank Templates; the number of existing tanks a template changed (plural)")
+        }
+        if applied.unchanged > 0 {
+            Text("\(applied.unchanged) tanks already had their template's values.",
+                 comment: "Edit Gas: footer after Apply Tank Templates; the number of tanks whose chosen template changed nothing (plural)")
+        }
+        if applied.added > 0 {
+            Text("\(applied.added) tanks added from templates.",
+                 comment: "Edit Gas: footer after Apply Tank Templates; the number of new tanks it added (plural)")
         }
     }
 
@@ -3792,6 +3851,8 @@ struct EditGazView: View {
                                                 pressureUnit: pressureUnit)
         }
         copiedTemplate = CopiedTemplate(tankID: draft.id, templateID: template.persistentModelID)
+        // The copy card's footer now describes the last template change.
+        appliedTemplates = nil
         // The tank's mix may now be the template's: the switch starts afresh.
         copyTemplateGasChoice = nil
     }
@@ -3810,6 +3871,8 @@ struct EditGazView: View {
         if !removed.isNew {
             removedIDs.append(removed.id)
         }
+        // The tanks no longer are those the footer counted.
+        appliedTemplates = nil
     }
 
     /// The dive is still in the logbook: reading a SwiftData object deleted meanwhile (on

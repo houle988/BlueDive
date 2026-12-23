@@ -104,6 +104,21 @@ struct ApplyTankTemplatesTests {
         #expect(tank.tankType == "Bailout")
     }
 
+    @Test func reapplyingATemplateHoldsTheSameValues() {
+        // Edit Gas's footer counts a tank its template left as it was (applied again).
+        let dil = TankDraft(tank: TankData(o2: 0.32, volume: 11, workingPressure: 207,
+                                           tankMaterial: "Aluminium", tankType: "Diluent"))
+        let template = TankTemplate(name: "Double 40s Diluent", volume: 11, workingPressure: 207,
+                                    material: "Aluminium", format: "Diluent")
+        let again = TankDraft.applyingTemplates(to: [dil], assignments: [dil.id: template], additions: [],
+                                                gasCopiedTankIDs: [], volumeUnit: .liters, pressureUnit: .bar)
+        #expect(again.drafts[0].holdsSameValues(as: dil))
+        // A template with other values changes the tank.
+        let changed = TankDraft.applyingTemplates(to: [dil], assignments: [dil.id: al40Bailout()], additions: [],
+                                                  gasCopiedTankIDs: [], volumeUnit: .liters, pressureUnit: .bar)
+        #expect(!changed.drafts[0].holdsSameValues(as: dil))
+    }
+
     @Test func anUnusableWorkingPressureIsNeverCopied() {
         for wp in [0, -1, Double.nan, Double.infinity] {
             var draft = TankDraft(tank: TankData(o2: 0.21, volume: 12, workingPressure: 232))

@@ -424,7 +424,7 @@ struct ApplyTankTemplatesSheet: View {
     /// Whether the tank gets a template. Turning it on brings back the tank's pick, else the
     /// first template; turning it off keeps the pick for later.
     private func templateSwitch(for draft: TankDraft, index: Int) -> some View {
-        let label = draft.menuLabel(index: index)
+        let label = draft.sentenceLabel(index: index)
         return Toggle(isOn: Binding(
             get: { enabled.contains(draft.id) },
             set: { isOn in
@@ -530,7 +530,7 @@ struct ApplyTankTemplatesSheet: View {
         .buttonStyle(.borderless)
         // The label draws its own indicator (macOS would add a second one).
         .menuIndicator(.hidden)
-        .accessibilityLabel(Text(verbatim: draft.menuLabel(index: index)))
+        .accessibilityLabel(Text(verbatim: draft.sentenceLabel(index: index)))
         // The label above replaces the visible one: say which template is chosen.
         .accessibilityValue(chosenName.map { Text(verbatim: $0) } ?? Text("None"))
     }

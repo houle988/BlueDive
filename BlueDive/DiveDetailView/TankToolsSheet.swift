@@ -147,7 +147,7 @@ struct TankToolsSheet: View {
                                 bundle: Bundle.forAppLanguage(),
                                 value: "Move %@ to position %lld? Its pressure readings and gas switches stay at their positions.",
                                 comment: "Tank Tools: move confirmation, readings not moved. %@ is a tank (e.g. Tank 1 — Nitrox 32%), %lld its new position.")
-        return String(format: format, tanks[moveTank].pickerLabel(index: moveTank), movePosition + 1)
+        return String(format: format, tanks[moveTank].sentenceLabel(index: moveTank), movePosition + 1)
     }
 
     private func swapMessage(_ tanks: [TankData]) -> String {
@@ -156,7 +156,7 @@ struct TankToolsSheet: View {
                                                 bundle: Bundle.forAppLanguage(),
                                                 value: "Swap the pressure readings of %@ and %@? Their start and end pressures are exchanged too; each tank keeps its gas.",
                                                 comment: "Tank Tools: swap confirmation. Each %@ is a tank (e.g. Tank 1 — Nitrox 32%)."),
-                      tanks[swapTank].pickerLabel(index: swapTank), tanks[swapOther].pickerLabel(index: swapOther))
+                      tanks[swapTank].sentenceLabel(index: swapTank), tanks[swapOther].sentenceLabel(index: swapOther))
     }
 
     // MARK: - Actions
@@ -182,9 +182,28 @@ struct TankToolsSheet: View {
 }
 
 extension TankData {
-    /// "Tank 2 — Nitrox 32%": the Gas tab's tank picker and Tank Tools label a tank this way.
+    /// "2 — Nitrox 32%", with the tank's format when it has one ("1 — Oxygen · O₂ (CCR)"): the
+    /// tank pickers (Gas tab, Tank Tools, Edit Gas) and Apply Tank Templates' rows, which sit
+    /// beside a "Tank" title or under "Existing Tanks", so the number alone keeps it short.
     func pickerLabel(index: Int) -> String {
-        let tankLabel = NSLocalizedString("Tank", bundle: Bundle.forAppLanguage(), value: "Tank", comment: "")
-        return "\(tankLabel) \(index + 1) — \(gasDisplayName())"
+        Self.pickerLabel(index: index, mix: gasDisplayName(), format: tankType)
+    }
+
+    /// "Tank 2 — Nitrox 32% · Diluent (CCR)": the tank named in a sentence (Tank Tools'
+    /// confirmations, Edit Gas's Remove Tank alert), where the number alone would not read.
+    func sentenceLabel(index: Int) -> String {
+        Self.pickerLabel(index: index, mix: gasDisplayName(), format: tankType, namesTank: true)
+    }
+
+    /// The label of `pickerLabel(index:)` (or, with `namesTank`, of `sentenceLabel(index:)`)
+    /// from its parts: the mix's name and the stored format value (nil or blank: none shown).
+    static func pickerLabel(index: Int, mix: String, format: String?, namesTank: Bool = false) -> String {
+        var label = "\(index + 1) — \(mix)"
+        if namesTank {
+            let tankLabel = NSLocalizedString("Tank", bundle: Bundle.forAppLanguage(), value: "Tank", comment: "")
+            label = "\(tankLabel) \(label)"
+        }
+        guard let format = format?.trimmingCharacters(in: .whitespaces), !format.isEmpty else { return label }
+        return "\(label) · \(localizedTankFormat(format))"
     }
 }

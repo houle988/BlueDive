@@ -172,6 +172,22 @@ struct EditGasTankDraftTests {
         #expect(draft.menuLabel(index: 1) == TankData(o2: 0.50).pickerLabel(index: 1))
     }
 
+    @Test func labelsNameTheTanksFormat() {
+        let oxygen = TankData(o2: 1.0, tankType: "O2")
+        #expect(oxygen.pickerLabel(index: 0)
+                == TankData(o2: 1.0).pickerLabel(index: 0) + " · " + localizedTankFormat("O2"))
+        // Pickers show the number alone; a sentence names the tank.
+        #expect(oxygen.pickerLabel(index: 0).hasPrefix("1 — "))
+        #expect(oxygen.sentenceLabel(index: 0).hasSuffix(oxygen.pickerLabel(index: 0)))
+        #expect(oxygen.sentenceLabel(index: 0) != oxygen.pickerLabel(index: 0))
+        // No format, or a blank one: the label stays as before.
+        #expect(TankData(o2: 0.32, tankType: "  ").pickerLabel(index: 1) == TankData(o2: 0.32).pickerLabel(index: 1))
+        // Edit Gas follows the format being edited.
+        var draft = TankDraft(tank: TankData(o2: 0.32))
+        draft.workingCylinderType = "Diluent"
+        #expect(draft.menuLabel(index: 1) == TankData(o2: 0.32, tankType: "Diluent").pickerLabel(index: 1))
+    }
+
     // MARK: - Dive.applyTankEdits
 
     @Test func saveWithNothingChangedChangesNothing() {
