@@ -326,6 +326,14 @@ struct TankData: Identifiable, Sendable {
         return ["Drysuit", "Diluent", "O2", "CCR"].contains { type.caseInsensitiveCompare($0) == .orderedSame }
     }
 
+    /// True for a closed-circuit rebreather's oxygen ("O2") or diluent ("Diluent") cylinder
+    /// ("CCR": a diluent from an older Garmin FIT import): its pressure drop measures the gas it
+    /// fed the loop, shown as Gas Used and Consumption Rate instead of RMV/SAC.
+    var isRebreatherSupply: Bool {
+        guard let type = tankType else { return false }
+        return ["Diluent", "O2", "CCR"].contains { type.caseInsensitiveCompare($0) == .orderedSame }
+    }
+
     var gasName: String {
         if hePercentage > 0 {
             if 100 - o2Percentage - hePercentage <= 0 { return "Heliox" }
@@ -1308,6 +1316,68 @@ final class Dive {
         let displaySac = UserPreferences.shared.pressureUnit.convertFromBar(sac)
         let unit = UserPreferences.shared.pressureUnit.symbol
         return formatLocalizedNumber(displaySac, minDecimals: 2, maxDecimals: 2) + " \(unit)/min"
+    }
+
+    // MARK: - Rebreather oxygen / diluent consumption
+
+    /// The gas a rebreather's oxygen or diluent cylinder (`TankData.isRebreatherSupply`) gave
+    /// over the dive, in litres at surface pressure: its pressure drop × its water volume. No
+    /// depth correction: on a rebreather the gas fed to the loop is not the volume breathed. 0
+    /// for another tank, or when its size or pressures are missing.
+    func rebreatherGasUsedLiters(forTankAt index: Int) -> Double {
+        guard tanks.indices.contains(index) else { return 0 }
+        let tank = tanks[index]
+        guard tank.isRebreatherSupply,
+              let volume = tank.volume,
+              let pStart = tank.startPressure,
+              let pEnd = tank.endPressure,
+              volume > 0, pStart > pEnd else { return 0 }
+        let consumedBar = PressureUnit.bar.convert(pStart, from: storedPressureUnit)
+            - PressureUnit.bar.convert(pEnd, from: storedPressureUnit)
+        let liters = consumedBar * waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
+        return liters.isFinite && liters > 0 ? liters : 0
+    }
+
+    /// `rebreatherGasUsedLiters` per minute (L/min at surface pressure), over the tank's usage
+    /// window when it has one and the dive has a profile (as the per-tank RMV), else over the
+    /// dive (`gasDurationMinutes`). 0 when either is unknown.
+    func rebreatherConsumptionRate(forTankAt index: Int) -> Double {
+        let liters = rebreatherGasUsedLiters(forTankAt: index)
+        guard liters > 0 else { return 0 }
+        let tank = tanks[index]
+        let samples = profileSamples
+        let minutes: Double
+        if tank.usageStartTime != nil || tank.usageEndTime != nil,
+           let lastTime = samples.last?.time, lastTime > 0 {
+            let start = (tank.usageStartTime ?? 0) / 60.0
+            // usageEndTime 0 means no end recorded (as nil): the dive's end.
+            let endRaw = tank.usageEndTime ?? 0
+            let end = endRaw > 0 ? endRaw / 60.0 : lastTime
+            minutes = end - start
+        } else {
+            minutes = gasDurationMinutes(using: samples)
+        }
+        guard minutes > 0 else { return 0 }
+        let rate = liters / minutes
+        return rate.isFinite ? rate : 0
+    }
+
+    /// `rebreatherGasUsedLiters` for display: litres, or cubic feet when the pressure unit is
+    /// psi (as `formatRMV`), with the RMV's " *" when the dive is not in bar and litres.
+    func formattedRebreatherGasUsed(forTankAt index: Int) -> String {
+        let liters = rebreatherGasUsedLiters(forTankAt: index)
+        guard liters > 0 else { return "—" }
+        let value = UserPreferences.shared.pressureUnit != .psi
+            ? liters.localizedString(decimals: 0) + " " + VolumeUnit.liters.symbol
+            : (liters / 28.3168).localizedString(decimals: 1, minDecimals: 1) + " " + VolumeUnit.cubicFeet.symbol
+        return isRMVInNativeUnits ? value : value + " *"
+    }
+
+    /// `rebreatherConsumptionRate` for display, in the RMV's units (`formatRMV`).
+    func formattedRebreatherConsumptionRate(forTankAt index: Int) -> String {
+        let rate = rebreatherConsumptionRate(forTankAt: index)
+        guard rate > 0 else { return "—" }
+        return formatRMV(rate, pressureUnit: UserPreferences.shared.pressureUnit, isEstimated: !isRMVInNativeUnits)
     }
 
     /// Combined RMV across all tanks.

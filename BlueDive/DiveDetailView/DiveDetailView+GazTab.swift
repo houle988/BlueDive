@@ -295,7 +295,17 @@ extension DiveDetailView {
             let multiTankMissingUsageTime = validTankCount > 1 && (tank?.usageStartTime == nil || tank?.usageEndTime == nil) && !isSidemount
             let multiTankNoSamples = dive.profileSamples.count < 2 && validTankCount > 1
 
-            if isExcludedFromRMV {
+            if tank?.isRebreatherSupply == true {
+                // A rebreather's O₂ or diluent: the gas it fed the loop, in place of RMV/SAC.
+                ConditionRow(icon: "cylinder", color: .pink, label: "Gas Used",
+                            value: dive.formattedRebreatherGasUsed(forTankAt: tankIdx))
+                ConditionRow(icon: "speedometer", color: .mint, label: "Consumption Rate",
+                            value: dive.formattedRebreatherConsumptionRate(forTankAt: tankIdx))
+                Text("Gas Used and Consumption Rate are the gas this cylinder fed the loop, at surface pressure. Rebreather gas is not included in RMV/SAC.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+            } else if isExcludedFromRMV {
                 ConditionRow(icon: "lungs", color: .pink, label: rmvLabel, value: "—")
                 ConditionRow(icon: "gauge.with.dots.needle.bottom.50percent", color: .mint, label: sacLabel, value: "—")
                 Text("Drysuit and CCR tanks are not included in RMV/SAC")

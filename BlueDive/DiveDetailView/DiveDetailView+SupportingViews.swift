@@ -222,16 +222,18 @@ struct DetailCard: View {
     let title: LocalizedStringKey
     let value: String
     let localizedValue: LocalizedStringKey?
-    let subtitle: String?
+    /// The full sentence behind a short value (e.g. why "— (CCR)"): VoiceOver's hint and the
+    /// Mac tooltip. The card keeps the grid's height: nothing is drawn under the value.
+    let hint: String?
     let icon: String
     let color: Color
 
     // Initializer pour String
-    init(title: LocalizedStringKey, value: String, subtitle: String? = nil, icon: String, color: Color) {
+    init(title: LocalizedStringKey, value: String, hint: String? = nil, icon: String, color: Color) {
         self.title = title
         self.value = value
         self.localizedValue = nil
-        self.subtitle = subtitle
+        self.hint = hint
         self.icon = icon
         self.color = color
     }
@@ -241,7 +243,7 @@ struct DetailCard: View {
         self.title = title
         self.value = ""
         self.localizedValue = localizedValue
-        self.subtitle = nil
+        self.hint = nil
         self.icon = icon
         self.color = color
     }
@@ -261,12 +263,23 @@ struct DetailCard: View {
         }
         self.value = value.localizedString(decimals: decimals) + unit
         self.localizedValue = nil
-        self.subtitle = nil
+        self.hint = nil
         self.icon = icon
         self.color = color
     }
 
     var body: some View {
+        if let hint {
+            card
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(Text(verbatim: hint))
+                .helpOnMac(Text(verbatim: hint))
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading) {
             Label(title, systemImage: icon)
                 .font(.system(size: 10))
@@ -284,11 +297,6 @@ struct DetailCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-            }
-            if let subtitle {
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
