@@ -284,10 +284,12 @@ mares_iconhd_packet_fixed (mares_iconhd_device_t *device,
 	}
 
 	// Read the packet.
-	status = dc_iostream_read (device->iostream, answer, asize, NULL);
-	if (status != DC_STATUS_SUCCESS) {
-		ERROR (abstract->context, "Failed to receive the packet data.");
-		return status;
+	if (asize) {
+		status = dc_iostream_read (device->iostream, answer, asize, NULL);
+		if (status != DC_STATUS_SUCCESS) {
+			ERROR (abstract->context, "Failed to receive the packet data.");
+			return status;
+		}
 	}
 
 	// Receive the trailer byte.

@@ -6,14 +6,14 @@ This target is [libdivecomputer](https://github.com/libdivecomputer/libdivecompu
 
 | Field | Value |
 |---|---|
-| Upstream commit | `2f47aea81f7400c4d6236fd25d5b2c1ffc92c0fc` (2026-12-18, "Merge branch 'mingw-format'") |
+| Upstream commit | `39f9bac7ed4f9ea7368a1bd6ebc0a2b41588cdf3` (2026-12-20, "Change a zero length read/write into a no-op") |
 | Version (`version.h`) | 0.10.0 (upstream `0.10.0-devel`; the suffix is not used, see below) |
-| Previous snapshot | `1146b8d` (2026-12-10), synced on 2026-12-12; before it `e42de16` (2026-12-10), synced on 2026-12-10, `54d077e` (2026-11-26), synced on 2026-11-28, `0194f09` (2026-11-16), synced on 2026-11-20, `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
-| Synced on | 2026-12-18 |
+| Previous snapshot | `2f47aea` (2026-12-18), synced on 2026-12-18; before it `1146b8d` (2026-12-10), synced on 2026-12-12, `e42de16` (2026-12-10), synced on 2026-12-10, `54d077e` (2026-11-26), synced on 2026-11-28, `0194f09` (2026-11-16), synced on 2026-11-20, `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
+| Synced on | 2026-12-23 |
 
 ### Changes since the previous snapshot
 
-Cumulative since the libdc-swift snapshot `9e6c3c8`; the Halcyon Symbios rows (`e03cdf9` to `f531cae`) and `mingw-format` are the changes since `1146b8d`.
+Cumulative since the libdc-swift snapshot `9e6c3c8`; the rows from `4c140da` on are the changes since `2f47aea`.
 
 | Upstream commit | File | Change |
 |---|---|---|
@@ -38,14 +38,19 @@ Cumulative since the libdc-swift snapshot `9e6c3c8`; the Halcyon Symbios rows (`
 | `18348b1`, `2658745` | `src/halcyon_symbios_parser.c` | Halcyon Symbios: lookup helpers and a single gas mix array (enabled mixes first, so their indices stay stable). No output change |
 | `f531cae` | `src/halcyon_symbios_parser.c` | Halcyon Symbios: a gas mix changed during the dive (e.g. a buddy's gas) no longer fails the dive with "Gas mix changed"; the new mix is added and the old one retired. Its transmitter stays linked to the old mix, which the diver corrects by hand if needed (upstream's stated limitation). The retired mix stays in the list, so it becomes its own gas-only tank, and the transmitter tank keeps the whole dive's pressures while its usage window ends at the switch. A repeated configuration record reports a gas switch to that slot, so editing a gas not being breathed shows a switch to it until the next real switch (device behaviour not seen; before, such a dive failed) |
 | `mingw-format` (`8b95dd1`, `cb357f9`, `38ceecf`, `9418970`) | `src/platform.h`, `src/context-private.h`, `src/timer.h`, `include/libdivecomputer/datetime.h`, `bluetooth.h`, log strings of about 20 backends | Windows (MinGW/MSVC) format strings: `DC_PRINTF_SIZE` → `DC_FORMAT_SIZE`, `DC_ATTR_FORMAT_PRINTF` → `DC_ATTR_FORMAT(DC_FORMAT_PRINTF, …)`, `long long` on every platform for 64-bit types (unchanged on Apple). Log text only: no command, timeout, purge, retry or serial change. BlueDive's shim uses none of the renamed macros |
+| `4c140da` | `src/shearwater_predator_parser.c` | Shearwater: the dive's own model number (final record) is read before the O₂ sensor calibration instead of after it, and a PNF dive without a final record (log version 10 and later) takes it from its opening records. With a final record, the UTC offset (Teric / Tern / Perdix 3, `DiveParser.clockTime`) and the Teric tank serial fix are unchanged (the model was already set before they read it); only the Predator's ppO₂ calibration factor (× 2.2) now follows the dive's model rather than the model BlueDive passes to the parser (the Predator is not supported over BLE). The new reads come after the check that opening records 0–4 exist. No golden changed |
+| `c03ae52` | `src/shearwater_predator_parser.c` | Shearwater: extra `DEBUG` log lines (log version, firmware when the dive was recorded). Log text only |
+| `569d5a7` | `src/halcyon_symbios_parser.c` | Halcyon Symbios: the trim value is cast through `signed char`. The variable is unused (`DC_ATTR_UNUSED`): no output change |
+| `2029fe3` | `src/mares_iconhd.c` | Mares Icon HD family, fixed-size packets: no `dc_iostream_read` when the answer is 0 bytes (`CMD_SET_TIME`). Over BLE these models read through libdivecomputer's packet stream (`dc_packet_open`), which already returned at once for a 0-byte read, so the clock sync never reached `DCIOStream` (whose read callback refuses a 0-byte read) and is unchanged; the variable-packet models (Sirius family) never use this function. Serial transport only, which BlueDive does not use. No transport change for BlueDive; `DC_EVENT_DEVINFO` and the cancel checks are unchanged (L11) |
+| `39f9bac` | `src/serial_win32.c` | Windows serial: a zero-length read or write is a no-op. Excluded in `Package.swift` |
 
 Checked on the Halcyon Symbios BLE traces of a beta tester (5 distinct dives, 4 open circuit and 1 CCR, replayed through the old and new parser outside the repository): open-circuit dives report 1 gas instead of 8, the CCR dive its gas and its air diluent marked as diluent, and the gas switches are identical. The CCR dive has no rebreather record (no oxygen tank), so the oxygen supply rule (`DECISIONS.md` L10: always pure oxygen) is covered by `DiveImportMapperTests` only.
 
 No new backends, `DC_FAMILY_*`, descriptor rows, BLE filters, `DC_IOCTL_*`, `dc_sample_type_t` or `dc_field_type_t` members. No change to how a supported family reports its serial (`DC_EVENT_DEVINFO`).
 
-### Verification against upstream (2026-12-18)
+### Verification against upstream (2026-12-23)
 
-`diff -r` of this tree against a clone of upstream at `2f47aea`:
+`diff -r` of this tree against a clone of upstream at `39f9bac`:
 
 | Path | Result |
 |---|---|

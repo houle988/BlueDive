@@ -670,7 +670,7 @@ halcyon_symbios_parser_samples_foreach (dc_parser_t *abstract, dc_sample_callbac
 			sample.bearing = heading;
 			if (callback) callback(DC_SAMPLE_BEARING, &sample, userdata);
 		} else if (type == ID_TRIM) {
-			int DC_ATTR_UNUSED trim = (signed int) data[offset + 2];
+			int DC_ATTR_UNUSED trim = (signed char) data[offset + 2];
 		} else if (type == ID_GAS_CONFIG) {
 			unsigned int id = data[offset + 2];
 			unsigned int o2 = data[offset + 3];
