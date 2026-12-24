@@ -3,7 +3,7 @@ import DiveComputerKit
 import Testing
 @testable import BlueDive
 
-/// `DiveImportMapper` paths the parity fixtures (DiveImportMapperParityTests) do not reach:
+/// `DiveImportMapper` paths the real-dive fixtures (DiveImportMapperFixtureTests) do not reach:
 /// the computer-name fallbacks, the "Filter unused tanks" setting, and a merge into a dive
 /// the user has edited.
 @MainActor
@@ -14,6 +14,44 @@ struct DiveImportMapperTests {
                          weightUnit: String = "lb") -> DiveImportContext {
         DiveImportContext(deviceFamily: family, catalogComputerName: catalogName, connectedDeviceName: connectedName,
                           computerSerial: "00001234", filterUnusedTanks: filterUnusedTanks, importWeightUnit: weightUnit)
+    }
+
+    // MARK: Surface interval within one download
+
+    /// A dive's end for the next dive of the same download: the computer's dive time when it
+    /// reports one, else the last sample's.
+    @Test func aDownloadedDiveEndsAtTheComputersDiveTimeElseTheLastSample() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let reported = DiveData(number: 1, datetime: start, maxDepth: 18, avgDepth: 11, divetime: 2460,
+                                reportedDivetime: 2400, temperature: 12)
+        let unreported = DiveData(number: 1, datetime: start, maxDepth: 18, avgDepth: 11, divetime: 2460, temperature: 12)
+        #expect(DiveImportMapper.endTime(of: reported) == start.addingTimeInterval(2400))
+        #expect(DiveImportMapper.endTime(of: unreported) == start.addingTimeInterval(2460))
+    }
+
+    /// The surface interval from the previous dive of the download: whole minutes (seconds
+    /// dropped), days when over 24 h, and a repetitive dive below 24 h only.
+    @Test func theSurfaceIntervalComesFromThePreviousDiveOfTheDownload() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func dive(previousEnd: Date?) -> Dive {
+            let data = DiveData(number: 1, datetime: start, maxDepth: 18, avgDepth: 11, divetime: 2400, temperature: 12)
+            return DiveImportMapper.makeDive(from: data, diveNumber: 2, previousDiveEndTime: previousEnd,
+                                             diverName: "", context: context())
+        }
+        let shortGap = dive(previousEnd: start.addingTimeInterval(-(96 * 60 + 59)))   // 1 h 36 min 59 s
+        #expect(shortGap.surfaceInterval == "1h 36m")
+        #expect(shortGap.isRepetitiveDive)
+        let justUnderADay = dive(previousEnd: start.addingTimeInterval(-(1439 * 60)))
+        #expect(justUnderADay.surfaceInterval == "23h 59m")
+        #expect(justUnderADay.isRepetitiveDive)
+        let overADay = dive(previousEnd: start.addingTimeInterval(-(1440 * 60 + 5 * 60)))
+        #expect(overADay.surfaceInterval == "1d 0h 05m")
+        #expect(!overADay.isRepetitiveDive)
+        // No previous dive in the download, or one that ends after this start: no interval.
+        let first = dive(previousEnd: nil)
+        #expect(first.surfaceInterval == "0h 00m" && !first.isRepetitiveDive)
+        let overlapping = dive(previousEnd: start.addingTimeInterval(60))
+        #expect(overlapping.surfaceInterval == "0h 00m" && !overlapping.isRepetitiveDive)
     }
 
     /// An i300C-style dive: three configured gas mixes, only the first breathed, no tank data.
@@ -43,11 +81,11 @@ struct DiveImportMapperTests {
     @Test func newDiveTakesTheCatalogNameThenTheConnectedNameThenTheDefault() {
         let data = threeMixDive()
         let catalog = DiveImportMapper.makeDive(from: data, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                                context: context(catalogName: "Aqualung i300C", connectedName: "FH021857"))
+                                                context: context(catalogName: "Aqualung i300C", connectedName: "FH012345"))
         #expect(catalog.computerName == "Aqualung i300C")
         let connected = DiveImportMapper.makeDive(from: data, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                                  context: context(connectedName: "FH021857"))
-        #expect(connected.computerName == "FH021857")
+                                                  context: context(connectedName: "FH012345"))
+        #expect(connected.computerName == "FH012345")
         let unknown = DiveImportMapper.makeDive(from: data, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
                                                 context: context())
         #expect(unknown.computerName == NSLocalizedString("Dive Computer", bundle: Bundle.forAppLanguage(), value: "Dive Computer",
@@ -71,9 +109,9 @@ struct DiveImportMapperTests {
         dive.computerName = "My i300C"
         DiveImportMapper.merge(threeMixDive(), into: dive, context: context())
         #expect(dive.computerName == "My i300C")
-        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(connectedName: "FH021857"))
-        #expect(dive.computerName == "FH021857")
-        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(catalogName: "Aqualung i300C", connectedName: "FH021857"))
+        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(connectedName: "FH012345"))
+        #expect(dive.computerName == "FH012345")
+        DiveImportMapper.merge(threeMixDive(), into: dive, context: context(catalogName: "Aqualung i300C", connectedName: "FH012345"))
         #expect(dive.computerName == "Aqualung i300C")
     }
 
@@ -107,28 +145,114 @@ struct DiveImportMapperTests {
         #expect(dive.tanks.map(\.o2) == [0.32])
     }
 
-    /// A Halcyon Symbios-style dive: the 8 slots of the gas table, all reported whether enabled or
-    /// not, with the profile on the given slots (the parser reports the starting gas as a switch).
+    /// A Halcyon Symbios-style dive: its enabled gases only (libdivecomputer `e03cdf9` hides the
+    /// disabled slots of the gas table), with the profile on the given gases (the parser reports
+    /// the starting gas as a switch).
     private func symbiosDive(breathing slots: [Int]) -> DiveData {
         var data = DiveData(number: 1, datetime: Date(timeIntervalSince1970: 1_800_000_000),
                             maxDepth: 20, avgDepth: 12, divetime: 2700, reportedDivetime: 2700, temperature: 14)
-        data.gasMixes = [GasMix(helium: 0, oxygen: 0.30, nitrogen: 0.70, usage: .none)]
-            + Array(repeating: GasMix(helium: 0, oxygen: 0.21, nitrogen: 0.79, usage: .none), count: 7)
+        data.gasMixes = [GasMix(helium: 0, oxygen: 0.30, nitrogen: 0.70, usage: .none),
+                         GasMix(helium: 0, oxygen: 0.50, nitrogen: 0.50, usage: .none)]
         data.profile = slots.enumerated().map { ProfileSample(time: Double($0.offset * 600), depth: 10, currentGas: $0.element) }
             + [ProfileSample(time: 2700, depth: 0)]
         return data
     }
 
-    @Test func symbiosUnusedGasTableSlotsAreDroppedWhenTheSettingIsOn() {
-        let all = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                            context: context(family: .halcyonSymbios, filterUnusedTanks: false))
-        #expect(all.tanks.count == 8)
-        let used = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                             context: context(family: .halcyonSymbios, filterUnusedTanks: true))
-        #expect(used.tanks.map(\.o2) == [0.30])
-        let switched = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0, 2]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
-                                                 context: context(family: .halcyonSymbios, filterUnusedTanks: true))
-        #expect(switched.tanks.map(\.o2) == [0.30, 0.21])
+    /// The Symbios is no longer covered by Filter unused tanks: its parser already reports only
+    /// the enabled gases, so an enabled gas not breathed (a deco or bailout gas) is kept.
+    @Test func symbiosEnabledGasesAreKeptWhateverTheSetting() {
+        for filter in [false, true] {
+            let dive = DiveImportMapper.makeDive(from: symbiosDive(breathing: [0]), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                                 context: context(family: .halcyonSymbios, filterUnusedTanks: filter))
+            #expect(dive.tanks.map(\.o2) == [0.30, 0.50])
+        }
+    }
+
+    /// A Halcyon Symbios CCR dive as its parser reports it: an open-circuit (bailout) gas and a
+    /// diluent flagged `.diluent`, the oxygen supply from the rebreather record (flagged oxygen,
+    /// no gas mix) and a transmitter on the diluent. `oxygenMix` adds an enabled 100 % open-circuit gas.
+    private func symbiosCCRDive(oxygenMix: Bool = false) -> DiveData {
+        var data = DiveData(number: 1, datetime: Date(timeIntervalSince1970: 1_800_000_000),
+                            maxDepth: 30, avgDepth: 18, divetime: 3600, reportedDivetime: 3600, temperature: 10,
+                            diveMode: .closedCircuit)
+        data.gasMixes = [GasMix(helium: 0, oxygen: 0.32, nitrogen: 0.68, usage: .none),
+                         GasMix(helium: 0, oxygen: 0.21, nitrogen: 0.79, usage: .diluent)]
+            + (oxygenMix ? [GasMix(helium: 0, oxygen: 1.0, nitrogen: 0, usage: .none)] : [])
+        let unknown = Int(UInt32.max)    // DC_GASMIX_UNKNOWN
+        data.tanks = [DiveData.Tank(volume: 0, workingPressure: 0, beginPressure: 200, endPressure: 150, gasMix: unknown, usage: .oxygen),
+                      DiveData.Tank(volume: 0, workingPressure: 0, beginPressure: 200, endPressure: 140, gasMix: 1, usage: .none)]
+        data.profile = [ProfileSample(time: 0, depth: 0, currentGas: 1),
+                        ProfileSample(time: 1200, depth: 30),
+                        ProfileSample(time: 3600, depth: 0)]
+        return data
+    }
+
+    /// The Symbios oxygen supply is pure oxygen (DECISIONS.md L10),
+    /// never the bailout or diluent gas by position; the diluent transmitter takes the diluent's
+    /// flag and the bailout gas its own gas-only tank.
+    @Test func symbiosOxygenSupplyWithoutAnOxygenGasIsPureOxygen() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.map(\.o2) == [1.0, 0.21, 0.32])
+        #expect(dive.tanks.map(\.tankType) == ["O2", "Diluent", nil])
+        #expect(DiveImportMapper.templateDiveKind(for: .closedCircuit, tanks: dive.tanks) == .rebreatherWithFlaggedCylinders)
+    }
+
+    /// An enabled 100 % gas is an open-circuit oxygen bottle (the gas table has no oxygen slot):
+    /// it keeps its own tank, and the oxygen supply is still pure oxygen without a mix.
+    @Test func symbiosOxygenGasKeepsItsOwnTank() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(oxygenMix: true), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.map(\.o2) == [1.0, 0.21, 0.32, 1.0])
+        #expect(dive.tanks.map(\.tankType) == ["O2", "Diluent", nil, nil])
+    }
+
+    /// Another family's oxygen-flagged tank without a gas keeps the earlier tiers (only the
+    /// Symbios and flagged Shearwater CCR dives get pure oxygen): here the first gas in profile
+    /// order, the diluent.
+    @Test func otherFamiliesOxygenTankWithoutMixIsUnchanged() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .divesoftFreedom))
+        #expect(dive.tanks.first?.o2 == 0.21)
+    }
+
+    /// On a re-download the oxygen supply keeps a near-pure gas the user set; any other stored
+    /// gas (e.g. the bailout gas an earlier version put there by position) becomes pure oxygen.
+    @Test func symbiosOxygenSupplyMergeKeepsAUsersNearPureOxygen() {
+        let dive = DiveImportMapper.makeDive(from: symbiosCCRDive(), diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        var tanks = dive.tanks
+        tanks[0] = TankData(id: tanks[0].id, o2: 0.995, he: 0, tankType: tanks[0].tankType)
+        dive.tanks = tanks
+        DiveImportMapper.merge(symbiosCCRDive(), into: dive, context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.first?.o2 == 0.995)
+
+        tanks = dive.tanks
+        tanks[0] = TankData(id: tanks[0].id, o2: 0.32, he: 0, tankType: tanks[0].tankType)
+        dive.tanks = tanks
+        DiveImportMapper.merge(symbiosCCRDive(), into: dive, context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.first?.o2 == 1.0)
+    }
+
+    /// A Symbios dive stored before the parser hid the disabled gases (8 gas-only tanks) is
+    /// re-downloaded: the enabled gases keep their stored tanks (same id, the user's details),
+    /// and the hidden slots' tanks are gone.
+    @Test func symbiosRedownloadOverTheEightSlotDive() {
+        var old = symbiosDive(breathing: [0])
+        old.gasMixes = [GasMix(helium: 0, oxygen: 0.30, nitrogen: 0.70, usage: .none)]
+            + Array(repeating: GasMix(helium: 0, oxygen: 0.21, nitrogen: 0.79, usage: .none), count: 6)
+            + [GasMix(helium: 0, oxygen: 0.50, nitrogen: 0.50, usage: .none)]
+        let dive = DiveImportMapper.makeDive(from: old, diveNumber: 1, previousDiveEndTime: nil, diverName: "",
+                                             context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.count == 8)
+        var tanks = dive.tanks
+        tanks[0] = TankData(id: tanks[0].id, o2: 0.30, he: 0, volume: 11.1, tankMaterial: "Aluminum", tankType: "Single")
+        dive.tanks = tanks
+        let ids = (tanks[0].id, tanks[7].id)
+        DiveImportMapper.merge(symbiosDive(breathing: [0]), into: dive, context: context(family: .halcyonSymbios))
+        #expect(dive.tanks.map(\.o2) == [0.30, 0.50])
+        #expect(dive.tanks[0].id == ids.0 && dive.tanks[1].id == ids.1)
+        #expect(dive.tanks[0].volume == 11.1 && dive.tanks[0].tankMaterial == "Aluminum" && dive.tanks[0].tankType == "Single")
     }
 
     // MARK: Merge into an edited dive
@@ -803,5 +927,58 @@ struct DiveImportMapperTests {
         let pct = (0.98).formatted(.percent.locale(.current))
         #expect(TankData(o2: 0.98).gasDisplayName().contains(pct) && TankData(o2: 0.98).gasDisplayName().hasSuffix(")"))
         #expect(!TankData(o2: 1.0).gasDisplayName().contains("%"))
+    }
+}
+
+// MARK: - Deco state of a merged point
+
+extension DiveImportMapperTests {
+
+    /// Points of the same time are merged; an event point built earlier in the interval (here a
+    /// gas change) still has the previous sample's deco state, so the NDL, the ceiling and the
+    /// synthesized deco stop event come from the interval's own (last) point, as the TTS does.
+    @Test func mergedPointTakesTheDecoStateFromTheIntervalsOwnPoint() {
+        let profile = [
+            ProfileSample(time: 0, depth: 20, ndl: 600),
+            ProfileSample(time: 10, depth: 21, events: [.gasChange], ndl: 600, currentGas: 1),
+            ProfileSample(time: 10, depth: 21, decoStop: 6, decoTime: 60, tts: 300, currentGas: 1),
+            ProfileSample(time: 20, depth: 9, events: [.bookmark], decoStop: 6, decoTime: 60, tts: 300),
+            ProfileSample(time: 20, depth: 9, ndl: 300, tts: 60)
+        ]
+        let points = DiveImportMapper.consolidateProfilePoints(profile)
+        #expect(points.count == 3)
+
+        // Entering deco: the gas change's point still had the NDL.
+        #expect(points[1].ndl == nil)
+        #expect(points[1].ceilingDepth == 6)
+        #expect(points[1].ceilingTime == 1)
+        #expect(points[1].events.contains(.gasChange))
+        #expect(points[1].events.contains(.decoStop))
+
+        // Leaving deco: the bookmark's point still had the ceiling.
+        #expect(points[2].ndl == 5)
+        #expect(points[2].ceilingDepth == nil)
+        #expect(points[2].ceilingTime == nil)
+        #expect(points[2].events == [.bookmark])
+    }
+
+    /// A gas change arrives before its interval's depth and tank pressures (Shearwater): the
+    /// merged point keeps the interval's own readings, not the event point's stale ones.
+    @Test func mergedPointTakesItsReadingsFromTheIntervalsOwnPoint() {
+        let profile = [
+            ProfileSample(time: 0, depth: 30, temperature: 18, pressure: 121, pressures: [0: 79, 1: 121], cns: 10),
+            ProfileSample(time: 5, depth: 30, temperature: 18, pressure: 121, events: [.gasChange], currentGas: 1, cns: 10),
+            ProfileSample(time: 5, depth: 29, temperature: 17, pressure: 120, pressures: [0: 78, 1: 120],
+                          po2: 1.2, currentGas: 1, cns: 11)
+        ]
+        let points = DiveImportMapper.consolidateProfilePoints(profile)
+        #expect(points.count == 2)
+        #expect(points[1].events == [.gasChange])
+        #expect(points[1].tankPressures == [0: 78, 1: 120])
+        #expect(points[1].tankPressure == 78)
+        #expect(points[1].depth == 29)
+        #expect(points[1].temperature == 17)
+        #expect(points[1].cns == 11)
+        #expect(points[1].ppo2 == 1.2)
     }
 }

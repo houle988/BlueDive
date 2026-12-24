@@ -28,6 +28,10 @@ nonisolated struct StatisticsCSVRow: Sendable {
     var importUTCOffsetSeconds: Int? = nil
     /// `Dive.calendarDate`, the Trends chart's period; nil means `timestamp`.
     var calendarDate: Date? = nil
+    /// The heart rate the dive computer reported (`Dive.heartRateSummary(of:)`): set by the CSV
+    /// export only (the Trends chart, which shares `read`, does not decode the profiles for it);
+    /// nil when the dive has none.
+    var heartRate: HeartRateSummary? = nil
 }
 
 extension StatisticsCSVRow {
@@ -115,7 +119,11 @@ nonisolated enum StatisticsCSVExport {
                 row.waterTemperature.map { number($0, decimals: 1) } ?? "",
                 row.rmv.map { number($0, decimals: labels.rmvDecimals) } ?? "",
                 row.sac.map { number($0, decimals: 2) } ?? "",
-                row.rmv == nil ? "" : field(row.rmvIsEstimated ? labels.yes : labels.no)
+                row.rmv == nil ? "" : field(row.rmvIsEstimated ? labels.yes : labels.no),
+                // Average, lowest and highest heart rate (bpm), whole numbers; empty without one.
+                row.heartRate.map { number($0.average, decimals: 0) } ?? "",
+                row.heartRate.map { number($0.minimum, decimals: 0) } ?? "",
+                row.heartRate.map { number($0.maximum, decimals: 0) } ?? ""
             ]
             text += cells.joined(separator: ",") + "\r\n"
         }

@@ -44,7 +44,7 @@ struct WelcomeWizardView: View {
             title: "Search & Organize",
             subtitle: "Find any dive in seconds",
             features: [
-                Feature(icon: "line.3.horizontal.decrease.circle", color: .orange, title: "Search & Filters", description: "Search by site, buddy, country, or tag. Filter by year, depth, gas type, rating, and more."),
+                Feature(icon: "line.3.horizontal.decrease.circle", color: .orange, title: "Search & Filters", description: "Search by site, buddy, country, or tag. Filter by date, depth, gas type, rating, and more."),
                 Feature(icon: "arrow.triangle.merge", color: .indigo, title: "Merge Dives", description: "Combine duplicate dive entries into a single, complete record."),
                 Feature(icon: "fish", color: .teal, title: "Marine Sightings", description: "Log fish and marine life spotted during each dive."),
                 Feature(icon: "cloud.sun", color: .yellow, title: "Online Weather", description: "BlueDive can fill in the weather, air temperature and wind for a dive from its GPS coordinates, using Open-Meteo.", descriptionSuffix: "You can change this anytime in Settings → Online Services."),
@@ -60,7 +60,7 @@ struct WelcomeWizardView: View {
             features: [
                 Feature(icon: "wrench.and.screwdriver", color: .gray, title: "Equipment", description: "Track your gear with service dates and get automatic maintenance reminders."),
                 Feature(icon: "tray.2", color: .brown, title: "Gear Groups", description: "Organize equipment into groups — e.g. tropical kit, cold water setup."),
-                Feature(icon: "cylinder", color: .mint, title: "Tank Templates", description: "Save your favourite tank configurations for quick reuse."),
+                Feature(icon: "cylinder", color: .mint, title: "Tank Templates", description: "Save your tank setups with their gas mix, apply them to a dive's tanks, and fill the tanks of new Bluetooth dives."),
                 Feature(icon: "graduationcap", color: .blue, title: "Certifications", description: "Store diving certifications and get expiry alerts."),
                 Feature(icon: "shield", color: .green, title: "Diving Insurance", description: "Store your dive insurance policies and keep renewal dates at hand."),
             ]
@@ -85,7 +85,7 @@ struct WelcomeWizardView: View {
             features: [
                 Feature(icon: "icloud", color: .cyan, title: "iCloud Sync", description: "Your dives sync automatically across all your Apple devices."),
                 Feature(icon: "square.and.arrow.up", color: .indigo, title: "Export Anytime", description: "Export your logbook to XML, UDDF or PDF format whenever you need."),
-                Feature(icon: "rectangle.3.group", color: .blue, title: "Widgets", description: "Add BlueDive widgets to your Home Screen or desktop to start a new dive in one tap and see your dive count and diver stats."),
+                Feature(icon: "rectangle.3.group", color: .blue, title: "Widgets", description: "Add BlueDive widgets to your Home Screen or desktop to start a new dive in one tap and see your dive count, days since your last dive and diver stats."),
                 Feature(icon: "person.circle", color: .pink, title: "Diver Profile", description: "Keep your diver info, emergency contacts, and insurance details handy."),
                 Feature(icon: "gear", color: .gray, title: "Settings", description: "Choose your units (metric/imperial), appearance, language, and notification preferences."),
                 Feature(icon: "book", color: .blue, title: "Documentation", description: "Guides, tips, and reference material to help you get the most out of BlueDive.", url: wikiDocumentationURL),

@@ -27,7 +27,14 @@ struct AddGearView: View {
     @State private var showNextServiceDue = false
     @State private var gearNotes = ""
 
-    @State private var diverName = ""
+    @State private var diverName: String
+
+    /// `prefilledDiverName` starts the Diver field (the diver filter's diver); the user can
+    /// change or clear it. Set once here, not in `.onAppear`, which can run again while the
+    /// sheet is open and would refill a cleared field.
+    init(prefilledDiverName: String = "") {
+        _diverName = State(initialValue: prefilledDiverName)
+    }
 
     // Validation state
     @State private var showValidationError = false
@@ -88,7 +95,9 @@ struct AddGearView: View {
                     }
                 }
                 .padding()
+                .suggestionKeyboardSpace()
             }
+            .keepsSuggestionsAboveKeyboard(inScrollView: true)
             // Same background as the detail screens and the tabs.
             .background(AppBackground().ignoresSafeArea())
             .toolbar { toolbarContent }
@@ -697,6 +706,8 @@ struct GearAutocompleteField: View {
 
     @State private var showSuggestions = false
     @FocusState private var isFocused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
 
     private var filtered: [String] {
         guard !text.isEmpty else { return [] }
@@ -782,6 +793,8 @@ struct GearAutocompleteField: View {
                 .cornerRadius(10)
             }
         }
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: isFocused,
+                                         showsSuggestions: showSuggestions && !filtered.isEmpty, text: text)
     }
 }
 

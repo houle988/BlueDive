@@ -610,6 +610,10 @@ dc_serial_read (dc_iostream_t *abstract, void *data, size_t size, size_t *actual
 	dc_serial_t *device = (dc_serial_t *) abstract;
 	DWORD dwRead = 0;
 
+	if (size == 0) {
+		goto out;
+	}
+
 	OVERLAPPED overlapped = {0};
 	overlapped.hEvent = device->hReadWrite;
 
@@ -646,6 +650,10 @@ dc_serial_write (dc_iostream_t *abstract, const void *data, size_t size, size_t 
 	dc_status_t status = DC_STATUS_SUCCESS;
 	dc_serial_t *device = (dc_serial_t *) abstract;
 	DWORD dwWritten = 0;
+
+	if (size == 0) {
+		goto out;
+	}
 
 	OVERLAPPED overlapped = {0};
 	overlapped.hEvent = device->hReadWrite;

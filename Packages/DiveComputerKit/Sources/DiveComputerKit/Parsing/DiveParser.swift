@@ -58,6 +58,7 @@ public enum DiveParser {
             if diluents.isEmpty { oxygens = [] }
         }
         let accumulator = SampleAccumulator(setpointPerSample: setpointPerSample,
+                                            deepStopDepthIsCeiling: deepStopDepthIsCeiling(family),
                                             diluentIndices: diluents, oxygenIndices: oxygens)
 
         let unmanaged = Unmanaged.passUnretained(accumulator)
@@ -164,6 +165,13 @@ public enum DiveParser {
         case .shearwaterPetrel, .diveSystem, .mcleanExtreme: return true
         default: return false
         }
+    }
+
+    /// The family's deep stop depth is the computer's ceiling (Suunto EON Steel since
+    /// libdivecomputer `bc5582c`), so a deep stop with a depth is also a deco stop. Check a
+    /// family's parser before adding it: libdivecomputer's deco depth is often the stop's own.
+    static func deepStopDepthIsCeiling(_ family: DeviceFamily) -> Bool {
+        family == .suuntoEonSteel
     }
 
     /// Shearwater Petrel-family logs in the newer PNF format do not start with the

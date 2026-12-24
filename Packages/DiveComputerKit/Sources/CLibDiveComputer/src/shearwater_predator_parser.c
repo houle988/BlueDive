@@ -26,6 +26,7 @@
 
 #include "shearwater_predator.h"
 #include "shearwater_petrel.h"
+#include "shearwater_common.h"
 #include "context-private.h"
 #include "parser-private.h"
 #include "platform.h"
@@ -102,10 +103,6 @@
 #define NFIXED    10
 #define NTANKS    6
 #define NRECORDS  10
-
-#define PREDATOR 2
-#define PETREL   3
-#define TERIC    8
 
 #define GNSS_NOSAT    0
 #define GNSS_NOFIX    1
@@ -326,7 +323,8 @@ shearwater_predator_parser_get_datetime (dc_parser_t *abstract, dc_datetime_t *d
 	if (!dc_datetime_gmtime (datetime, ticks))
 		return DC_STATUS_DATAFORMAT;
 
-	if (parser->model == TERIC && parser->logversion >= 9 && parser->opening[5] != UNDEFINED) {
+	if ((parser->model == TERIC || parser->model == TERN || parser->model == PERDIX3) &&
+		parser->logversion >= 9 && parser->opening[5] != UNDEFINED) {
 		int utc_offset = (int) array_uint32_be (data + parser->opening[5] + 26);
 		int dst = data[parser->opening[5] + 30];
 		datetime->timezone = utc_offset * 60 + dst * 3600;
@@ -398,6 +396,7 @@ shearwater_predator_parser_cache (shearwater_predator_parser_t *parser)
 
 		// Log version
 		logversion = data[127];
+		DEBUG (abstract->context, "Version: %u", logversion);
 	}
 
 	// Default dive mode.
@@ -567,6 +566,7 @@ shearwater_predator_parser_cache (shearwater_predator_parser_t *parser)
 			} else if (type == LOG_RECORD_OPENING_4) {
 				// Log version
 				logversion = data[offset + 16];
+				DEBUG (abstract->context, "Version: %u", logversion);
 
 				// Air integration mode
 				if (logversion >= 7) {
@@ -660,6 +660,27 @@ shearwater_predator_parser_cache (shearwater_predator_parser_t *parser)
 		}
 	}
 
+	// Firmware version.
+	unsigned int firmware = bcd2dec (data[parser->opening[0] + 19]);
+	DEBUG (abstract->context, "Device: firmware=%u",
+		firmware);
+
+	// Get the correct model number.
+	if (parser->final != UNDEFINED) {
+		unsigned int model = data[parser->final + 13];
+		unsigned int serial = array_uint32_be (data + parser->final + 2);
+		unsigned int fw = bcd2dec (data[parser->final + 10]);
+		DEBUG (abstract->context, "Device: model=%u, serial=%u, firmware=%u",
+			model, serial, fw);
+		parser->model = model;
+	} else if (pnf && logversion >= 10) {
+		unsigned int model = data[parser->opening[2] + 17];
+		unsigned int serial = array_uint32_be (data + parser->opening[1] + 18);
+		DEBUG (abstract->context, "Device: model=%u, serial=%u",
+			model, serial);
+		parser->model = model;
+	}
+
 	// Cache sensor calibration for later use
 	unsigned int nsensors = 0, ndefaults = 0;
 	unsigned int base = parser->opening[3] + (pnf ? 6 : 86);
@@ -695,15 +716,6 @@ shearwater_predator_parser_cache (shearwater_predator_parser_t *parser)
 	// Get the dive mode from the header (if available).
 	if (logversion >= 8) {
 		divemode = data[parser->opening[4] + (pnf ? 1 : 112)];
-	}
-
-	// Get the correct model number from the final block.
-	if (parser->final != UNDEFINED) {
-		parser->model = data[parser->final + 13];
-		DEBUG (abstract->context, "Device: model=%u, serial=%u, firmware=%u",
-			data[parser->final + 13],
-			array_uint32_be (data + parser->final + 2),
-			bcd2dec (data[parser->final + 10]));
 	}
 
 	// Fix the Teric tank serial number.

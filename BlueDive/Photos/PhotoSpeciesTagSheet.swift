@@ -17,8 +17,6 @@ struct PhotoSpeciesTagSheet: View {
     /// Search results and whether the search matches a catalogue name, once per keystroke.
     @State private var candidates: [Species] = []
     @State private var searchMatchesCatalogue = false
-    /// Whether the search field has keyboard focus (`scrollsSpeciesSearchToTop`).
-    @State private var searchFocused = false
 
     private var tagged: [Species] {
         (photo.species ?? []).sorted { $0.commonName.localizedCaseInsensitiveCompare($1.commonName) == .orderedAscending }
@@ -42,82 +40,78 @@ struct PhotoSpeciesTagSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                groupedList {
-                    Section {
-                        if tagged.isEmpty {
-                            Text("No species on this photo yet.")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(tagged) { species in
-                                HStack(spacing: 12) {
-                                    speciesLabel(species)
-                                    Spacer()
-                                    Button {
-                                        untag(species)
-                                    } label: {
-                                        Image(systemName: "minus.circle.fill")
-                                            .symbolRenderingMode(.palette)
-                                            .foregroundStyle(.white, .red)
-                                            .font(.title3)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(Text(verbatim: String(format: NSLocalizedString("Remove %@ from this photo", bundle: .forAppLanguage(), value: "Remove %@ from this photo", comment: "Accessibility label: removes a species tag from a photo; %@ is the species name"), species.displayName)))
+            groupedList {
+                Section {
+                    if tagged.isEmpty {
+                        Text("No species on this photo yet.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(tagged) { species in
+                            HStack(spacing: 12) {
+                                speciesLabel(species)
+                                Spacer()
+                                Button {
+                                    untag(species)
+                                } label: {
+                                    Image(systemName: "minus.circle.fill")
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, .red)
+                                        .font(.title3)
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(verbatim: String(format: NSLocalizedString("Remove %@ from this photo", bundle: .forAppLanguage(), value: "Remove %@ from this photo", comment: "Accessibility label: removes a species tag from a photo; %@ is the species name"), species.displayName)))
                             }
                         }
-                    } header: {
-                        Text("On This Photo")
-                    } footer: {
-                        Text("Removing a species from the photo does not remove it from the dive's marine life.")
                     }
-
-                    Section {
-                        Toggle(isOn: $addToDive) {
-                            Text("Also add the species to this photo’s dive")
-                        }
-                        .fullWidthSwitch()
-                    }
-
-                    Section {
-                        SpeciesSearchField(text: $search, isFocused: $searchFocused)
-                            .id(SpeciesSearchField.scrollID)
-                        if !trimmedSearch.isEmpty, !searchMatchesCatalogue {
-                            Button {
-                                createAndTag(named: trimmedSearch)
-                            } label: {
-                                Label {
-                                    Text(verbatim: String(format: NSLocalizedString("Add “%@” to the catalogue", bundle: .forAppLanguage(), value: "Add “%@” to the catalogue", comment: "Creates a new catalogue species with the searched name and tags it on the photo"), trimmedSearch))
-                                } icon: {
-                                    Image(systemName: "plus.circle")
-                                }
-                                .accentLabelOnMac()
-                            }
-                            .listRowButton()
-                        }
-                        ForEach(candidates) { species in
-                            Button {
-                                tag(species)
-                            } label: {
-                                HStack(spacing: 12) {
-                                    speciesLabel(species)
-                                    Spacer()
-                                    Image(systemName: "plus.circle")
-                                        .foregroundStyle(.tint)
-                                        .accessibilityHidden(true)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .foregroundStyle(.primary)
-                            .listRowButton()
-                        }
-                    } header: {
-                        Text("Add a Species")
-                    }
+                } header: {
+                    Text("On This Photo")
+                } footer: {
+                    Text("Removing a species from the photo does not remove it from the dive's marine life.")
                 }
-                .scrollsSpeciesSearchToTop(proxy, searchText: trimmedSearch, isFocused: searchFocused,
-                                            hasRowsBelow: searchHasRowsBelow)
+
+                Section {
+                    Toggle(isOn: $addToDive) {
+                        Text("Also add the species to this photo’s dive")
+                    }
+                    .fullWidthSwitch()
+                }
+
+                Section {
+                    SpeciesSearchField(text: $search, hasRowsBelow: searchHasRowsBelow)
+                    if !trimmedSearch.isEmpty, !searchMatchesCatalogue {
+                        Button {
+                            createAndTag(named: trimmedSearch)
+                        } label: {
+                            Label {
+                                Text(verbatim: String(format: NSLocalizedString("Add “%@” to the catalogue", bundle: .forAppLanguage(), value: "Add “%@” to the catalogue", comment: "Creates a new catalogue species with the searched name and tags it on the photo"), trimmedSearch))
+                            } icon: {
+                                Image(systemName: "plus.circle")
+                            }
+                            .accentLabelOnMac()
+                        }
+                        .listRowButton()
+                    }
+                    ForEach(candidates) { species in
+                        Button {
+                            tag(species)
+                        } label: {
+                            HStack(spacing: 12) {
+                                speciesLabel(species)
+                                Spacer()
+                                Image(systemName: "plus.circle")
+                                    .foregroundStyle(.tint)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .foregroundStyle(.primary)
+                        .listRowButton()
+                    }
+                } header: {
+                    Text("Add a Species")
+                }
             }
+            .keepsSuggestionsAboveKeyboard()
             .task(id: catalogue.count) {
                 nameIndex = SpeciesNameIndex(catalogue: catalogue)
                 updateCandidates()

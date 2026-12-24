@@ -246,7 +246,9 @@ struct PDFDiveLogbook {
         let infoWidth = contentWidth * 0.38
         let siteDetailWidth = contentWidth - infoWidth - infoGap
         let siteDetailX = margin + infoWidth + infoGap
-        let topSectionMinH = max(fieldGridHeight(fieldCount: 8, columns: 2),
+        // Dive Information has 8 fields, 9 with a heart rate (see drawDiveInfo).
+        let diveInfoFieldCount = Dive.heartRateSummary(of: dive.profileSamples) == nil ? 8 : 9
+        let topSectionMinH = max(fieldGridHeight(fieldCount: diveInfoFieldCount, columns: 2),
                                  fieldGridHeight(fieldCount: 18, columns: 3))
         let infoY = drawDiveInfo(ctx: ctx, dive: dive, allDives: allDives, x: margin, y: y, width: infoWidth, tempUnit: tempUnit, minHeight: topSectionMinH)
         let siteDetailY = drawSiteDetails(ctx: ctx, dive: dive, x: siteDetailX, y: y, width: siteDetailWidth, minHeight: topSectionMinH)
@@ -382,7 +384,9 @@ struct PDFDiveLogbook {
 
         // Dive number badge (right-aligned)
         let diveNum = dive.diveNumber ?? (allDives.count - (allDives.firstIndex(where: { $0.id == dive.id }) ?? 0))
-        let badgeText = String(format: NSLocalizedString("DIVE #%lld", bundle: loc, comment: ""), diveNum)
+        let badgeText = String(format: NSLocalizedString("DIVE #%@", bundle: loc, value: "DIVE #%@",
+                                                         comment: "PDF logbook: dive number badge; the number has the region's grouping separator"),
+                               Double(diveNum).localizedString(decimals: 0))
 
         let badgeAttrs: [NSAttributedString.Key: Any] = [
             .font: boldFont(size: 11),
@@ -485,14 +489,11 @@ struct PDFDiveLogbook {
 
         // Find the trip this dive belongs to
         let tripStr: String = {
-            let trips = TripBuilder.buildTrips(from: allDives)
-            if let trip = trips.first(where: { $0.dives.contains(where: { $0.id == dive.id }) }) {
-                return trip.name
-            }
-            return "—"
+            // allDives is newest first (DiveStore.currentDives): only this dive's trip is grouped.
+            TripBuilder.trip(containing: dive, newestFirst: allDives)?.name ?? "—"
         }()
 
-        let fields: [Field] = [
+        var fields: [Field] = [
             (NSLocalizedString("Date", bundle: loc, comment: ""),        dateStr,       accentCyan),
             (NSLocalizedString("Time", bundle: loc, comment: ""),        timeStr,       accentCyan),
             (NSLocalizedString("Max Temp", bundle: loc, comment: ""),    dive.displayMaxTemperature.map { "\(Int($0.rounded()))\(tempUnit.symbol)" } ?? "—", accentRed),
@@ -502,6 +503,16 @@ struct PDFDiveLogbook {
             (NSLocalizedString("Dive Type", bundle: loc, comment: ""),   dive.primaryDiveType ?? "—", accentPurple),
             (NSLocalizedString("Trip", bundle: loc, comment: ""),        tripStr,       accentTeal),
         ]
+        // Heart rate the dive computer reported (a heart rate belt), as on the dive page: the
+        // average of its readings, then the lowest and highest. Only for dives that have one.
+        if let heartRate = Dive.heartRateSummary(of: dive.profileSamples) {
+            fields.append((NSLocalizedString("Heart Rate", bundle: loc, value: "Heart Rate", comment: "PDF logbook Dive Information field: heart rate the dive computer reported"),
+                           String(format: NSLocalizedString("%@ bpm (%@–%@)", bundle: loc, value: "%@ bpm (%@–%@)", comment: "Overview stats tile and PDF Dive Information value: the average heart rate the dive computer reported, in beats per minute, then the lowest and highest readings in parentheses, e.g. '108 bpm (90–127)'"),
+                                  heartRate.average.localizedString(decimals: 0),
+                                  heartRate.minimum.localizedString(decimals: 0),
+                                  heartRate.maximum.localizedString(decimals: 0)),
+                           accentPink))
+        }
 
         return drawFieldGrid(ctx: ctx, title: NSLocalizedString("DIVE INFORMATION", bundle: loc, comment: ""), titleColor: accentCyan,
                              fields: fields, columns: 2, x: x, y: y, width: width, minHeight: minHeight)
@@ -1126,7 +1137,7 @@ struct PDFDiveLogbook {
         let weightsStr: String = dive.weights.map {
             UserPreferences.shared.weightUnit.formatted($0, from: dive.storedWeightUnit)
         } ?? "—"
-        let serialStr = dive.computerSerialNumber.flatMap { $0.isEmpty ? nil : $0.uppercased() } ?? "—"
+        let serialStr = dive.displayComputerSerial() ?? "—"
 
         let fields: [Field] = [
             (NSLocalizedString("Max Depth", bundle: loc, comment: ""),        maxDepthStr,   accentBlue),
@@ -1231,25 +1242,13 @@ struct PDFDiveLogbook {
         // Algorithm (strip GF values since they are shown separately in GF Low/High)
         let algoStr: String = {
             guard let raw = dive.decompressionAlgorithm, !raw.isEmpty else { return "—" }
-            let pattern = #"\s*GF\s*\d+/\d+"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return raw }
-            let ns = raw as NSString
-            let cleaned = regex.stringByReplacingMatches(in: raw, range: NSRange(location: 0, length: ns.length), withTemplate: "")
-                .trimmingCharacters(in: .whitespaces)
-            return cleaned.isEmpty ? raw : cleaned
+            return Dive.algorithmRemovingGradientFactors(raw)
         }()
 
         // GF values extracted from the raw algorithm string (e.g. "ZHL-16C GF 40/85")
         let gfStr: String = {
-            guard let raw = dive.decompressionAlgorithm, !raw.isEmpty else { return "—" }
-            let pattern = #"GF\s*(\d+)/(\d+)"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return "—" }
-            let ns = raw as NSString
-            let results = regex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
-            guard let match = results.first, match.numberOfRanges == 3 else { return "—" }
-            let low = ns.substring(with: match.range(at: 1))
-            let high = ns.substring(with: match.range(at: 2))
-            return "\(low)/\(high)"
+            guard let gf = dive.recordedGradientFactors else { return "—" }
+            return "\(gf.low)/\(gf.high)"
         }()
 
         // Oxygen exposure (`exposure`, `multiDay`): calculated from the profiles with NOAA's

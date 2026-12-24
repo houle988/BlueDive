@@ -155,6 +155,7 @@ extension BluetoothScannerView {
                             computerName: device.computerName,
                             iconName: device.iconName,
                             serial: device.serial,
+                            family: device.family,
                             lastSynced: device.updatedAt,
                             diverName: diverNames[device.serial.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()],
                             isBackup: device.isEffectiveBackup,
@@ -431,6 +432,8 @@ extension BluetoothScannerView {
                 detectedName: DeviceCatalog.displayName(forAdvertisedName: peripheral.name ?? "Unknown"),
                 currentOverride: modelOverrides[peripheral.identifier.uuidString],
                 onSelect: { model in
+                    // The user's pick, no longer a temporary seed override.
+                    seededOverrideUUIDs.remove(peripheral.identifier.uuidString)
                     if let model = model {
                         modelOverrides[peripheral.identifier.uuidString] = model
                     } else {
@@ -463,11 +466,16 @@ extension BluetoothScannerView {
         // read (a protocol error, or a timeout after some dives). `isPartialSync` is set only when
         // dives were downloaded, so a sync with nothing new never shows it.
         let showsPartialWarning = isPartialSync
+        let showsTemplateFill = templateFilledTankCount > 0
         let showsDetails = showsImported || showsMerged || showsSkipped || showsCutoff || showsCutoffExplanation
+            || showsTemplateFill
             || cutoffStopDate != nil || showsPartialWarning
 
+        // Read so a cleared cache redraws the screen (the cache itself is not observed).
+        _ = syncedResultsVersion
+
         return Form {
-            // First: the screen's only question, and it is asked once.
+            // First: the weather question, asked once.
             if let weatherFetchStatus {
                 Section {
                     weatherFetchStatusView(weatherFetchStatus)
@@ -480,11 +488,17 @@ extension BluetoothScannerView {
                 }
             }
 
+            // Then the dive computer: who its dives are saved for, and the offer to add it to
+            // Equipment when it is not there yet.
+            if let syncedComputer {
+                computerCardSection(syncedComputer)
+            }
+
             if !dives.isEmpty {
                 let hiddenCount = syncedDives.count - Self.syncedDiveListLimit
                 Section {
                     ForEach(dives) { item in
-                        SyncedDiveRow(dive: item.dive, isNew: item.isNew)
+                        SyncedDiveRow(item: item)
                     }
                 } header: {
                     HStack {
@@ -516,6 +530,9 @@ extension BluetoothScannerView {
                     if showsCutoff {
                         detailRow(cutoffCountText(cutoffFilteredCount), systemImage: "calendar.badge.minus", color: .orange)
                     }
+                    if showsTemplateFill {
+                        detailRow(templateFilledCountText(templateFilledTankCount), systemImage: "cylinder", color: .orange)
+                    }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if showsCutoffExplanation, let cutoffAppliedDate {
@@ -537,6 +554,10 @@ extension BluetoothScannerView {
             }
         }
         .formStyle(.grouped)
+        // A dive edited, moved or deleted (here or on another device) changes the summaries.
+        .onChange(of: store.cachedSummaries) { _, _ in invalidateSyncedResults() }
+        // The rows keep the depth converted to the unit shown.
+        .onChange(of: UserPreferences.shared.depthUnit) { _, _ in invalidateSyncedResults() }
     }
 
     private func detailRow(_ text: String, systemImage: String, color: Color) -> some View {
@@ -555,11 +576,232 @@ extension BluetoothScannerView {
     /// The listed synced dives still in the logbook, newest first (`syncedDives` is stored
     /// sorted), so a redraw resolves at most `syncedDiveListLimit` dives.
     private var resolvedSyncedDives: [SyncedDiveItem] {
-        syncedDives.prefix(Self.syncedDiveListLimit).compactMap { entry -> SyncedDiveItem? in
-            // Re-checked: the dive may have been deleted (here or on another device) meanwhile.
-            guard let dive = modelContext.model(for: entry.id) as? Dive,
-                  !dive.isDeleted, dive.modelContext != nil else { return nil }
-            return SyncedDiveItem(dive: dive, isNew: entry.isNew)
+        // Values only: a dive deleted since the fetch is left out at the next summary change,
+        // which clears the cache; no `Dive` is kept between redraws.
+        if let cached = syncedResultsCache.items { return cached }
+        // Fetched by identifier: a dive deleted meanwhile (here or on another device) is simply
+        // not found, where `model(for:)` could return a fault for its deleted row.
+        let entries = Array(syncedDives.prefix(Self.syncedDiveListLimit))
+        let byID = Dictionary(fetchDives(withIDs: entries.map(\.id)).map { ($0.persistentModelID, $0) },
+                              uniquingKeysWith: { first, _ in first })
+        let items = entries.compactMap { entry in
+            byID[entry.id].map { SyncedDiveItem(dive: $0, isNew: entry.isNew) }
+        }
+        syncedResultsCache.items = items
+        return items
+    }
+
+    /// How many of the card's new dives are still in the logbook without a diver (the button's
+    /// count), fetched once until the cache is cleared.
+    private func pendingNewDiveCount(of computer: SyncedComputer) -> Int {
+        if let cached = syncedResultsCache.pendingCount { return cached }
+        let count = unassignedNewDives(of: computer).count
+        syncedResultsCache.pendingCount = count
+        return count
+    }
+
+    // MARK: - Dive Computer Card
+
+    /// The dive computer of the last import (issue #162). A computer that is not in Equipment
+    /// gets its dives saved without a diver, which a diver filter then hides: the card offers to
+    /// add it to Equipment with a diver, so its next downloads are saved for that diver, and to
+    /// save this download's new dives for that diver too. Otherwise one line says who the dives
+    /// are saved for, or that the computer has no diver in Equipment.
+    @ViewBuilder
+    private func computerCardSection(_ computer: SyncedComputer) -> some View {
+        if let computerCardResult {
+            Section {
+                detailRow(computerCardResultText(computerCardResult), systemImage: "checkmark.circle.fill", color: .green)
+            } header: {
+                Text("Dive Computer")
+            }
+        } else if !computer.diverName.isEmpty {
+            Section {
+                detailRow(String(format: NSLocalizedString("Dives from this dive computer are saved for %@.", bundle: .forAppLanguage(), value: "Dives from this dive computer are saved for %@.", comment: "Bluetooth sync results, Dive Computer card: the dive computer is in Equipment with a diver, so its new dives were saved for that diver. %@ is the diver's name."), computer.diverName),
+                          systemImage: "person.fill", color: .cyan)
+            } header: {
+                Text("Dive Computer")
+            }
+        } else {
+            switch equipmentComputerStatus(forSerial: computer.storedSerial,
+                                           computers: gearComputers.map { ($0.serialNumber, $0.diverName) }) {
+            case .notInEquipment:
+                addComputerSection(computer)
+            case .noDiver:
+                Section {
+                    detailRow(NSLocalizedString("This dive computer has no diver in Equipment, so its dives are saved without a diver.", bundle: .forAppLanguage(), value: "This dive computer has no diver in Equipment, so its dives are saved without a diver.", comment: "Bluetooth sync results, Dive Computer card: the dive computer is in Equipment but without a diver, so its dives (downloaded now or before) are saved without a diver."),
+                              systemImage: "person.slash", color: .orange)
+                } header: {
+                    Text("Dive Computer")
+                }
+            case .conflictingDivers:
+                Section {
+                    detailRow(NSLocalizedString("Several dive computers in Equipment have this serial number with different divers, so its dives are saved without a diver. Keep one diver for this serial number in Equipment.", bundle: .forAppLanguage(), value: "Several dive computers in Equipment have this serial number with different divers, so its dives are saved without a diver. Keep one diver for this serial number in Equipment.", comment: "Bluetooth sync results, Dive Computer card: several Equipment computers share the downloaded computer's serial number with different divers, so no diver could be chosen for its dives."),
+                              systemImage: "person.2.slash", color: .orange)
+                } header: {
+                    Text("Dive Computer")
+                }
+            case .diver(let diver):
+                // Added to Equipment elsewhere (another device) since the import: the dives the
+                // import saved without a diver can still be saved for that diver.
+                equipmentDiverSection(computer, diver: diver)
+            }
+        }
+    }
+
+    /// The card for a computer added to Equipment with a diver after the import (on another
+    /// device): who its next dives are saved for and, while some of this download's new dives are
+    /// still without a diver, a button saving them for that diver.
+    @ViewBuilder
+    private func equipmentDiverSection(_ computer: SyncedComputer, diver: String) -> some View {
+        let pendingCount = pendingNewDiveCount(of: computer)
+        Section {
+            if pendingCount == 0 {
+                detailRow(String(format: NSLocalizedString("Dives from this dive computer are saved for %@.", bundle: .forAppLanguage(), value: "Dives from this dive computer are saved for %@.", comment: "Bluetooth sync results, Dive Computer card: the dive computer is in Equipment with a diver, so its new dives were saved for that diver. %@ is the diver's name."), diver),
+                          systemImage: "person.fill", color: .cyan)
+            } else {
+                detailRow(String(format: NSLocalizedString("This dive computer was added to Equipment for %@ after its new dives were saved without a diver.", bundle: .forAppLanguage(), value: "This dive computer was added to Equipment for %@ after its new dives were saved without a diver.", comment: "Bluetooth sync results, Dive Computer card: the dive computer was added to Equipment with a diver (on another device) after the import saved its dives without a diver. %@ is the diver's name."), diver),
+                          systemImage: "person.slash", color: .orange)
+                VStack(spacing: 8) {
+                    if let computerCardError {
+                        Text(verbatim: computerCardError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                    }
+                    Button {
+                        saveSyncedDivesForEquipmentDiver(diver)
+                    } label: {
+                        Label {
+                            Text(verbatim: addComputerButtonTitle(diver: diver, newDiveCount: pendingCount))
+                        } icon: {
+                            Image(systemName: "person.crop.circle.badge.checkmark")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        } header: {
+            Text("Dive Computer")
+        }
+    }
+
+    /// The offer to add a dive computer that is not in Equipment, laid out like Move to Diver:
+    /// one row per known diver and a field for a new one, then one button that says what it
+    /// does. The computer is added with its name, serial (in the form the computer shows, which
+    /// still matches the stored one), manufacturer and model (see `addSyncedComputerToEquipment`);
+    /// its other fields are filled in Equipment.
+    @ViewBuilder
+    private func addComputerSection(_ computer: SyncedComputer) -> some View {
+        let diver = syncedComputerDiver
+        // A diver filter or diver names in use: the dives may be hidden, so say why. A new
+        // logbook without any diver gets the suggestion only.
+        let diversInUse = !selectedDiver.trimmingCharacters(in: .whitespaces).isEmpty || !store.cachedUniqueDivers.isEmpty
+        let typesNewDiver = !computerNewDiverName.trimmingCharacters(in: .whitespaces).isEmpty
+
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: syncedComputerDisplayName(computer))
+                    .font(.headline)
+                Group {
+                    if computer.newDiveIDs.isEmpty {
+                        // Nothing new downloaded: the button adds the computer only, so its
+                        // earlier dives keep no diver; say where they are moved (with or without
+                        // divers in use).
+                        Text("This dive computer isn't in Equipment, so its dives are saved without a diver. Adding it saves its next downloads for a diver; use Edit Multiple Dives to move its earlier dives.", comment: "Bluetooth sync results, Dive Computer card, after a sync with no new dive: the dive computer is not in Equipment, so its dives have no diver. Adding it only affects the next downloads; the dives already in the logbook are moved with Edit Multiple Dives (the Dives tab's menu).")
+                    } else if diversInUse {
+                        Text("This dive computer isn't in Equipment, so its dives were saved without a diver.", comment: "Bluetooth sync results, Dive Computer card: the dive computer is not in Equipment, so the downloaded dives have no diver (and a diver filter may hide them).")
+                    } else {
+                        Text("Add this dive computer to Equipment to save its dives under your name.", comment: "Bluetooth sync results, Dive Computer card, for a logbook without any diver yet: suggests adding the dive computer to Equipment with the user's name.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Dive Computer")
+        }
+
+        Section {
+            ForEach(store.cachedUniqueDivers, id: \.self) { name in
+                DiverChoiceRow(icon: "person", iconColor: .cyan,
+                               isSelected: !typesNewDiver && computerDiverName == name) {
+                    computerDiverName = name
+                    computerNewDiverName = ""
+                } title: {
+                    Text(verbatim: name)
+                }
+            }
+            MenuTextField(label: "Diver name", text: $computerNewDiverName, icon: "person.badge.plus", color: .green)
+                .autocorrectionDisabled()
+                .platformTextInputAutocapitalization(.capitalizeWords)
+        } header: {
+            Text("Choose a Diver")
+        }
+
+        Section {
+            VStack(spacing: 8) {
+                if let computerCardError {
+                    Text(verbatim: computerCardError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                }
+                Button {
+                    addSyncedComputerToEquipment()
+                } label: {
+                    Label {
+                        Text(verbatim: addComputerButtonTitle(diver: diver, newDiveCount: pendingNewDiveCount(of: computer)))
+                    } icon: {
+                        Image(systemName: "person.crop.circle.badge.checkmark")
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(diver.isEmpty)
+            }
+            .frame(maxWidth: .infinity)
+        } footer: {
+            if !diver.isEmpty {
+                Text(verbatim: String(format: NSLocalizedString("The dive computer is added to Equipment for %@, so its next downloads are saved for this diver too.", bundle: .forAppLanguage(), value: "The dive computer is added to Equipment for %@, so its next downloads are saved for this diver too.", comment: "Footer under the button of the Bluetooth sync results' Dive Computer card: what the button also does. %@ is the diver's name."), diver))
+            }
+        }
+    }
+
+    /// The card's button: what it does, with the diver chosen ("Add to Equipment" until one is).
+    private func addComputerButtonTitle(diver: String, newDiveCount: Int) -> String {
+        guard !diver.isEmpty else {
+            return NSLocalizedString("Add to Equipment", bundle: .forAppLanguage(), value: "Add to Equipment", comment: "Button of the Bluetooth sync results' Dive Computer card, disabled until a diver is chosen.")
+        }
+        switch newDiveCount {
+        case 0:
+            return String(format: NSLocalizedString("Add to Equipment for %@", bundle: .forAppLanguage(), value: "Add to Equipment for %@", comment: "Button of the Bluetooth sync results' Dive Computer card when the download added no new dive: adds the dive computer to Equipment for the diver. %@ is the diver's name."), diver)
+        case 1:
+            return String(format: NSLocalizedString("Save the Dive for %@", bundle: .forAppLanguage(), value: "Save the Dive for %@", comment: "Button of the Bluetooth sync results' Dive Computer card: saves the one dive just downloaded for the diver and adds the dive computer to Equipment for them. %@ is the diver's name."), diver)
+        default:
+            return String(format: NSLocalizedString("Save the %1$@ Dives for %2$@", bundle: .forAppLanguage(), value: "Save the %1$@ Dives for %2$@", comment: "Button of the Bluetooth sync results' Dive Computer card: saves the dives just downloaded for the diver and adds the dive computer to Equipment for them. %1$@ is the locale-formatted number of dives (2 or more), %2$@ is the diver's name."), Double(newDiveCount).localizedString(decimals: 0), diver)
+        }
+    }
+
+    /// What the Dive Computer card did, shown in its place.
+    private func computerCardResultText(_ result: ComputerCardResult) -> String {
+        guard result.addedToEquipment else {
+            // Only the dives were saved (the computer was added to Equipment elsewhere).
+            return result.savedDiveCount == 1
+                ? String(format: NSLocalizedString("The new dive was saved for %@.", bundle: .forAppLanguage(), value: "The new dive was saved for %@.", comment: "Bluetooth sync results, Dive Computer card: the one dive just downloaded was also saved for the diver. %@ is the diver's name."), result.diverName)
+                : String(format: NSLocalizedString("%1$@ new dives were saved for %2$@.", bundle: .forAppLanguage(), value: "%1$@ new dives were saved for %2$@.", comment: "Bluetooth sync results, Dive Computer card: the dives just downloaded were also saved for the diver. %1$@ is the locale-formatted number of dives (2 or more), %2$@ is the diver's name."), Double(result.savedDiveCount).localizedString(decimals: 0), result.diverName)
+        }
+        let added = String(format: NSLocalizedString("Added to Equipment for %@: its next downloads will be saved for this diver.", bundle: .forAppLanguage(), value: "Added to Equipment for %@: its next downloads will be saved for this diver.", comment: "Bluetooth sync results, Dive Computer card: the dive computer was added to Equipment with a diver. %@ is the diver's name."), result.diverName)
+        switch result.savedDiveCount {
+        case 0 where syncedComputer?.newDiveIDs.isEmpty ?? false:
+            // Nothing new downloaded: the earlier dives keep no diver until moved.
+            return added + " " + String(format: NSLocalizedString("To move its earlier dives to %@, use Edit Multiple Dives.", bundle: .forAppLanguage(), value: "To move its earlier dives to %@, use Edit Multiple Dives.", comment: "Bluetooth sync results, Dive Computer card, after adding the dive computer to Equipment from a sync with no new dive: its dives already in the logbook keep no diver; Edit Multiple Dives (the Dives tab's menu) moves them. %@ is the diver's name."), result.diverName)
+        case 0:
+            return added
+        case 1:
+            return added + " " + String(format: NSLocalizedString("The new dive was saved for %@.", bundle: .forAppLanguage(), value: "The new dive was saved for %@.", comment: "Bluetooth sync results, Dive Computer card: the one dive just downloaded was also saved for the diver. %@ is the diver's name."), result.diverName)
+        default:
+            return added + " " + String(format: NSLocalizedString("%1$@ new dives were saved for %2$@.", bundle: .forAppLanguage(), value: "%1$@ new dives were saved for %2$@.", comment: "Bluetooth sync results, Dive Computer card: the dives just downloaded were also saved for the diver. %1$@ is the locale-formatted number of dives (2 or more), %2$@ is the diver's name."), Double(result.savedDiveCount).localizedString(decimals: 0), result.diverName)
         }
     }
 
@@ -994,6 +1236,13 @@ extension BluetoothScannerView {
     // %@ + localizedString, not %lld + a raw Int: a dive count can reach four digits and must
     // carry the OS region's thousands separator per the Number Formatting rule.
 
+    /// Tanks of the new dives filled from the tank templates set to Match on Bluetooth import.
+    private func templateFilledCountText(_ count: Int) -> String {
+        count == 1
+            ? NSLocalizedString("1 tank filled from a tank template", bundle: .forAppLanguage(), value: "1 tank filled from a tank template", comment: "Bluetooth sync results: exactly one tank of the new dives got its empty size, working pressure, material or format from a tank template (templates set to Match on Bluetooth import).")
+            : String(format: NSLocalizedString("%@ tanks filled from tank templates", bundle: .forAppLanguage(), value: "%@ tanks filled from tank templates", comment: "Bluetooth sync results: how many tanks of the new dives got their empty size, working pressure, material or format from a tank template (templates set to Match on Bluetooth import). %@ is the locale-formatted tank count."), Double(count).localizedString(decimals: 0))
+    }
+
     /// "Added", not "imported": an updated dive is imported too, so "imported" would read as the total.
     private func importedCountText(_ count: Int) -> String {
         count == 1
@@ -1031,10 +1280,45 @@ extension BluetoothScannerView {
 
 }
 
-/// A synced dive resolved for display on the completed screen (built on each render, never
-/// stored in @State).
-private struct SyncedDiveItem: Identifiable {
-    let dive: Dive
+/// A synced dive's values shown on the completed screen, read once from the `Dive` (through its
+/// display helpers) so no model object is kept between redraws. Kept only in
+/// `SyncedResultsCache`, which is cleared whenever the dives or the depth unit may have changed.
+struct SyncedDiveItem: Identifiable {
+    let id: PersistentIdentifier
     let isNew: Bool
-    var id: PersistentIdentifier { dive.persistentModelID }
+    let diveNumber: Int?
+    let timestamp: Date
+    let importTimeZone: TimeZone
+    let siteName: String
+    /// In the user's depth unit (`Dive.displayMaxDepth`).
+    let displayMaxDepth: Double
+    let formattedDuration: String
+
+    @MainActor
+    init(dive: Dive, isNew: Bool) {
+        id = dive.persistentModelID
+        self.isNew = isNew
+        diveNumber = dive.diveNumber
+        timestamp = dive.timestamp
+        importTimeZone = dive.importTimeZone
+        siteName = dive.siteName
+        displayMaxDepth = dive.displayMaxDepth
+        formattedDuration = dive.formattedDuration
+    }
+}
+
+/// The completed screen's values that need a fetch: the synced dives listed and the Dive Computer
+/// card's count of new dives still without a diver. Not observed: filled while the body is
+/// computed, so a redraw that changes nothing (typing a diver name) fetches nothing, and cleared
+/// (`invalidate`) whenever the dives may have changed (a summary change, a new sync, the card's
+/// save).
+@MainActor
+final class SyncedResultsCache {
+    var items: [SyncedDiveItem]?
+    var pendingCount: Int?
+
+    func invalidate() {
+        items = nil
+        pendingCount = nil
+    }
 }

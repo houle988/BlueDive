@@ -121,8 +121,7 @@ final class DiveStore {
     // MARK: - Filter / Search / Sort State
     var searchText: String = ""
     var showFilterSheet: Bool = false
-    var filterYear: Int? = nil
-    var filterYearNegate: Bool = false
+    var filterDateRange = DiveDateRange()
     var filterGasType: String? = nil
     var filterGasTypeNegate: Bool = false
     var filterMinDepth: Double = 0
@@ -321,7 +320,7 @@ final class DiveStore {
 
     var activeFilterCount: Int {
         var count = 0
-        if filterYear != nil                        { count += 1 }
+        if filterDateRange.isActive                 { count += 1 }
         if filterGasType != nil                     { count += 1 }
         if filterMinDepth > 0 || filterMaxDepth > 0 { count += 1 }
         if filterMinRating > 0                      { count += 1 }
@@ -338,8 +337,7 @@ final class DiveStore {
     // Resets only the filter criteria — sort order is a durable, persisted preference
     // and is deliberately left untouched here.
     func resetFilters() {
-        filterYear           = nil
-        filterYearNegate     = false
+        filterDateRange      = DiveDateRange()
         filterGasType        = nil
         filterGasTypeNegate  = false
         filterMinDepth       = 0
@@ -397,6 +395,27 @@ final class DiveStore {
         // Same synchronous bypass as commit(.list) — avoids the debounce-cancellation race
         // where a @Query re-delivery kills the pending debounced rebuild before it runs.
         rebuildFromLatestQueryDelivery()
+    }
+
+    /// Badge refresh for several dives at once, after their sightings were added or removed
+    /// here (Marine Life's Delete Species and Sightings, Delete Sightings). One pass for any
+    /// number of dives, unlike a `.rowBadges` commit per dive (each scans every summary, and
+    /// re-filters the whole list while a marine-life filter is on). Not `commitListRebuild()`:
+    /// a full rebuild re-reads fish names only when dive membership changed, so the rows would
+    /// keep the deleted names. Marine Life recomputes (`sightingsVersion`) in every case.
+    func commitBadges(for diveIDs: Set<UUID>) {
+        let listed = diveIDs.filter { diveByID[$0] != nil }
+        sightingsVersion &+= 1
+        guard !listed.isEmpty else { return }
+        refreshBadgeCaches(for: listed, photos: [])
+        patchSummaries(for: listed, badgesFromCaches: listed)
+        if filterMarineLife.isEmpty {
+            rederiveFilteredSummaries()
+        } else {
+            rebuildFilteredDives(dives: dives, selectedDiver: cachedSelectedDiver)
+        }
+        if showFilterSheet { rebuildFilterOptions() }
+        scheduleAggregation(updateFishCaches: true)
     }
 
     /// Synchronous full rebuild for commit(.list) and commitListRebuild(). It cancels any
@@ -720,9 +739,9 @@ final class DiveStore {
             || filterBuddy    != nil
             || filterMinDepth  > 0  || filterMaxDepth   > 0
             || filterMinRating > 0  || !filterMarineLife.isEmpty
-            // The year comes from the clock time (`calendarDate`), which a row-field change of
-            // `importUTCOffsetSeconds` can move across New Year.
-            || filterYear != nil
+            // The date range compares the clock day (`calendarDate`), which a row-field change
+            // of `importUTCOffsetSeconds` can move across a day.
+            || filterDateRange.isActive
     }
 
     // Diver-name sources — see updateDiverSources below.
@@ -1034,6 +1053,7 @@ final class DiveStore {
                 shared?.set(namesData, forKey: "diverNames")
             }
             WidgetCenter.shared.reloadTimelines(ofKind: "DiverStatsWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: "DaysSinceLastDiveWidget")
         }
     }
 
@@ -1945,6 +1965,9 @@ final class DiveStore {
         // debounced pass.
         let notesQuery = wantedNotesQuery
         let useNotesMatches = !notesQuery.isEmpty && notesQuery == notesMatchQuery
+        let dateBounds = filterDateRange.bounds()
+        // Read once for all the dives (a dive number typed as shown, e.g. "#1,234").
+        let numberSearch = query.isEmpty ? nil : DiveSearch(query)
         var result = DiverFilter.apply(selectedDiver, to: dives).filter { dive in
             // Text search
             if !query.isEmpty {
@@ -1961,19 +1984,12 @@ final class DiveStore {
                     || (dive.siteCountry?.lowercased().contains(query) ?? false)
                     || diveTypesWords.contains(where: { $0.contains(query) })
                     || tagWords.contains(where: { $0.contains(query) })
-                    || (dive.diveNumber.map { String($0) }?.contains(query) ?? false)
+                    || (numberSearch?.matchesNumber(dive.diveNumber) ?? false)
                     || (useNotesMatches && notesMatchPIDs.contains(dive.persistentModelID))
                 if !matches { return false }
             }
-            // Year filter
-            if let year = filterYear {
-                let diveYear = Calendar.current.component(.year, from: dive.calendarDate)
-                if filterYearNegate {
-                    if diveYear == year { return false }
-                } else {
-                    if diveYear != year { return false }
-                }
-            }
+            // Date range filter (clock day)
+            if filterDateRange.isActive, !dateBounds.contains(dive.calendarDate) { return false }
             // Gas filter
             if let gas = filterGasType,
                !DiverFilter.matchesGas(DiveSummary.gasNames(of: dive), gas: gas, negate: filterGasTypeNegate) {

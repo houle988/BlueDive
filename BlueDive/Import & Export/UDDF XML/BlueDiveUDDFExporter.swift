@@ -367,10 +367,7 @@ enum BlueDiveUDDFExporter {
     /// Extracts GF Low/High from an algorithm string like "ZHL-16C GF 40/85" or "Buehlmann GF 30/70".
     /// Returns fractions (0.0–1.0) suitable for UDDF export.
     private static func parseGradientFactors(from algorithm: String) -> (low: Double, high: Double)? {
-        // Match patterns like "GF 40/85", "GF40/85", "gf 30/70"
-        let pattern = #/[Gg][Ff]\s*(\d+)\s*/\s*(\d+)/#
-        guard let match = algorithm.firstMatch(of: pattern) else { return nil }
-        guard let low = Int(match.output.1), let high = Int(match.output.2) else { return nil }
+        guard let (low, high) = Dive.gradientFactors(in: algorithm) else { return nil }
         guard low > 0, low <= 100, high > 0, high <= 100 else { return nil }
         return (low: Double(low) / 100.0, high: Double(high) / 100.0)
     }
@@ -573,6 +570,10 @@ enum BlueDiveUDDFExporter {
                 if let rbt = sample.rbt {
                     // RBT: profile stores minutes, UDDF needs seconds. UDDF has no TTS element.
                     lines.append("            <remainingbottomtime>\(formatDouble(rbt * 60))</remainingbottomtime>")
+                }
+                // Heart rate (bpm), only on the samples that reported one, as stored.
+                if let heartRate = sample.heartRate {
+                    lines.append("            <heartrate>\(formatDouble(heartRate))</heartrate>")
                 }
                 // Export dive-level CNS on the last waypoint (accumulated value)
                 if index == lastIndex, let cns = diveCNS, cns > 0 {

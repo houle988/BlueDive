@@ -11,6 +11,20 @@ private extension Comparable {
     }
 }
 
+// MARK: - NDL presence
+
+extension Array where Element == DiveProfilePoint {
+    /// Whether the profile has an NDL to show: at least one reading above 0 and below
+    /// `ndlSentinel`. A dive whose NDL is 0 on every sample counts as having none: it is the
+    /// placeholder some sources write for a computer that records no NDL (MacDive's XML
+    /// export for a Scubapro G2 or a Suunto Zoop), and a real NDL is never 0 for a whole dive.
+    /// The chart's chip, line, axis, legend and tooltip follow it; the stored values and the
+    /// Samples tab are unchanged.
+    var hasNDLReading: Bool {
+        contains { ($0.ndl ?? 0) > 0 && ($0.ndl ?? 0) < ndlSentinel }
+    }
+}
+
 // MARK: - Interpolated cursor point (display only — never stored)
 
 /// Synthetic point at an arbitrary cursor position, computed by linearly interpolating
@@ -37,6 +51,9 @@ struct ChartInterpolatedPoint {
     /// real sample — never interpolated; nil where that sample reported none.
     let tts: Double?
     let rbt: Double?
+    /// Heart rate (bpm): the reading the heart rate line shows at the cursor
+    /// (`HeartRateTrace.value(at:)`), never interpolated; nil in a gap.
+    let heartRate: Double?
     let ascentSpeed: Double?
     /// GF99 and Surface GF calculated by BlueDive's ZHL-16C tissue model at the cursor time
     /// (`BuhlmannProfile`); nil when the dive's gases do not allow the calculation.
@@ -52,6 +69,8 @@ struct ChartLineVisibility {
     var showPPO2: Bool = false
     /// GF99 and Surface GF calculated by BlueDive (`BuhlmannProfile`).
     var showGF: Bool = false
+    /// Heart rate reported by the dive computer (a heart rate belt or sensor).
+    var showHeartRate: Bool = false
     /// Independent of the exclusive secondary metrics — deco event bands can be shown
     /// alongside any other overlay because they are background shading, not axis-mapped lines.
     var showDeco: Bool = false
@@ -68,6 +87,7 @@ struct ChartLineVisibility {
         case "ndl":         v.showNDL = true
         case "ppo2":        v.showPPO2 = true
         case "gf":          v.showGF = true
+        case "heartRate":   v.showHeartRate = true
         default:            break
         }
         v.showDeco = UserDefaults.standard.bool(forKey: decoKey)
@@ -82,6 +102,7 @@ struct ChartLineVisibility {
         else if showPressure    { value = "pressure" }
         else if showNDL         { value = "ndl" }
         else if showGF          { value = "gf" }
+        else if showHeartRate   { value = "heartRate" }
         else                    { value = "none" }
         UserDefaults.standard.set(value, forKey: Self.defaultsKey)
         UserDefaults.standard.set(showDeco, forKey: Self.decoKey)
@@ -231,6 +252,8 @@ extension Color {
 
     /// Colour of GF99 and Surface GF: the chip, lines, legend entries and tooltip rows.
     static var gfMagenta: Color { Color(red: 0.80, green: 0.20, blue: 0.70) }
+    /// Colour of the dotted GF High line and its legend swatch: the GF colour, lighter.
+    static var gfHighLine: Color { gfMagenta.opacity(0.7) }
 }
 
 /// Line colour per physical O2 sensor index — cycles for N > 5.
@@ -299,7 +322,8 @@ func decoObligationEndTime(in samples: [DiveProfilePoint]) -> Double? {
 /// Bouton de toggle personnalisé pour les contrôles du graphique
 struct ToggleButton: View {
     @Binding var isOn: Bool
-    let icon: String
+    /// SF Symbol shown before the label; nil for a text-only chip (the dive chart's line chips).
+    var icon: String? = nil
     let label: LocalizedStringKey
     var shortLabel: LocalizedStringKey? = nil
     let color: Color
@@ -307,18 +331,10 @@ struct ToggleButton: View {
     /// chip's light tint in light mode (see `Color.readableOnTint`).
     var textColor: Color? = nil
     var isAvailable: Bool = true
-    /// False for an icon-only chip where the row has no room for the label; the caller then
-    /// sets the accessibility label.
-    var showsLabel: Bool = true
-    /// True to show `shortLabel` (when there is one) without first trying `label`, for a row
-    /// laid out in its compact form.
-    var usesShortLabel: Bool = false
 
     @ViewBuilder
     private var labelText: some View {
-        if usesShortLabel, let shortLabel {
-            Text(shortLabel).lineLimit(1).minimumScaleFactor(0.7)
-        } else if let shortLabel {
+        if let shortLabel {
             ViewThatFits(in: .horizontal) {
                 Text(label).lineLimit(1)
                 Text(shortLabel).lineLimit(1).minimumScaleFactor(0.7)
@@ -335,12 +351,12 @@ struct ToggleButton: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption)
-                if showsLabel {
-                    labelText
-                        .font(.caption2)
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.caption)
                 }
+                labelText
+                    .font(.caption2)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -563,6 +579,13 @@ private struct StaticChartLayer: View, Equatable {
     let tissueProfile: BuhlmannProfile?
     /// Changes each time `tissueProfile` is rebuilt, so the Equatable check redraws the lines.
     let tissueProfileVersion: Int
+    /// The GF High recorded for the dive (`Dive.recordedGFHigh`), where the GF lines' dotted
+    /// reference line is drawn; nil (no line) without one. A value, so the Equatable check
+    /// redraws the line when the dive's algorithm text changes (a re-download, iCloud).
+    let recordedGFHigh: Int?
+    /// The heart rate line and its range (`Dive.heartRateTrace`), computed once per profile by
+    /// the chart. Not compared by `==`: it follows the samples, which `profileID` covers.
+    var heartRateTrace: HeartRateTrace = .empty
     /// How the plot height is set: the dive detail view's rule (`.detail` by default, or
     /// `.wideDetail` in a wide window), or the dive list's profile preview filling its pane.
     var heightRule: ChartHeightRule = .detail
@@ -575,6 +598,7 @@ private struct StaticChartLayer: View, Equatable {
         return lhs.dive.id == rhs.dive.id &&
         lhs.profileID == rhs.profileID &&
         lhs.tissueProfileVersion == rhs.tissueProfileVersion &&
+        lhs.recordedGFHigh == rhs.recordedGFHigh &&
         lhs.tanksO2Hash == rhs.tanksO2Hash &&
         lhs.unitsHash == rhs.unitsHash &&
         lhs.hideClearedDecoStops == rhs.hideClearedDecoStops &&
@@ -583,6 +607,7 @@ private struct StaticChartLayer: View, Equatable {
         lhs.visibility.showPressure == rhs.visibility.showPressure &&
         lhs.visibility.showNDL == rhs.visibility.showNDL &&
         lhs.visibility.showGF == rhs.visibility.showGF &&
+        lhs.visibility.showHeartRate == rhs.visibility.showHeartRate &&
         lhs.visibility.showPPO2 == rhs.visibility.showPPO2 &&
         lhs.visibility.showDeco == rhs.visibility.showDeco &&
         lhs.xMax == rhs.xMax &&
@@ -670,11 +695,19 @@ private struct StaticChartLayer: View, Equatable {
         return fittedScale(low: lo, high: hi, candidates: candidates)
     }
 
+    /// Heart rate scale in whole beats per minute (steps of 1, 2, 5, 10…), fitted to the dive's
+    /// own lowest-to-highest reported heart rate with no padding, like temperature — also when
+    /// every reading is the same, so a constant heart rate is drawn at its own value.
+    private func heartRateAxis(range: ClosedRange<Double>) -> GridAlignedScale {
+        fittedScale(low: range.lowerBound, high: range.upperBound,
+                    candidates: GridAlignedScale.candidateSteps(minimumStep: 1), minimumValue: 0)
+    }
+
     /// NDL scale in whole minutes (steps of 1, 2, 5, 10, 20, 25, 50…), fitted to the lowest
     /// to the highest value `ndlMarks` plots (0 while a deco stop is owed; readings capped at
     /// 99). When the trace reaches the cap, the surface value is 100, labelled "99min",
     /// and capped readings are drawn on the surface line. Falls back to 0–100 min when the
-    /// dive has no NDL samples or an NDL that never changes.
+    /// NDL never changes. Not used without an NDL line (`ndlSeriesSamples` empty).
     /// `series` (`ndlSeriesSamples`) is computed once in `body` and shared with `ndlMarks`.
     private func ndlAxis(series: [DiveProfilePoint]) -> GridAlignedScale {
         var lo = Double.greatestFiniteMagnitude
@@ -686,8 +719,8 @@ private struct StaticChartLayer: View, Equatable {
             if value > hi { hi = value }
         }
         let candidates: [Double] = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000]
-        // No samples, or an NDL that never changes (e.g. 0 for the whole dive when the computer
-        // recorded none): the standard 0–100 min scale rather than one fitted to a single value.
+        // An NDL that never changes: the standard 0–100 min scale rather than one fitted to a
+        // single value.
         guard lo < hi else {
             return fittedScale(low: 0, high: 100, candidates: candidates, minimumValue: 0, maximumSurfaceValue: 100)
         }
@@ -903,6 +936,10 @@ private struct StaticChartLayer: View, Equatable {
         if visibility.showGF {
             return (value / 100).formatted(.percent.precision(.fractionLength(decimals)).locale(.current))
         }
+        if visibility.showHeartRate {
+            return String(format: NSLocalizedString("%@ bpm", bundle: .forAppLanguage(), value: "%@ bpm", comment: "Heart rate in beats per minute; %@ is the number"),
+                          value.localizedString(decimals: decimals))
+        }
         return ""
     }
 
@@ -912,6 +949,7 @@ private struct StaticChartLayer: View, Equatable {
         if visibility.showTemperature { return .green }
         if visibility.showNDL { return Color.ndlYellow }
         if visibility.showGF { return Color.gfMagenta }
+        if visibility.showHeartRate { return .pink }
         return .secondary
     }
 
@@ -938,12 +976,15 @@ private struct StaticChartLayer: View, Equatable {
         let ndlSeries = visibility.showNDL ? ndlSeriesSamples : []
         let pressureScale = visibility.showPressure ? pressureAxis(tankIndices: pressureTanks) : nil
         let temperatureScale = visibility.showTemperature ? temperatureAxis : nil
-        let ndlScale = visibility.showNDL ? ndlAxis(series: ndlSeries) : nil
+        // No min axis without an NDL line (a dive without NDL, or whose readings are all 0).
+        let ndlScale = visibility.showNDL && !ndlSeries.isEmpty ? ndlAxis(series: ndlSeries) : nil
         let gfSeries = visibility.showGF ? gfRenderData : []
         // No % axis without a GF line (calculation pending, or a dive that cannot be calculated).
         let gfScale = visibility.showGF && !gfSeries.isEmpty ? gfAxis(series: gfSeries) : nil
+        // The selection is shared by every dive's chart: no bpm axis on a dive without a heart rate.
+        let heartRateScale = visibility.showHeartRate ? heartRateTrace.range.map(heartRateAxis(range:)) : nil
         // Same order as `secondaryAxisLabel` and `secondaryAxisColor`.
-        let rightAxisScale = ppo2Scale ?? pressureScale ?? temperatureScale ?? ndlScale ?? gfScale
+        let rightAxisScale = ppo2Scale ?? pressureScale ?? temperatureScale ?? ndlScale ?? gfScale ?? heartRateScale
         // The depth grid of the right-axis metric (its labels sit on these lines), else the finest.
         let depthGridStepShown = rightAxisScale?.depthStep ?? defaultDepthGridStep
         return Chart {
@@ -956,6 +997,7 @@ private struct StaticChartLayer: View, Equatable {
             if let pressureScale { pressureMarks(scale: pressureScale, tankIndices: pressureTanks) }
             if let ndlScale { ndlMarks(scale: ndlScale, series: ndlSeries) }
             if let gfScale { gfMarks(scale: gfScale, series: gfSeries) }
+            if let heartRateScale { heartRateMarks(scale: heartRateScale) }
             if let ppo2Scale { ppo2Marks(scale: ppo2Scale, sensorIndices: ppo2Sensors, data: ppo2Data, setpointLine: setpoints.linePoints) }
         }
         // Explicit domain from the bottom gridline (deepest, negative) to 0 (surface).
@@ -1167,6 +1209,33 @@ private struct StaticChartLayer: View, Equatable {
         }
     }
 
+    /// The heart rate the dive computer reported, joined sample to sample; samples without a
+    /// reading are skipped, so nothing is drawn that was not reported.
+    @ChartContentBuilder
+    private func heartRateMarks(scale: GridAlignedScale) -> some ChartContent {
+        // One line per run of readings (`Dive.heartRateTrace`): no line is drawn across a gap
+        // where the computer recorded no heart rate; a lone reading is a dot.
+        let runs = Array(heartRateTrace.runs.enumerated())
+        ForEach(runs, id: \.offset) { index, run in
+            ForEach(run) { reading in
+                if run.count == 1 {
+                    PointMark(x: .value("Time", reading.time), y: .value("Heart Rate", plotY(reading.value, on: scale)))
+                        .symbolSize(8)
+                        .foregroundStyle(Color.pink.opacity(0.85))
+                } else {
+                    // Thinner and slightly lighter than the other 2 pt lines: a heart rate changes
+                    // beat to beat, so hundreds of samples at 2 pt merge into a band that hides the
+                    // depth line. Drawn as recorded, never smoothed.
+                    LineMark(x: .value("Time", reading.time), y: .value("Heart Rate", plotY(reading.value, on: scale)),
+                             series: .value("Sequence", "HeartRate-\(index)"))
+                        .lineStyle(StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round))
+                        .foregroundStyle(Color.pink.opacity(0.85))
+                }
+            }
+        }
+    }
+
+
     /// Sorted tank indices that appear in per-tank pressure data across all samples.
     private var chartTankIndices: [Int] {
         var indices = Set<Int>()
@@ -1243,21 +1312,20 @@ private struct StaticChartLayer: View, Equatable {
     }
 
     /// Profile samples that make up the NDL series, beginning at the first sample carrying
-    /// a real non-zero reading.
+    /// a reading above 0 (as `hasNDLReading`).
     ///
     /// Leading zero NDL samples are skipped — dive computers emit 0 until they compute the
-    /// first valid NDL value. When the computer only ever reported zeros the series starts
-    /// at the first sample carrying any reading at all. Every sample from that point
+    /// first valid NDL value. A dive whose readings are all 0 has no series, as a dive
+    /// without NDL (see `hasNDLReading`). Every sample from the first reading above 0
     /// onward is kept, including samples with no reading, so `ndlPlotValue(for:)` can
     /// decide each one individually. Underlying data is unchanged.
     private var ndlSeriesSamples: [DiveProfilePoint] {
         let allSamples = dive.profileSamples
         let firstNonZeroIdx = allSamples.firstIndex { sample in
             guard let ndl = reportedNDL(sample) else { return false }
-            return ndl != 0
+            return ndl > 0
         }
-        let firstReportedIdx = allSamples.firstIndex { reportedNDL($0) != nil }
-        guard let startIdx = firstNonZeroIdx ?? firstReportedIdx else { return [] }
+        guard let startIdx = firstNonZeroIdx else { return [] }
         return Array(allSamples[startIdx...])
     }
 
@@ -1339,24 +1407,27 @@ private struct StaticChartLayer: View, Equatable {
     }
 
     /// GF scale in whole percent: from 0 to the highest GF99 or Surface GF the chart draws,
-    /// never below 100 % so the raw Bühlmann limit (the 100 % line) is always on the plot.
+    /// never below 100 % (the raw Bühlmann M-value), and up to the recorded GF High when a
+    /// computer allows one above 100 %, so its line is always on the plot.
     private func gfAxis(series: [(time: Double, value: Double, run: Int, surface: Bool)]) -> GridAlignedScale {
         let hi = series.map(\.value).max() ?? 0
         // 25 % steps too, so a grid that cannot fit 20 % steps gets 25 rather than 50.
-        return fittedScale(low: 0, high: max(hi, 100),
+        return fittedScale(low: 0, high: max(hi, 100, Double(recordedGFHigh ?? 0)),
                            candidates: GridAlignedScale.candidateSteps(minimumStep: 10, multipliers: [1, 2, 2.5, 5]), minimumValue: 0)
     }
 
     /// GF99 as a solid line and Surface GF as a dashed one, in magenta, with a thin dotted
-    /// line at 100 %, the raw Bühlmann M-value.
+    /// line at the GF High recorded for the dive (none without one): the limit the dive
+    /// computer allowed at the surface, to compare with Surface GF.
     @ChartContentBuilder
     private func gfMarks(scale: GridAlignedScale,
                          series: [(time: Double, value: Double, run: Int, surface: Bool)]) -> some ChartContent {
-        if !series.isEmpty {
+        if !series.isEmpty, let recordedGFHigh {
+            let gfHigh = Double(recordedGFHigh)
             // The percentage is formatted in code (region-dependent spacing before %).
-            RuleMark(y: .value(Text(verbatim: String(format: NSLocalizedString("GF %@", bundle: .forAppLanguage(), value: "GF %@", comment: "Dive chart: accessibility label of the dotted line at 100 % of the GF, the raw Bühlmann M-value; %@ is the percentage (e.g. '100 %')"), gradientFactorText(100))), plotY(100, on: scale)))
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                .foregroundStyle(Color.gfMagenta.opacity(0.7))
+            RuleMark(y: .value(Text(verbatim: String(format: NSLocalizedString("GF High %@", bundle: .forAppLanguage(), value: "GF High %@", comment: "Dive chart: accessibility label of the dotted line at the GF High recorded for the dive (the dive computer's gradient factor setting); %@ is the percentage (e.g. '85 %')"), gradientFactorText(gfHigh))), plotY(gfHigh, on: scale)))
+                .lineStyle(Self.gfHighLineStyle)
+                .foregroundStyle(Color.gfHighLine)
         }
         ForEach(Array(series.enumerated()), id: \.offset) { _, point in
             LineMark(
@@ -1370,6 +1441,9 @@ private struct StaticChartLayer: View, Equatable {
             .foregroundStyle(Color.gfMagenta)
         }
     }
+
+    /// Stroke of the GF High line, shared with its legend swatch.
+    static let gfHighLineStyle = StrokeStyle(lineWidth: 1, dash: [2, 3])
 
     // MARK: - PPO₂ overlay (sensor values preferred per sample; computed as fallback)
 
@@ -1912,6 +1986,9 @@ struct LegendLine: View {
     let dashed: Bool
     let text: Text
     let value: String
+    /// The stroke of the line it names when that is neither the solid nor the dashed GF line
+    /// (the dotted GF High line); `dashed` is then ignored.
+    var style: StrokeStyle? = nil
 
     var body: some View {
         HStack(spacing: 4) {
@@ -1919,7 +1996,7 @@ struct LegendLine: View {
                 path.move(to: CGPoint(x: 0, y: 1))
                 path.addLine(to: CGPoint(x: 14, y: 1))
             }
-            .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: dashed ? [4, 2] : []))
+            .stroke(color, style: style ?? StrokeStyle(lineWidth: 2, lineCap: .round, dash: dashed ? [4, 2] : []))
             .frame(width: 14, height: 2)
             (text + Text(": \(value)"))
                 .font(.caption2)
@@ -2056,6 +2133,9 @@ struct UnifiedDiveChartOptimized: View {
     @State private var cachedSensorPPO2Ranges: [Int: ClosedRange<Double>] = [:]
     /// Range of the voted or computed PPO₂ (dives without sensor readings), for the legend.
     @State private var cachedPPO2Range: ClosedRange<Double>? = nil
+    /// The GF High recorded for the dive (`Dive.recordedGFHigh`), read again only when its
+    /// algorithm text changes: the chart layer and the legend are rebuilt on every cursor move.
+    @State private var cachedRecordedGFHigh: Int? = nil
     /// The `chartCacheKey` the PPO₂ legend caches above were built for. Until they are built
     /// for the current key (the first frame, before `.task` runs, and after moving to another
     /// dive or editing a gas mix) the legend computes its ranges directly.
@@ -2120,6 +2200,10 @@ struct UnifiedDiveChartOptimized: View {
     @State private var cachedSetpointRange: ClosedRange<Double>? = nil
     /// Sorted O₂ sensor indices with readings (legend), built with `cachedSetpointRange`.
     @State private var cachedSensorIndices: [Int] = []
+    /// The heart rate line and its range (`Dive.heartRateTrace`), built with
+    /// `cachedSetpointRange`, so the chip, legend, axis, line and tooltip do not scan the profile
+    /// on every cursor move; the line and the tooltip show the same readings.
+    @State private var cachedHeartRateTrace: HeartRateTrace = .empty
     /// The `profileCacheID` the two caches above were built for; until then (first frame) the
     /// values are computed directly, so a setpoint dive never shows as having none.
     @State private var builtProfileCacheID: ProfileCacheID? = nil
@@ -2162,7 +2246,11 @@ struct UnifiedDiveChartOptimized: View {
         .task(id: profileCacheID) {
             cachedSetpointRange = SetpointProfile.range(for: dive)
             cachedSensorIndices = sensorPPO2Indices(for: dive)
+            cachedHeartRateTrace = Dive.heartRateTrace(of: dive.profileSamples)
             builtProfileCacheID = profileCacheID
+        }
+        .onChange(of: dive.decompressionAlgorithm, initial: true) { _, _ in
+            cachedRecordedGFHigh = dive.recordedGFHigh
         }
         .onChange(of: visibility.showPPO2) { _, newValue in
             if newValue {
@@ -2395,6 +2483,7 @@ struct UnifiedDiveChartOptimized: View {
                     visibility.showNDL = false
                     visibility.showPPO2 = false
                     visibility.showGF = false
+                    visibility.showHeartRate = false
                 }
                 visibility[keyPath: keyPath] = newValue
                 visibility.save()
@@ -2402,26 +2491,23 @@ struct UnifiedDiveChartOptimized: View {
         )
     }
     
-    /// First group of chips: Temperature, NDL, GF. Depth has no chip: it is always drawn, as the
-    /// note under the chips says. `shortLabels` shows Temperature by its short label;
-    /// `gfShowsLabel` false makes the GF chip icon only, for a row that has no room for a third
-    /// labelled chip even then.
+    /// The line chips, in reading order: Temperature, NDL, GF, Pressure, PPO₂, Deco, Heart Rate
+    /// (only on dives with one), Photos. Depth has no chip: it is always drawn, as the note under
+    /// the chips says. Text only (no icons), so they take little room; the colour of a chip that
+    /// is on matches its line.
     @ViewBuilder
-    private func primaryToggleChips(shortLabels: Bool = false, gfShowsLabel: Bool = true) -> some View {
+    private var lineChips: some View {
         ToggleButton(
             isOn: exclusiveBinding(for: \.showTemperature),
-            icon: "thermometer",
             label: "Temperature",
             shortLabel: "Temp.",
             color: .green,
             textColor: Color.readableGreen,
-            isAvailable: hasTemperatureData,
-            usesShortLabel: shortLabels
+            isAvailable: hasTemperatureData
         )
 
         ToggleButton(
             isOn: exclusiveBinding(for: \.showNDL),
-            icon: "timer",
             label: "NDL",
             color: .ndlYellow,
             textColor: Color.readableAmber,
@@ -2430,22 +2516,14 @@ struct UnifiedDiveChartOptimized: View {
 
         ToggleButton(
             isOn: exclusiveBinding(for: \.showGF),
-            icon: "gauge.with.dots.needle.67percent",
             label: "GF",
             color: .gfMagenta,
             textColor: Color.readableMagenta,
-            isAvailable: hasGFData,
-            showsLabel: gfShowsLabel
+            isAvailable: hasGFData
         )
-        .accessibilityLabel(Text("GF"))
-    }
 
-    /// Second group of chips: Pressure, PPO₂, Deco.
-    @ViewBuilder
-    private var secondaryToggleChips: some View {
         ToggleButton(
             isOn: exclusiveBinding(for: \.showPressure),
-            icon: "gauge.with.needle.fill",
             label: "Pressure",
             shortLabel: "Press.",
             color: .red,
@@ -2455,7 +2533,6 @@ struct UnifiedDiveChartOptimized: View {
 
         ToggleButton(
             isOn: exclusiveBinding(for: \.showPPO2),
-            icon: "lungs.fill",
             label: "PPO₂",
             color: .indigo,
             textColor: Color.readableIndigo,
@@ -2469,12 +2546,40 @@ struct UnifiedDiveChartOptimized: View {
                 get: { visibility.showDeco },
                 set: { visibility.showDeco = $0; visibility.save() }
             ),
-            icon: "exclamationmark.triangle.fill",
             label: "Deco",
             color: .orange,
             textColor: Color.readableOrange,
             isAvailable: hasDecoData
         )
+
+        // Only on dives whose computer reported a heart rate (a heart rate belt is rare), and,
+        // dimmed, on other dives while Heart Rate is the selected line: the selection is shared
+        // by every dive's chart, so the chip shows why no line is drawn here.
+        if hasHeartRateData || visibility.showHeartRate {
+            ToggleButton(
+                isOn: exclusiveBinding(for: \.showHeartRate),
+                // The chart's short key, with the Overview HEART RATE tile's abbreviations (Fréq.
+                // cardiaque, Frec. cardíaca); VoiceOver keeps the full "Heart Rate".
+                label: "chart.heartRate.short",
+                shortLabel: "HR",
+                color: .pink,
+                textColor: Color.readablePink,
+                isAvailable: hasHeartRateData
+            )
+            .accessibilityLabel(Text("Heart Rate"))
+        }
+
+        // Shows or hides the photo markers. Bound to the same saved preference as Settings →
+        // Dive Profile → Show photos on the profile, so both always agree. Independent of the
+        // other chips, like Deco. Shown in the dive detail and in the dive list's preview alike.
+        ToggleButton(
+            isOn: $prefs.showPhotosOnProfile,
+            label: "Photos",
+            color: .pink,
+            textColor: Color.readablePink,
+            isAvailable: hasProfilePhotos
+        )
+        .accessibilityLabel(prefs.showPhotosOnProfile ? Text("Hide photos on the profile") : Text("Show photos on the profile"))
     }
 
     /// Whether the dive has a photo placed on the profile (the Photos chip is dimmed otherwise).
@@ -2482,47 +2587,15 @@ struct UnifiedDiveChartOptimized: View {
         (dive.photos ?? []).contains { $0.profileOffset(in: dive) != nil }
     }
 
-    /// Shows or hides the photo markers. Bound to the same saved preference as Settings →
-    /// Dive Profile → Show photos on the profile, so both always agree. Independent of the
-    /// other chips, like Deco. Shown in the dive detail and in the dive list's preview alike.
-    private func photosChip(showsLabel: Bool) -> some View {
-        ToggleButton(
-            isOn: $prefs.showPhotosOnProfile,
-            icon: "camera.fill",
-            label: "Photos",
-            color: .pink,
-            textColor: Color.readablePink,
-            isAvailable: hasProfilePhotos,
-            showsLabel: showsLabel
-        )
-        .accessibilityLabel(prefs.showPhotosOnProfile ? Text("Hide photos on the profile") : Text("Show photos on the profile"))
-    }
-
+    /// The chips flow over as few centred lines as the width allows, evened out (4 + 4 rather
+    /// than 7 + 1), on every platform and window width: one line on a wide Mac or iPad window,
+    /// usually two on iPhone, more at large text sizes. Every chip keeps its full label (Apple's
+    /// HIG prefers a label where an icon alone is not clear); a chip wider than a whole line
+    /// takes its short label, or wraps its label inside the chip.
     private var toggleControls: some View {
         VStack(spacing: 12) {
-            if usesWideChartLayout {
-                // A wide window (macOS, iPad at regular width) is usually wide enough for all
-                // the chips on one row; else two rows with their full labels; the compact rows
-                // (short labels) are the last resort. ViewThatFits measures the chips at their
-                // full-label width, so the single row is only used when no chip would have to
-                // switch to its short label.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        primaryToggleChips()
-                        secondaryToggleChips
-                        photosChip(showsLabel: true)
-                    }
-                    VStack(spacing: 12) {
-                        HStack(spacing: 12) { primaryToggleChips() }
-                        HStack(spacing: 12) {
-                            secondaryToggleChips
-                            photosChip(showsLabel: true)
-                        }
-                    }
-                    compactToggleRows
-                }
-            } else {
-                compactToggleRows
+            WrappingChipLayout(spacing: 12, centersLines: true, balancesLines: true) {
+                lineChips
             }
             // Preceded by a swatch of the depth line (same colour and width as `depthMarks`),
             // drawn like the legend's line swatches; decorative, the text already says it.
@@ -2542,31 +2615,6 @@ struct UnifiedDiveChartOptimized: View {
         .padding(.horizontal)
     }
 
-    /// The chips in two rows (iPhone, iPad in a narrow window): full labels when the row has
-    /// room; else Temperature by its short label with GF still labelled; GF icon only where even
-    /// that does not fit (a small iPhone, a long language, large text). The second row's chips are
-    /// labelled like the others when it has room, icon only where a fourth labelled chip would
-    /// not fit.
-    private var compactToggleRows: some View {
-        VStack(spacing: 12) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { primaryToggleChips() }
-                HStack(spacing: 12) { primaryToggleChips(shortLabels: true) }
-                HStack(spacing: 12) { primaryToggleChips(shortLabels: true, gfShowsLabel: false) }
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    secondaryToggleChips
-                    photosChip(showsLabel: true)
-                }
-                HStack(spacing: 12) {
-                    secondaryToggleChips
-                    photosChip(showsLabel: false)
-                }
-            }
-        }
-    }
-
     // MARK: - Chart View
 
     private var chartView: some View {
@@ -2580,7 +2628,7 @@ struct UnifiedDiveChartOptimized: View {
         let deepestSampleDepth = dive.displayProfileDepth(dive.profileSamples.lazy.map(\.depth).max() ?? 0)
         let depthBase = max(dive.displayMaxDepth, deepestSampleDepth)
 
-        let layer = StaticChartLayer(dive: dive, visibility: visibility, xMax: xMax, depthBase: depthBase, prefs: prefs, tanksO2Hash: tanksO2Hash, unitsHash: unitsHash, hideClearedDecoStops: prefs.hideClearedDecoStops, profileID: profileCacheID, tissueProfile: tissueProfile, tissueProfileVersion: gfCache.version, heightRule: chartHeightRule, onPlotHeightChange: onPlotHeightChange)
+        let layer = StaticChartLayer(dive: dive, visibility: visibility, xMax: xMax, depthBase: depthBase, prefs: prefs, tanksO2Hash: tanksO2Hash, unitsHash: unitsHash, hideClearedDecoStops: prefs.hideClearedDecoStops, profileID: profileCacheID, tissueProfile: tissueProfile, tissueProfileVersion: gfCache.version, recordedGFHigh: visibility.showGF ? cachedRecordedGFHigh : nil, heartRateTrace: heartRateTraceData, heightRule: chartHeightRule, onPlotHeightChange: onPlotHeightChange)
         return layer
             .equatable()
             // chartOverlay gives us a ChartProxy so we can read the exact plot-area
@@ -2664,7 +2712,7 @@ struct UnifiedDiveChartOptimized: View {
                                                    minX: origin + 8, maxX: origin + width - 8) {
                                 ChartTooltipView(
                                     point: point,
-                                    visibility: visibility,
+                                    visibility: tooltipVisibility,
                                     dive: dive,
                                     decoStopEntries: cachedDecoStopEntries,
                                     // The plot's size, less the 8 pt margin on each side.
@@ -2889,6 +2937,9 @@ struct UnifiedDiveChartOptimized: View {
             setpoint: prev.setpoint,
             tts: prev.tts,
             rbt: prev.rbt,
+            // The reading the line shows at the cursor (`HeartRateTrace.value(at:)`): held across
+            // samples without one inside a run, none in a gap. Never interpolated.
+            heartRate: heartRateTraceData.value(at: cursorTime),
             ascentSpeed: ascentSpeed,
             gradientFactors: tissueProfile?.values(atMinutes: cursorTime)
         )
@@ -2911,6 +2962,7 @@ struct UnifiedDiveChartOptimized: View {
             setpoint: sample.setpoint,
             tts: sample.tts,
             rbt: sample.rbt,
+            heartRate: heartRateTraceData.value(at: cursorTime),
             ascentSpeed: ascentSpeed,
             gradientFactors: tissueProfile?.values(atMinutes: cursorTime)
         )
@@ -2949,9 +3001,9 @@ struct UnifiedDiveChartOptimized: View {
 
     // MARK: - Legend View
 
-    /// Whether the chips and the legend use the wide-window layout (one row or line, with
-    /// fallbacks): on macOS, and on iPad in a wide window (regular width). iPhone, and iPad in a
-    /// narrow window, keep the two chip rows and the stacked legend.
+    /// Whether the legend uses the wide-window layout (one line, with fallbacks): on macOS, and
+    /// on iPad in a wide window (regular width). iPhone, and iPad in a narrow window, keep the
+    /// stacked legend. The chips flow in `WrappingChipLayout` everywhere and do not use it.
     private var usesWideChartLayout: Bool {
         wideWindow.isActive
     }
@@ -3017,16 +3069,17 @@ struct UnifiedDiveChartOptimized: View {
                 if showsDecoLegend { decoLegendGroup }
                 if hasGasChangeData { gasSwitchLegendGroup }
                 if hasSetpointData { setpointLegendGroup(wrapping: true) }
+                if showsHeartRateLegend { heartRateLegendGroup }
             }
         }
     }
 
-    /// Indices (0 = depth … 7 = gas switch, 8 = setpoint, the stacked legend's order) of the legend
-    /// groups currently shown (the wide legend's lines).
+    /// Indices (0 = depth … 7 = gas switch, 8 = setpoint, 9 = heart rate, the stacked legend's
+    /// order) of the legend groups currently shown (the wide legend's lines).
     private var shownLegendGroups: [Int] {
         let shown = [showsDepthLegend, showsTemperatureLegend, showsPressureLegend,
                      showsNDLLegend, showsGFLegend, showsPPO2Legend, showsDecoLegend, hasGasChangeData,
-                     hasSetpointData]
+                     hasSetpointData, showsHeartRateLegend]
         return shown.indices.filter { shown[$0] }
     }
 
@@ -3051,7 +3104,8 @@ struct UnifiedDiveChartOptimized: View {
         case 5: ppo2LegendGroup(wrapping: false)
         case 6: decoLegendGroup
         case 7: gasSwitchLegendGroup
-        default: setpointLegendGroup(wrapping: false)
+        case 8: setpointLegendGroup(wrapping: false)
+        default: heartRateLegendGroup
         }
     }
 
@@ -3071,6 +3125,7 @@ struct UnifiedDiveChartOptimized: View {
     private var showsPressureLegend: Bool { visibility.showPressure && hasPressureData }
     private var showsNDLLegend: Bool { visibility.showNDL && hasNDLData }
     private var showsGFLegend: Bool { visibility.showGF && hasGFData }
+    private var showsHeartRateLegend: Bool { visibility.showHeartRate && hasHeartRateData }
     private var showsPPO2Legend: Bool { visibility.showPPO2 && ppo2Available && ppo2LegendHasRow }
 
     /// The voted or computed PPO₂ range the legend shows when there are no O₂ sensors. Cached
@@ -3094,6 +3149,11 @@ struct UnifiedDiveChartOptimized: View {
             LegendDot(.orange, ascentRateLegendFast)
             LegendDot(.red, ascentRateLegendDangerous)
         }
+    }
+
+    private var heartRateLegendGroup: some View {
+        // The chart's short key, as the chip and the tooltip (Fréq. cardiaque, Frec. cardíaca).
+        MetricLegendRow(color: .pink, label: "chart.heartRate.short", range: heartRateRangeText)
     }
 
     private var temperatureLegendGroup: some View {
@@ -3147,6 +3207,11 @@ struct UnifiedDiveChartOptimized: View {
                    value: gfMaximumText(maxima?.gf99))
         LegendLine(color: .gfMagenta, dashed: true, text: Text("Surface GF"),
                    value: gfMaximumText(maxima?.surfaceGF))
+        // The dotted line, drawn only once something was calculated and the dive has a GF High.
+        if maxima != nil, let gfHigh = cachedRecordedGFHigh {
+            LegendLine(color: .gfHighLine, dashed: false, text: Text("GF High"),
+                       value: gradientFactorText(Double(gfHigh)), style: StaticChartLayer.gfHighLineStyle)
+        }
         if maxima != nil {
             Text("Calculated by BlueDive (Bühlmann ZHL-16C)", comment: "Dive chart legend note: GF99 and Surface GF are calculated by BlueDive with the Bühlmann ZHL-16C model, not reported by the dive computer")
                 .font(.caption2)
@@ -3319,6 +3384,21 @@ struct UnifiedDiveChartOptimized: View {
     private var hasTemperatureData: Bool {
         dive.profileSamples.contains { $0.temperature != nil }
     }
+
+    /// The dive's heart rate range (`HeartRateTrace.range`); nil when it has none.
+    private var heartRateDataRange: ClosedRange<Double>? {
+        heartRateTraceData.range
+    }
+
+    private var hasHeartRateData: Bool {
+        heartRateDataRange != nil
+    }
+
+    /// The heart rate line: cached per profile, computed directly only on the first frame,
+    /// before the cache is built (as the setpoint range).
+    private var heartRateTraceData: HeartRateTrace {
+        setpointCacheReady ? cachedHeartRateTrace : Dive.heartRateTrace(of: dive.profileSamples)
+    }
     
     private var hasPressureData: Bool {
         dive.profileSamples.contains { $0.tankPressure != nil }
@@ -3331,8 +3411,18 @@ struct UnifiedDiveChartOptimized: View {
         dive.tanks.contains { $0.o2 > 0 } && dive.profileSamples.count > 1
     }
 
+    /// Whether the dive has an NDL to show: a reading above 0 (see `hasNDLReading`).
     private var hasNDLData: Bool {
-        dive.profileSamples.contains { $0.ndl != nil && ($0.ndl ?? 0) < ndlSentinel }
+        dive.profileSamples.hasNDLReading
+    }
+
+    /// The chart's lines for the tooltip, without the NDL row on a dive with no NDL to show:
+    /// the selection is shared by every dive's chart, and a dive whose NDL is 0 throughout
+    /// would otherwise read "0 min" everywhere.
+    private var tooltipVisibility: ChartLineVisibility {
+        var shown = visibility
+        if shown.showNDL && !hasNDLData { shown.showNDL = false }
+        return shown
     }
 
     private var hasDecoData: Bool {
@@ -3377,6 +3467,13 @@ struct UnifiedDiveChartOptimized: View {
         return "\(displayMin)-\(displayMax)"
     }
     
+    /// Lowest to highest reported heart rate, e.g. "90–127 bpm".
+    private var heartRateRangeText: String {
+        guard let range = heartRateDataRange else { return "—" }
+        return String(format: NSLocalizedString("%@–%@ bpm", bundle: .forAppLanguage(), value: "%@–%@ bpm", comment: "Heart rate range: lowest and highest heart rate the dive computer reported, in beats per minute"),
+                      range.lowerBound.localizedString(decimals: 0), range.upperBound.localizedString(decimals: 0))
+    }
+
     /// Tank indices for legend (computed at the outer view level).
     private var chartTankIndicesForLegend: [Int] {
         var indices = Set<Int>()
@@ -3667,6 +3764,12 @@ struct ChartTooltipView: View {
             if point.tts != nil || rbt != nil {
                 TooltipTimeRows(tts: point.tts, rbt: rbt)
             }
+
+            // Heart rate — shown whenever the dive has a reading at the cursor, whatever line is
+            // selected (like TTS): the value the heart rate line shows there (`HeartRateTrace`).
+            if let heartRate = point.heartRate {
+                TooltipHeartRateRow(heartRate: heartRate)
+            }
         }
         .padding(.horizontal, Self.horizontalPadding)
         .padding(.vertical, Self.verticalPadding)
@@ -3903,6 +4006,15 @@ struct TooltipTimeRows: View {
         if let rbt {
             TooltipRow(icon: "hourglass.bottomhalf.filled", color: .green, label: String(format: NSLocalizedString("RBT %@ min", bundle: .forAppLanguage(), value: "RBT %@ min", comment: "Dive chart tooltip row: remaining bottom time reported by the dive computer; %@ is the number of minutes"), DiveProfilePoint.displayedMinutes(rbt).localizedString(decimals: 0)))
         }
+    }
+}
+
+/// The tooltip's heart rate row (own view, like `TooltipTimeRows`).
+struct TooltipHeartRateRow: View {
+    let heartRate: Double
+
+    var body: some View {
+        TooltipRow(icon: "heart.fill", color: .pink, label: String(format: NSLocalizedString("Heart rate %@ bpm", bundle: .forAppLanguage(), value: "Heart rate %@ bpm", comment: "Dive chart tooltip row: heart rate reported by the dive computer; %@ is the number of beats per minute"), heartRate.localizedString(decimals: 0)))
     }
 }
 

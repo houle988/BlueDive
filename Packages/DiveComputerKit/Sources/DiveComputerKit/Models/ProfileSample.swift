@@ -4,8 +4,8 @@ import Foundation
 ///
 /// A point is emitted per sample interval, plus a separate point at the same time for
 /// each event and each synthesized gas change. Values carry forward between intervals
-/// except `pressures`, `po2`, `sensorPPO2` and `reportedRBT` (this interval only) and, for computers
-/// that report the setpoint on every sample, `setpoint`.
+/// except `pressures`, `po2`, `sensorPPO2`, `reportedRBT` and `reportedHeartbeat` (this interval
+/// only) and, for computers that report the setpoint on every sample, `setpoint`.
 public struct ProfileSample: Sendable, Hashable {
     /// Seconds from the start of the dive.
     public var time: TimeInterval
@@ -40,8 +40,12 @@ public struct ProfileSample: Sendable, Hashable {
     /// Minutes: the RBT reported in this interval only. Computers omit it when they have
     /// none to give (e.g. Shearwater during deco), so this, unlike `rbt`, is never stale.
     public var reportedRBT: UInt32?
+    /// Beats per minute (carried forward, parity).
     public var heartbeat: UInt32?
-    /// Degrees.
+    /// Beats per minute: the heart rate reported in this interval only, as libdivecomputer
+    /// sent it (Uwatec and Sporasub send 0 when no belt is paired).
+    public var reportedHeartbeat: UInt32?
+    /// Degrees (carried forward, parity).
     public var bearing: UInt32?
     /// Bar: the CCR setpoint in effect at this point (nil on open circuit / bailout).
     public var setpoint: Double?
@@ -66,6 +70,7 @@ public struct ProfileSample: Sendable, Hashable {
         rbt: UInt32? = nil,
         reportedRBT: UInt32? = nil,
         heartbeat: UInt32? = nil,
+        reportedHeartbeat: UInt32? = nil,
         bearing: UInt32? = nil,
         setpoint: Double? = nil
     ) {
@@ -88,6 +93,7 @@ public struct ProfileSample: Sendable, Hashable {
         self.rbt = rbt
         self.reportedRBT = reportedRBT
         self.heartbeat = heartbeat
+        self.reportedHeartbeat = reportedHeartbeat
         self.bearing = bearing
         self.setpoint = setpoint
     }

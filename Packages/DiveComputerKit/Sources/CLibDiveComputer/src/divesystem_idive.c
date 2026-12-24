@@ -145,7 +145,6 @@ static const divesystem_idive_signature_t signatures[] = {
 	{"dsh01", 50}, // IX3M GPS
 	{"dsh05", 50}, // iX5M
 	{"dsh06", 50}, // iX3M 2 / iX3M 2 GPS
-	{"dsh23", 50}, // iDive HD
 	{"dsh24", 50}, // iDive HD 3
 	{"dsh26", 50}, // iDive HD 2
 	{"dsh30", 50}, // IX3M Pro
@@ -954,7 +953,7 @@ divesystem_idive_device_fwupdate (dc_device_t *abstract, const char *filename)
 		// Get the number of bytes in the current frame.
 		unsigned int len = array_uint16_be (data + offset) + 2;
 		if (offset + len > size) {
-			ERROR (abstract->context, "Invalid frame size (%u %u " DC_PRINTF_SIZE ")", offset, len, size);
+			ERROR (abstract->context, "Invalid frame size (%u %u " DC_FORMAT_SIZE ")", offset, len, size);
 			status = DC_STATUS_DATAFORMAT;
 			goto error_free;
 		}

@@ -204,7 +204,7 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
         case .welcome:
             Text("Set up BlueDive in a few steps. Each step shows the options of a Settings page, what they do and their default value. You can change them anytime in Settings.")
         case .appearance:
-            Text("Choose the language and the theme of BlueDive.")
+            Text("Choose the language and the theme of BlueDive, and how Marine Life shows its species.")
         case .units:
             Text("Choose the units BlueDive shows. Your dives keep the values and units they were recorded in; only the display changes.")
         case .onlineServices:
@@ -214,9 +214,9 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
         case .notifications:
             Text("Get reminders for equipment service and for certification and insurance expiry, and a notification for dive milestones.")
         case .diveSequence:
-            Text("Choose how dive numbers and surface intervals are kept up to date, and how dives are grouped into trips.")
+            Text("Choose how dive numbers and surface intervals are kept up to date, how dives are grouped into trips, and which surface intervals Statistics counts.")
         case .diveProfile:
-            Text("Choose what the dive profile shows, how notes are searched and shown, and what copying a site includes.")
+            Text("Choose what the dive profile shows, how notes are searched and shown, what copying a site includes, and how tank templates are matched to a dive's tanks.")
         case .bluetooth:
             Text("An option for the dives you download from your dive computer over Bluetooth.")
         case .fileImport:

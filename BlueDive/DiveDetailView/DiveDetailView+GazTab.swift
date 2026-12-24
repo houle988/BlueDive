@@ -56,69 +56,19 @@ extension DiveDetailView {
         }
     }
 
+    /// The Tanks card: its title, the tank counter and the tank menu (or Add Tank for a dive
+    /// without a tank). In a wide window (macOS; iPad at regular width) they share one line,
+    /// falling back to the stacked iPhone layout where that line does not fit.
     var tankSelectorCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "cylinder")
-                    .font(.title3)
-                    .foregroundStyle(.blue)
-                Text("Tanks")
-                    .font(.title3)
-                    .fontWeight(.bold)
-                    .foregroundStyle(.primary)
-                Spacer()
-
-                // Add tank button, before the counter so it sits away from Remove (a tap meant
-                // for one never lands on the other).
-                Button {
-                    addNewTank()
-                } label: {
-                    // Header HStack spacing is 8 pt, so this grows only 4 pt (half the gap)
-                    // toward the adjacent counter and 12 pt leading into the empty Spacer.
-                    // Vertically: 16 pt of card padding above, 12 pt to the tank Picker
-                    // below. 40 × 44 pt.
-                    TapTargetInset(top: 10, leading: 12, bottom: 10, trailing: 4) {
-                        Image(systemName: "plus.circle")
-                            .font(.title3)
-                            .foregroundStyle(.green)
-                    }
+        Group {
+            if wideWindow.isActive {
+                ViewThatFits(in: .horizontal) {
+                    tankSelectorOneLine
+                    tankSelectorStacked
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Add Tank"))
-
-                if dive.tanks.count > 1 {
-                    Text(verbatim: "\(min(selectedTankIndex, dive.tanks.count - 1) + 1) / \(dive.tanks.count)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                // Remove selected tank button (only if more than one tank)
-                if dive.tanks.count > 1 {
-                    Button {
-                        showRemoveTankConfirmation = true
-                    } label: {
-                        // 4 pt toward the counter (half the 8 pt gap), 12 pt trailing into
-                        // the card's 16 pt padding. 40 × 44 pt.
-                        TapTargetInset(top: 10, leading: 4, bottom: 10, trailing: 12) {
-                            Image(systemName: "minus.circle")
-                                .font(.title3)
-                                .foregroundStyle(.red)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Remove Tank"))
-                }
+            } else {
+                tankSelectorStacked
             }
-
-            Picker(selection: $selectedTankIndex) {
-                ForEach(Array(dive.tanks.enumerated()), id: \.element.id) { index, tank in
-                    Text(verbatim: tankPickerLabel(index: index, tank: tank))
-                        .tag(index)
-                }
-            } label: {
-                Text("Tank")
-            }
-            .pickerStyle(.menu)
         }
         .padding()
         .detailCardBackground()
@@ -127,11 +77,84 @@ extension DiveDetailView {
             TankToolsSheet(dive: dive, selectedTankIndex: $selectedTankIndex)
                 .standardSheetPresentation()
         }
-        .alert("Remove Tank?", isPresented: $showRemoveTankConfirmation) {
-            Button("Remove", role: .destructive) { removeSelectedTank() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(verbatim: removeTankMessage)
+    }
+
+    /// Wide windows: title and counter leading, the tank menu (or Add Tank) trailing.
+    private var tankSelectorOneLine: some View {
+        HStack(spacing: 8) {
+            tankCardTitle
+            tankCounter
+            Spacer(minLength: 16)
+            if dive.tanks.isEmpty {
+                addTankButton
+            } else {
+                // A compact menu in the header: the card title names it, and VoiceOver reads
+                // its own "Tank" label.
+                Picker("Tank", selection: $selectedTankIndex) { tankMenuItems }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+            }
+        }
+    }
+
+    /// The iPhone layout (and narrow windows): title and counter, then the menu below.
+    private var tankSelectorStacked: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                tankCardTitle
+                Spacer()
+                tankCounter
+            }
+
+            if dive.tanks.isEmpty {
+                addTankButton
+            } else {
+                fullWidthPicker("Tank", selection: $selectedTankIndex) { tankMenuItems }
+                    .pickerStyle(.menu)
+            }
+        }
+    }
+
+    private var tankCardTitle: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "cylinder")
+                .font(.title3)
+                .foregroundStyle(.blue)
+            Text("Tanks")
+                .font(.title3)
+                .fontWeight(.bold)
+                .foregroundStyle(.primary)
+        }
+    }
+
+    /// "2 / 3" when the dive has several tanks (tanks are added and removed in Edit Gas).
+    @ViewBuilder
+    private var tankCounter: some View {
+        if dive.tanks.count > 1 {
+            Text(verbatim: Double(min(selectedTankIndex, dive.tanks.count - 1) + 1).localizedString(decimals: 0)
+                 + " / " + Double(dive.tanks.count).localizedString(decimals: 0))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// A dive without a tank: Edit Gas opens on a new tank, which Save adds.
+    private var addTankButton: some View {
+        Button {
+            selectedTankIndex = 0
+            showEditSheet = true
+        } label: {
+            Label("Add Tank", systemImage: "plus.circle")
+                .foregroundStyle(.green)
+        }
+        .borderlessButton()
+    }
+
+    private var tankMenuItems: some View {
+        ForEach(Array(dive.tanks.enumerated()), id: \.element.id) { index, tank in
+            Text(verbatim: tankPickerLabel(index: index, tank: tank))
+                .tag(index)
         }
     }
 
@@ -142,7 +165,7 @@ extension DiveDetailView {
             showTankToolsSheet = true
         } label: {
             HStack {
-                // Orange, like the Copy from Tank Template tool in Edit Gas.
+                // Orange, like Apply Tank Templates in Edit Gas.
                 Label("Tank Tools…", systemImage: "wrench.and.screwdriver")
                     .foregroundStyle(.orange)
                 Spacer()
@@ -157,20 +180,6 @@ extension DiveDetailView {
         }
         .borderlessButton()
         .padding(.horizontal)
-    }
-
-    /// "Remove Tank 2 — Oxygen? …", for the selected tank.
-    private var removeTankMessage: String {
-        let tanks = dive.tanks
-        guard !tanks.isEmpty else { return "" }
-        let index = min(selectedTankIndex, tanks.count - 1)
-        // The removed tank's gas switches are cleared (and, for tank 1, the start of the dive),
-        // so those parts of the profile carry another tank's gas: the GF and PPO₂ change.
-        return String(format: NSLocalizedString("Remove %@? Its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas.",
-                                                bundle: Bundle.forAppLanguage(),
-                                                value: "Remove %@? Its pressure readings in the dive profile are deleted too, and the parts of the dive breathed from it are calculated with another tank's gas.",
-                                                comment: "Remove Tank confirmation. %@ is a tank (e.g. Tank 2 — Oxygen)."),
-                      tanks[index].pickerLabel(index: index))
     }
 
     var gazInfoCard: some View {
@@ -286,7 +295,17 @@ extension DiveDetailView {
             let multiTankMissingUsageTime = validTankCount > 1 && (tank?.usageStartTime == nil || tank?.usageEndTime == nil) && !isSidemount
             let multiTankNoSamples = dive.profileSamples.count < 2 && validTankCount > 1
 
-            if isExcludedFromRMV {
+            if tank?.isRebreatherSupply == true {
+                // A rebreather's O₂ or diluent: the gas it fed the loop, in place of RMV/SAC.
+                ConditionRow(icon: "cylinder", color: .pink, label: "Gas Used",
+                            value: dive.formattedRebreatherGasUsed(forTankAt: tankIdx))
+                ConditionRow(icon: "speedometer", color: .mint, label: "Consumption Rate",
+                            value: dive.formattedRebreatherConsumptionRate(forTankAt: tankIdx))
+                Text("Gas Used and Consumption Rate are the gas this cylinder fed the loop, at surface pressure. Rebreather gas is not included in RMV/SAC.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+            } else if isExcludedFromRMV {
                 ConditionRow(icon: "lungs", color: .pink, label: rmvLabel, value: "—")
                 ConditionRow(icon: "gauge.with.dots.needle.bottom.50percent", color: .mint, label: sacLabel, value: "—")
                 Text("Drysuit and CCR tanks are not included in RMV/SAC")
@@ -394,7 +413,7 @@ extension DiveDetailView {
                         value: !decoAlgo.isEmpty ? decoAlgo : "—")
 
             // Try to extract GF Low/High from algorithm string
-            if let gfValues = extractGFValues(from: decoAlgo) {
+            if let gfValues = dive.recordedGradientFactors {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("GF Low")
@@ -595,28 +614,6 @@ extension DiveDetailView {
         return "\(m)\(mAbbr) \(String(format: "%02d", s))\(sAbbr)"
     }
 
-    // MARK: - Tank Management
-
-    func addNewTank() {
-        var tanks = dive.tanks
-        tanks.append(TankData())
-        dive.tanks = tanks
-        // Gas column of the dive list (kept even if the tank editor is then cancelled).
-        store.commit(dive, affects: .rowFields)
-        selectedTankIndex = tanks.count - 1
-        // Open edit sheet for the new tank
-        showEditSheet = true
-    }
-
-    func removeSelectedTank() {
-        let indexToRemove = min(selectedTankIndex, dive.tanks.count - 1)
-        // The removed tank's readings go with it, and the tanks after it keep their own.
-        guard dive.removeTank(at: indexToRemove) else { return }
-        store.commit(dive, affects: .rowFields)
-        // The tank that took the removed one's position, or the last tank when the last was removed.
-        selectedTankIndex = Dive.selectionAfterRemovingTank(at: indexToRemove, remaining: dive.tanks.count)
-    }
-
     // MARK: - Tank Picker Helper
 
     func tankPickerLabel(index: Int, tank: TankData) -> String {
@@ -647,24 +644,6 @@ extension DiveDetailView {
         case 3: return NSLocalizedString("Deep Stop", bundle: bundle, comment: "Deco stop type: deep stop")
         default: return NSLocalizedString("NDL", bundle: bundle, comment: "Deco stop type: no-decompression limit")
         }
-    }
-
-    func extractGFValues(from algorithm: String) -> (low: Int, high: Int)? {
-        // Try to extract GF values from strings like "ZHL-16C GF 40/85" or "GF 30/70"
-        let pattern = #"GF\s*(\d+)/(\d+)"#
-        if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
-            let nsString = algorithm as NSString
-            let results = regex.matches(in: algorithm, range: NSRange(location: 0, length: nsString.length))
-
-            if let match = results.first, match.numberOfRanges == 3 {
-                let lowString = nsString.substring(with: match.range(at: 1))
-                let highString = nsString.substring(with: match.range(at: 2))
-                if let low = Int(lowString), let high = Int(highString) {
-                    return (low, high)
-                }
-            }
-        }
-        return nil
     }
 
     /// An O₂ toxicity value with its status capsule and a bar clamped to 0–100 % (CNS, OTU). With
@@ -844,7 +823,8 @@ extension DiveProfilePoint {
             currentGas: currentGas,
             setpoint: setpoint,
             tts: tts,
-            rbt: rbt
+            rbt: rbt,
+            heartRate: heartRate
         )
     }
 
@@ -1021,14 +1001,45 @@ extension Dive {
         return true
     }
 
-    /// The Gas tab's selection after Remove Tank: the tank now at the removed one's position,
-    /// else the last tank (the last one was removed).
+    /// Edit Gas's Tank menu selection after Remove Tank: the tank now at the removed one's
+    /// position, else the last tank (the last one was removed).
     static func selectionAfterRemovingTank(at index: Int, remaining: Int) -> Int {
         max(0, min(index, remaining - 1))
     }
 
-    /// Gas tab → Remove Tank: removes the tank at `index` with its readings; the tanks after it
-    /// keep their own (see `TankSlotMove.removingTank`). The last tank cannot be removed.
+    /// Edit Gas's Save: writes the changed tanks (by id), appends the added ones, then removes
+    /// the removed tanks with their readings (`removeTank(at:)`), highest position first so the
+    /// positions still to remove stay in place; adding first keeps the dive with a tank. Tanks
+    /// no longer in the dive are skipped, as is a removal `removeTank` refuses (the last tank).
+    /// Returns whether the dive changed.
+    @discardableResult
+    func applyTankEdits(changed: [TankData], added: [TankData], removedIDs: [UUID]) -> Bool {
+        var current = tanks
+        var didChange = false
+        for tank in changed {
+            guard let index = current.firstIndex(where: { $0.id == tank.id }) else { continue }
+            current[index] = tank
+            didChange = true
+        }
+        if !added.isEmpty {
+            current.append(contentsOf: added)
+            didChange = true
+        }
+        if didChange {
+            tanks = current
+        }
+        let removedIndices = removedIDs
+            .compactMap { id in current.firstIndex { $0.id == id } }
+            .sorted(by: >)
+        for index in removedIndices where removeTank(at: index) {
+            didChange = true
+        }
+        return didChange
+    }
+
+    /// Edit Gas → Remove Tank (applied by Save, `applyTankEdits`): removes the tank at `index`
+    /// with its readings; the tanks after it keep their own (see `TankSlotMove.removingTank`).
+    /// The last tank cannot be removed.
     /// Returns false, changing nothing, otherwise. The caller commits.
     @discardableResult
     func removeTank(at index: Int) -> Bool {

@@ -2,7 +2,7 @@ import Foundation
 import DiveComputerKit
 
 /// What the mapping needs from the download session, captured once per import
-/// (`BluetoothScannerView.makeImportContext()`).
+/// (`BluetoothScannerView.makeImportContext(diverName:)`).
 struct DiveImportContext {
     /// Family of the stored device; nil when unknown (the unused-tank filter then applies).
     let deviceFamily: DeviceFamily?
@@ -19,6 +19,12 @@ struct DiveImportContext {
     /// The device's time zone, which DiveComputerKit read the computer's clock time in
     /// (`DiveParser.localDate`); recorded with each dive as its clock offset.
     var timeZone: TimeZone = .current
+    /// The tank templates with Match on Bluetooth import on and a gas mix, for every diver or
+    /// for the batch's diver, in a download's units (litres, bar).
+    var tankTemplates: [TankTemplateMatch.Candidate] = []
+    /// The suggestion tolerances (Settings → Dive Profile), in percentage points.
+    var templateOxygenTolerance: Int = 0
+    var templateHeliumTolerance: Int = 0
 }
 
 /// Maps a downloaded `DiveData` to the logbook's `Dive`: a new dive (`makeDive`) or a
@@ -48,14 +54,14 @@ enum DiveImportMapper {
     // - Deepblu:        Deepblu Cosmiq+
     // - Oceans:         Oceans S1
     // - McLean:         McLean Extreme
-    // - Halcyon:        Halcyon Symbios — reports all 8 slots of its gas table,
-    //                   enabled or not (the parser ignores the enabled flag)
     //
     // NOT AFFECTED (C-level parser already filters unused tanks)
     // ----------------------------------------------------------
     // Shearwater, Suunto, Scubapro/Uwatec, Mares, Divesoft, DiveSystem/Ratio
     // — these parsers only report tanks that are active/enabled with pressure
-    //   data.  No Swift-side filtering is applied; data passes through as-is.
+    //   data.  Halcyon Symbios reports only its enabled gases (libdivecomputer
+    //   e03cdf9), with or without a transmitter.  No Swift-side filtering is
+    //   applied; data passes through as-is.
     //
     // LOGIC
     // -----
@@ -67,8 +73,8 @@ enum DiveImportMapper {
     //    c) Falling back to {0} (primary gas) if no evidence is found
     // 3. In the gas-mixes-only tank-building path (Path 3), only gas mixes whose
     //    index is in the used set are converted to TankData objects.
-    // 4. The toggle is only visible in the UI when the connected (or previously
-    //    paired) device belongs to an affected family.
+    // 4. The toggle is always shown (Settings → Bluetooth Import, and Getting
+    //    Started); it has no effect on the families not listed above.
     //
     // USER OVERRIDE
     // -------------
@@ -87,7 +93,6 @@ enum DiveImportMapper {
         .deepbluCosmiq,
         .oceansS1,
         .mcleanExtreme,
-        .halcyonSymbios, // Reports all 8 gas table slots, enabled or not
     ]
 
     /// Maximum pressure drop (bar) allowed per profile sample pair before the reading is
@@ -252,21 +257,15 @@ enum DiveImportMapper {
             o2 = dcGasMixes[tankIndex].oxygen
             he = dcGasMixes[tankIndex].helium
             resolvedMixIdx = tankIndex
-        } else if deviceFamily == .halcyonSymbios, tankUsage == .oxygen,
-                  let pureO2Idx = dcGasMixes.indices.first(where: { dcGasMixes[$0].oxygen >= 0.99 }) {
-            // Halcyon Symbios CCR: O2 supply tank carries DC_GASMIX_UNKNOWN by design.
-            // Resolve by composition — find the pure-O2 mix (≥99% O2) instead of using index.
-            o2 = dcGasMixes[pureO2Idx].oxygen
-            he = dcGasMixes[pureO2Idx].helium
-            resolvedMixIdx = pureO2Idx
         } else if deviceFamily != .halcyonSymbios,
                   tankIndex < profileGasMixOrder.count, profileGasMixOrder[tankIndex] < dcGasMixes.count {
             // DC_GASMIX_UNKNOWN on non-Shearwater: infer from profile appearance order.
             // Halcyon Symbios is excluded for two reasons: (a) tank enumeration order is
             // driven by transmitter wake-up time, decoupled from gas-switch order; (b) on
-            // CCR dives the O2 supply tank and unpaired transmitters carry DC_GASMIX_UNKNOWN
-            // by design and have no corresponding breathed mix — mapping them to "N-th
-            // breathed mix" is semantically wrong. Halcyon falls to the positional tier below.
+            // CCR dives unpaired transmitters carry DC_GASMIX_UNKNOWN by design (the O2 supply
+            // is given pure oxygen before this, isSymbiosOxygenSupply) and have no corresponding
+            // breathed mix — mapping them to "N-th breathed mix" is semantically wrong. Halcyon
+            // falls to the positional tier below.
             if tankIndex >= dcGasMixes.count {
                 DiveComputerLog.shared.log("Tank \(tankIndex): \(tankCount) tanks but only \(dcGasMixes.count) mixes; using profile-order fallback", level: .warning)
             }
@@ -332,7 +331,8 @@ enum DiveImportMapper {
                 ceilingTime: point.ceilingTime, cns: point.cns, ppo2: point.ppo2,
                 sensorPPO2: point.sensorPPO2, events: point.events,
                 currentGas: gasMixToTankIndex[gasIdx], setpoint: point.setpoint,
-                tts: point.tts, rbt: point.rbt
+                tts: point.tts, rbt: point.rbt,
+                heartRate: point.heartRate
             )
         }
     }
@@ -341,7 +341,9 @@ enum DiveImportMapper {
     /// corresponding time-based points, and synthesising events from DC_SAMPLE_DECO data.
     ///
     /// Events are only added when the dive computer explicitly reports them via DC_SAMPLE_EVENT
-    /// or when a mandatory deco obligation is present (decoStop depth set for DC_DECO_DECOSTOP).
+    /// or when a mandatory deco obligation is present (decoStop depth set for DC_DECO_DECOSTOP, or,
+    /// on the EON Steel family, for a deep stop with the computer's ceiling:
+    /// `DiveParser.deepStopDepthIsCeiling`).
     /// NDL=0 alone does not generate a synthetic event.
     static func consolidateProfilePoints(
         _ profile: [ProfileSample]
@@ -362,8 +364,14 @@ enum DiveImportMapper {
         var result: [DiveProfilePoint] = []
 
         for group in pointsByTime {
-            // Use the first point as the base (the DC_SAMPLE_TIME point)
-            let base = group.points[0]
+            // Every value comes from the group's last point — the interval's own point, written
+            // once the interval is complete — never from an event point built earlier in the
+            // interval (a gas change, a bookmark), which still carries the previous sample's
+            // depth, a stale single pressure without the per-tank readings, and the previous
+            // deco state (e.g. the deco sample the Suunto EON Steel sends at the end of the
+            // interval since libdivecomputer bc5582c). Only the events, the per-sensor PPO₂, the
+            // gas and the heart rate below are gathered from every point of the group.
+            let sample = group.points.last ?? group.points[0]
             // Collect explicit events from all points at this timestamp, deduplicating by type
             // (a computer firing both SAMPLE_EVENT_GASCHANGE and DC_SAMPLE_GASMIX at the same
             // timestamp would otherwise produce two .gasChange entries)
@@ -373,74 +381,80 @@ enum DiveImportMapper {
                 .filter { seen.insert($0).inserted }
 
             // Synthesize a decoStop event from DC_SAMPLE_DECO data when the dive computer
-            // reports a mandatory deco obligation (decoStop depth is only set for DC_DECO_DECOSTOP).
+            // reports a mandatory deco obligation (decoStop depth is set for DC_DECO_DECOSTOP and,
+            // on the EON Steel family, for a deep stop with the computer's ceiling).
             // NDL=0 alone does not imply a deco obligation and must not generate a synthetic event.
             // Gated on > 0, not just non-nil: a reported-but-zero ceiling is not a real
             // obligation, matching the ceilingDepth/ceilingTime gate below.
-            if (base.decoStop ?? 0) > 0 {
-                // Mandatory deco stop (decoStop depth is only set for DC_DECO_DECOSTOP)
+            if (sample.decoStop ?? 0) > 0 {
+                // Mandatory deco stop (see above)
                 if !allEvents.contains(.decoStop) {
                     allEvents.append(.decoStop)
                 }
             }
 
-            let perTank: [Int: Double]? = base.pressures.isEmpty ? nil : base.pressures
+            let perTank: [Int: Double]? = sample.pressures.isEmpty ? nil : sample.pressures
             // Derive tankPressure from per-tank dict when available:
             // prefer tank 0 (primary), then lowest-index tank, then legacy single value
             let primaryPressure: Double? = perTank.flatMap { dict in
                 dict[0] ?? dict.min(by: { $0.key < $1.key })?.value
-            } ?? base.pressure
+            } ?? sample.pressure
 
-            // Merge per-sensor PPO2 across all points at this timestamp; base wins on conflict.
+            // Merge per-sensor PPO2 across all points at this timestamp; the later point wins on
+            // conflict, so the interval's own point has the last word.
             var mergedSensors: [Int: Double] = [:]
             for p in group.points { mergedSensors.merge(p.sensorPPO2) { _, new in new } }
-            mergedSensors.merge(base.sensorPPO2) { _, new in new }
             let sensorPPO2: [Int: Double]? = mergedSensors.isEmpty ? nil : mergedSensors
 
             // Use the last non-nil currentGas from this group — carries the most recent gas context.
             let currentGas: Int? = group.points.compactMap { $0.currentGas }.last
 
             // CCR setpoint (DC_SAMPLE_SETPOINT, bar) in effect at this sample as DiveComputerKit
-            // reports it; nil when none is (e.g. on open-circuit bailout). Taken from the group's
-            // last point — the interval's flush, which holds the state at the end of the sample —
-            // not the last non-nil value: an event point built before a bailout cleared it would
-            // otherwise outlive the cleared state. Stored through DiveProfilePoint's rule
+            // reports it; nil when none is (e.g. on open-circuit bailout). The interval's own
+            // point's, not the last non-nil value: an event point built before a bailout cleared
+            // it would otherwise outlive the cleared state. Stored through DiveProfilePoint's rule
             // (0 or non-finite = no setpoint).
-            let setpoint: Double? = group.points.last?.setpoint
+            let setpoint: Double? = sample.setpoint
 
             // Time to surface (DC_SAMPLE_DECO, seconds) and remaining bottom time
-            // (DC_SAMPLE_RBT, minutes, reported in this interval only), from the same
-            // end-of-interval point. Stored through DiveProfilePoint's rules (a TTS of 0 is
+            // (DC_SAMPLE_RBT, minutes, reported in this interval only), from the interval's own
+            // point. Stored through DiveProfilePoint's rules (a TTS of 0 is
             // none: libdivecomputer backends write 0 when the computer reports no TTS).
-            let tts: Double? = group.points.last?.tts.map { Double($0) / 60.0 }
-            let rbt: Double? = group.points.last?.reportedRBT.map { Double($0) }
+            let tts: Double? = sample.tts.map { Double($0) / 60.0 }
+            let rbt: Double? = sample.reportedRBT.map { Double($0) }
+
+            // Heart rate (bpm) reported in this interval only, never the value DiveComputerKit
+            // carries forward. Stored through DiveProfilePoint's rule (0 bpm is no belt).
+            // Bearing is not kept (DECISIONS.md L18: units differ between families).
+            let heartRate: Double? = group.points.compactMap(\.reportedHeartbeat).last.map { Double($0) }
 
             result.append(DiveProfilePoint(
-                time: base.time / 60.0, // DiveComputerKit uses seconds, BlueDive uses minutes
-                depth: base.depth,
-                temperature: base.temperature,
+                time: sample.time / 60.0, // DiveComputerKit uses seconds, BlueDive uses minutes
+                depth: sample.depth,
+                temperature: sample.temperature,
                 tankPressure: primaryPressure,
                 tankPressures: perTank,
-                ndl: base.ndl.map { Double($0) / 60.0 }, // Seconds to minutes
+                ndl: sample.ndl.map { Double($0) / 60.0 }, // Seconds to minutes
                 // decoStop is the libdc per-sample ceiling in metres, and this path
                 // hardcodes importDistanceUnit = "meters". Gated on > 0 so a
                 // reported-but-zero ceiling never reaches the sample — a literal 0 is not a
                 // real obligation, and the Subsurface and Garmin importers already exclude
                 // it the same way (see the fuller rationale on hasCeilingData in
                 // UnifiedDiveChartFixed.swift).
-                ceilingDepth: (base.decoStop ?? 0) > 0 ? base.decoStop : nil,
+                ceilingDepth: (sample.decoStop ?? 0) > 0 ? sample.decoStop : nil,
                 // decoTime is the libdc per-sample remaining stop time in seconds. Also
                 // requires the ceiling depth to be valid so there can be no orphaned stop
                 // time with no matching ceiling.
-                ceilingTime: (base.decoStop ?? 0) > 0 ? base.decoTime.map { Double($0) / 60.0 } : nil,
-                cns: base.cns,
-                ppo2: base.po2,
+                ceilingTime: (sample.decoStop ?? 0) > 0 ? sample.decoTime.map { Double($0) / 60.0 } : nil,
+                cns: sample.cns,
+                ppo2: sample.po2,
                 sensorPPO2: sensorPPO2,
                 events: allEvents,
                 currentGas: currentGas,
                 setpoint: setpoint,
                 tts: tts,
-                rbt: rbt
+                rbt: rbt,
+                heartRate: heartRate
             ))
         }
 
@@ -605,6 +619,15 @@ enum DiveImportMapper {
         return tankType(forUsage: dcGasMixes[tank.gasMix].usage)
     }
 
+    /// Whether a tank is a Halcyon Symbios CCR's oxygen supply: flagged oxygen (the
+    /// rebreather record's cylinder) with no gas mix of its own. The Symbios gas table has no
+    /// oxygen slot, so a reported 100 % gas is an open-circuit bottle, never this cylinder.
+    static func isSymbiosOxygenSupply(_ tank: DiveData.Tank, dcGasMixes: [GasMix],
+                                      deviceFamily: DeviceFamily?) -> Bool {
+        deviceFamily == .halcyonSymbios && tank.usage == .oxygen
+            && !dcGasMixes.indices.contains(tank.gasMix)
+    }
+
     /// Whether a Shearwater dive's transmitters carry the rebreather flags libdivecomputer
     /// sets on CC/CC2/SC dives (transmitter named "O…"/"D…", or the HP-CCR slots). Such a
     /// dive's gases are matched by `shearwaterCCRMixForTank`, never by position across groups.
@@ -653,8 +676,9 @@ enum DiveImportMapper {
     /// Builds the tank list from the tanks the dive computer reports (DC_FIELD_TANK), plus a
     /// gas-only tank for every gas mix no tank claims, and the gas-mix index → tank-array index
     /// map used to remap the profile's currentGas and derive usage times. `oxygenSupplyTanks`
-    /// holds the indices of a flagged Shearwater CCR's oxygen transmitters, given pure oxygen
-    /// because the computer reports no gas for them (`merge` keeps a user's near-pure value).
+    /// holds the indices of a flagged Shearwater CCR's oxygen transmitters and of a Halcyon
+    /// Symbios CCR's oxygen supply, given pure oxygen because the
+    /// computer reports no gas for them (`merge` keeps a user's near-pure value).
     ///
     /// Shared by the first download (`makeDive`) and the re-download merge
     /// (`merge`) so both assign gases to tanks identically: a re-download must not
@@ -728,6 +752,14 @@ enum DiveImportMapper {
                 DiveComputerLog.shared.log("Tank \(index): no gas mix of its kind; defaulting to 21% O2", level: .warning)
                 o2 = 0.21
                 he = 0.0
+            } else if Self.isSymbiosOxygenSupply(tank, dcGasMixes: dcGasMixes, deviceFamily: deviceFamily) {
+                // A Halcyon Symbios CCR's oxygen supply (its rebreather record, flagged oxygen):
+                // the gas table has no oxygen slot. Owner decision (DECISIONS.md L10, 2026-12-18):
+                // pure oxygen, as for Shearwater, never another gas: a reported 100 % gas is an
+                // open-circuit bottle and keeps its own tank. No profile sample points at it.
+                o2 = 1.0
+                he = 0.0
+                oxygenSupplyTanks.insert(index)
             } else {
                 let result = Self.resolveGasMix(
                     mixIndex: tank.gasMix,
@@ -813,6 +845,34 @@ enum DiveImportMapper {
     }
 
     // MARK: - Convert to BlueDive Dive
+
+    /// When a downloaded dive ended, for the next dive of the same download's surface interval:
+    /// its start plus the computer's dive time when it reports one, else the last sample's time
+    /// (CLAUDE.md "Dive Duration", surface intervals within one Bluetooth download).
+    static func endTime(of downloaded: DiveData) -> Date {
+        downloaded.datetime.addingTimeInterval(downloaded.reportedDivetime ?? downloaded.divetime)
+    }
+
+    /// The stored surface interval of a downloaded dive starting at `start`, after a previous
+    /// dive ending at `previousEnd` ("0h 00m" without one), and whether the dive is repetitive
+    /// (less than 24 hours after it). Shared by `makeDive` and by saving a download's new dives
+    /// for a diver afterwards (`BluetoothBatchSequencing`), so both store the same value.
+    static func surfaceInterval(from previousEnd: Date?, to start: Date) -> (text: String, isRepetitive: Bool) {
+        guard let previousEnd else { return ("0h 00m", false) }
+        let intervalSeconds = start.timeIntervalSince(previousEnd)
+        // Int(exactly:), never Int(_:), which traps on a non-finite or huge value.
+        guard intervalSeconds > 0, let totalMinutes = Int(exactly: (intervalSeconds / 60).rounded(.towardZero)) else {
+            return ("0h 00m", false)
+        }
+        let days    = totalMinutes / 1440
+        let hours   = (totalMinutes % 1440) / 60
+        let minutes = totalMinutes % 60
+        let text = days > 0
+            ? "\(days)d \(hours)h \(String(format: "%02d", minutes))m"
+            : "\(hours)h \(String(format: "%02d", minutes))m"
+        // A dive is repetitive if the surface interval is less than 24 hours (1440 minutes)
+        return (text, totalMinutes < 1440)
+    }
 
     /// A new logbook dive from a downloaded dive.
     static func makeDive(from downloaded: DiveData, diveNumber: Int, previousDiveEndTime: Date?, diverName: String,
@@ -926,30 +986,7 @@ enum DiveImportMapper {
         let cnsValue: Double? = diveData.cns ?? diveData.profile.last(where: { $0.cns != nil })?.cns
 
         // Calculate surface interval from previous dive end time
-        let surfaceIntervalString: String
-        var isRepetitiveDive = false
-        if let previousEnd = previousDiveEndTime {
-            let intervalSeconds = diveData.datetime.timeIntervalSince(previousEnd)
-            // Int(exactly:), never Int(_:), which traps on a non-finite or huge value.
-            if intervalSeconds > 0, let totalMinutes = Int(exactly: (intervalSeconds / 60).rounded(.towardZero)) {
-                let days    = totalMinutes / 1440
-                let hours   = (totalMinutes % 1440) / 60
-                let minutes = totalMinutes % 60
-
-                if days > 0 {
-                    surfaceIntervalString = "\(days)d \(hours)h \(String(format: "%02d", minutes))m"
-                } else {
-                    surfaceIntervalString = "\(hours)h \(String(format: "%02d", minutes))m"
-                }
-
-                // A dive is repetitive if the surface interval is less than 24 hours (1440 minutes)
-                isRepetitiveDive = totalMinutes < 1440
-            } else {
-                surfaceIntervalString = "0h 00m"
-            }
-        } else {
-            surfaceIntervalString = "0h 00m"
-        }
+        let (surfaceIntervalString, isRepetitiveDive) = surfaceInterval(from: previousDiveEndTime, to: diveData.datetime)
 
         // Create the dive
         let dive = Dive(
@@ -1021,6 +1058,60 @@ enum DiveImportMapper {
         return dive
     }
 
+    /// Fills the new dive's tanks from the tank templates set to Match on Bluetooth import
+    /// (`DiveImportContext.tankTemplates`): each tank whose gas mix matches a single template
+    /// (`TankTemplateMatch`) gets the size, working pressure, material and format it lacks. Only
+    /// for new dives: a re-download (`merge`) never runs it, so it changes nothing. Returns the
+    /// number of tanks filled. A tank that several templates match is left as reported and only
+    /// noted in the BLE diagnostic log (owner decision 2026-12-17: nothing on screen).
+    /// `diveMode` is the dive mode the computer reported (`templateDiveKind(for:)`): a tank
+    /// without a format takes only a template whose format fits it.
+    @discardableResult
+    static func fillTanksFromTemplates(of dive: Dive, diveMode: DiveData.DiveMode?,
+                                       context: DiveImportContext) -> Int {
+        guard !context.tankTemplates.isEmpty else { return 0 }
+        let diveKind = templateDiveKind(for: diveMode, tanks: dive.tanks)
+        var filled = 0
+        let tanks = dive.tanks.enumerated().map { index, tank -> TankData in
+            let matches = TankTemplateMatch.matchCount(
+                for: tank, among: context.tankTemplates,
+                oxygenTolerance: context.templateOxygenTolerance,
+                heliumTolerance: context.templateHeliumTolerance,
+                diveKind: diveKind)
+            if matches > 1 {
+                DiveComputerLog.shared.log("Tank \(index) (O2 \(tank.o2Percentage)%, He \(tank.hePercentage)%): \(matches) tank templates match — not filled from a template", level: .info)
+                return tank
+            }
+            guard let filledTank = TankTemplateMatch.filling(
+                tank, among: context.tankTemplates,
+                oxygenTolerance: context.templateOxygenTolerance,
+                heliumTolerance: context.templateHeliumTolerance,
+                diveKind: diveKind) else { return tank }
+            DiveComputerLog.shared.log("Tank \(index) (O2 \(tank.o2Percentage)%, He \(tank.hePercentage)%): empty values filled from a tank template", level: .info)
+            filled += 1
+            return filledTank
+        }
+        if filled > 0 { dive.tanks = tanks }
+        return filled
+    }
+
+    /// The kind of dive a template's format must fit: open circuit or rebreather (closed or
+    /// semi-closed circuit) as the computer reports it, a rebreather's split by whether the
+    /// computer flagged any of the new dive's tanks as its oxygen or diluent (`tankType(forUsage:)`,
+    /// so its unflagged tanks are bailouts). Gauge (also used on a rebreather's backup
+    /// computer), freediving and no dive mode give none: every format fits, as before.
+    static func templateDiveKind(for diveMode: DiveData.DiveMode?, tanks: [TankData]) -> TankTemplateMatch.DiveKind? {
+        switch diveMode {
+        case .openCircuit?: return .openCircuit
+        case .closedCircuit?, .semiClosedCircuit?:
+            let flagged = tanks.contains { tank in
+                ["Diluent", "O2"].contains { tank.tankType?.caseInsensitiveCompare($0) == .orderedSame }
+            }
+            return flagged ? .rebreatherWithFlaggedCylinders : .rebreather
+        case .gauge?, .freedive?, nil: return nil
+        }
+    }
+
     /// Stores the dive time (seconds in DiveData): the computer's own (DC_FIELD_DIVETIME) with
     /// its seconds when it reports one, else whole minutes rounded from the last profile
     /// sample (30 s rounds up), with no seconds — that is the profile's length, not the
@@ -1036,7 +1127,8 @@ enum DiveImportMapper {
 
     /// Extracts all distinct decompression stops from the dive profile samples.
     ///
-    /// Each profile sample carries the dive computer's current deco obligation (DC_DECO_DECOSTOP):
+    /// Each profile sample carries the dive computer's current deco obligation (DC_DECO_DECOSTOP,
+    /// or, on the EON Steel family, a deep stop with the computer's ceiling):
     /// the required stop depth and remaining time at that stop, decreasing as the diver serves it.
     /// By collecting unique depths and keeping the peak remaining time per depth (the initial
     /// requirement before the diver begins the stop), we reconstruct all mandatory stops.
@@ -1062,7 +1154,8 @@ enum DiveImportMapper {
         }
 
         if !stopsByDepth.isEmpty {
-            // Sort deepest stop first; all profile deco stops are DC_DECO_DECOSTOP (type 2).
+            // Sort deepest stop first; all profile deco stops are deco obligations (type 2, or an
+            // EON Steel deep stop with the computer's ceiling, which is also an obligation).
             return stopsByDepth.values
                 .sorted { $0.depth > $1.depth }
                 .map { DecoStop(depth: $0.depth, time: $0.time, type: 2) }
@@ -1135,7 +1228,7 @@ enum DiveImportMapper {
             let pairedStored = Self.storedTanks(for: built.tanks, existing: existingTanks, transmitterCount: dcTanks.count)
             dive.tanks = built.tanks.enumerated().map { (index, tank) in
                 let existing = pairedStored[index]
-                // A Shearwater CCR's oxygen supply: the computer reports no gas for it, so a
+                // A CCR's oxygen supply (Shearwater, Halcyon Symbios): the computer reports no gas for it, so a
                 // near-pure oxygen the user set (e.g. 99.5 %) is kept; any other stored gas (such
                 // as a bailout gas an earlier version put there) becomes pure oxygen.
                 let keepsUserOxygen = built.oxygenSupplyTanks.contains(index) && (existing?.o2 ?? 0) >= 0.99

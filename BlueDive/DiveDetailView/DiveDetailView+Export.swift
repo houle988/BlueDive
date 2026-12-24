@@ -23,71 +23,90 @@ extension DiveDetailView {
     }
 
     func exportToXML() {
-        let xmlString = BlueDiveXMLExporter.generateXML(for: dive)
-        guard let data = xmlString.data(using: .utf8) else { return }
-        let fileName = makeExportFileName(extension: "bluedive")
-
-        #if os(macOS)
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = fileName
-        panel.allowedContentTypes = [.blueDiveXML]
-        panel.canCreateDirectories = true
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            try? data.write(to: url)
-        }
-        #else
-        exportDocument = ExportableFileDocument(data: data)
-        exportFileName = fileName
-        exportContentType = .blueDiveXML
-        showFileExporter = true
-        #endif
+        exportDive(as: .blueDiveXML)
     }
 
     func exportToUDDF() {
-        let uddfString = BlueDiveUDDFExporter.generateUDDF(for: dive)
-        guard let data = uddfString.data(using: .utf8) else { return }
-        let fileName = makeExportFileName(extension: "uddf")
-
-        #if os(macOS)
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = fileName
-        panel.allowedContentTypes = [.xml]
-        panel.canCreateDirectories = true
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            try? data.write(to: url)
-        }
-        #else
-        exportDocument = ExportableFileDocument(data: data)
-        exportFileName = fileName
-        exportContentType = .uddf
-        showFileExporter = true
-        #endif
+        exportDive(as: .uddf)
     }
 
     func exportToPDF() {
+        exportDive(as: .pdf)
+    }
+
+    private func exportDive(as format: DiveFileExport) {
         // currentDives is sorted by timestamp desc (same order DiveDataFeeder's @Query delivers),
         // without any dive deleted since (the PDF reads every dive's attributes for the trips).
-        guard let data = PDFDiveLogbook.generatePDF(for: dive, allDives: store.currentDives) else { return }
-        let fileName = makeExportFileName(extension: "pdf")
+        guard let data = format.data(for: dive, allDives: store.currentDives) else { return }
+        let fileName = makeExportFileName(extension: format.fileExtension)
 
         #if os(macOS)
+        format.save(data, fileName: fileName)
+        #else
+        exportDocument = ExportableFileDocument(data: data)
+        exportFileName = fileName
+        exportContentType = format.contentType
+        showFileExporter = true
+        #endif
+    }
+}
+
+/// A one-dive export file (BlueDive XML, UDDF or PDF), shared by the dive page's export menu
+/// and the dive list's Options.
+enum DiveFileExport {
+    case blueDiveXML
+    case uddf
+    case pdf
+
+    var fileExtension: String {
+        switch self {
+        case .blueDiveXML: return "bluedive"
+        case .uddf: return "uddf"
+        case .pdf: return "pdf"
+        }
+    }
+
+    /// The type given to the iOS file exporter.
+    var contentType: UTType {
+        switch self {
+        case .blueDiveXML: return .blueDiveXML
+        case .uddf: return .uddf
+        case .pdf: return .pdf
+        }
+    }
+
+    /// The file's contents. `allDives` (read only for the PDF, whose trip pages need them) is
+    /// every dive, newest first, without any dive deleted since (`DiveStore.currentDives`).
+    @MainActor
+    func data(for dive: Dive, allDives: @autoclosure () -> [Dive]) -> Data? {
+        switch self {
+        case .blueDiveXML:
+            return BlueDiveXMLExporter.generateXML(for: dive).data(using: .utf8)
+        case .uddf:
+            return BlueDiveUDDFExporter.generateUDDF(for: dive).data(using: .utf8)
+        case .pdf:
+            return PDFDiveLogbook.generatePDF(for: dive, allDives: allDives())
+        }
+    }
+
+    #if os(macOS)
+    /// Saves the file through a save panel.
+    @MainActor
+    func save(_ data: Data, fileName: String) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = fileName
-        panel.allowedContentTypes = [.pdf]
+        switch self {
+        case .blueDiveXML: panel.allowedContentTypes = [.blueDiveXML]
+        case .uddf: panel.allowedContentTypes = [.xml]
+        case .pdf: panel.allowedContentTypes = [.pdf]
+        }
         panel.canCreateDirectories = true
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             try? data.write(to: url)
         }
-        #else
-        exportDocument = ExportableFileDocument(data: data)
-        exportFileName = fileName
-        exportContentType = .pdf
-        showFileExporter = true
-        #endif
     }
+    #endif
 }
 
 /// The file name of a one-dive export ("BlueDive_2026-01-10_Site.uddf"), shared by the dive

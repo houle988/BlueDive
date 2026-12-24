@@ -230,8 +230,10 @@ struct SpeciesNameIndex {
 // MARK: - Species Catalog
 
 /// Catalogue operations. A sighting's `name` is never rewritten: linking only sets
-/// `MarineSight.species`. Dive list badges show sighting names, so none of these changes
-/// needs a DiveStore commit.
+/// `MarineSight.species`. Dive list badges show sighting names, so linking and catalogue
+/// edits need no DiveStore commit; deleting sightings (`deleteWithSightings`,
+/// `deleteUnlinkedSightings`) changes the dives' badges, and their callers commit the returned
+/// dives with `DiveStore.commitBadges(for:)`.
 @MainActor
 enum SpeciesCatalog {
 
@@ -496,5 +498,110 @@ enum SpeciesCatalog {
     static func delete(_ species: Species, in context: ModelContext) {
         context.delete(species)
         try? context.save()
+    }
+
+    // MARK: Delete sightings
+
+    /// What deleting some sightings removes, shown in the confirmation before it is done.
+    struct SightingDeletion: Identifiable {
+        let id = UUID()
+        /// The name shown in the confirmation (the species or the unlinked name).
+        let name: String
+        var sightings = 0
+        var dives = 0
+        /// Sightings on another diver's dives (only counted while a diver filter is on).
+        var otherDiversSightings = 0
+        /// The diver whose sightings of an unlinked name are deleted, read when the user asked
+        /// (nil for every diver). The deletion uses it, never the filter read again on confirm:
+        /// another window can change the shared diver filter while the confirmation is shown.
+        var diverScope: String?
+    }
+
+    /// The sightings "Delete Species and Sightings" removes, on every diver's dives: those
+    /// linked to `species`, and the unlinked ones recorded under one of its names that Marine
+    /// Life counts with it (`SpeciesNameIndex`: a name another species is known by first stays
+    /// with that species). Only sightings on a dive, as Marine Life counts them.
+    static func sightings(of species: Species, in context: ModelContext) -> [MarineSight] {
+        let linked = species.sightings ?? []
+        let catalogue = (try? context.fetch(FetchDescriptor<Species>())) ?? []
+        let index = SpeciesNameIndex(catalogue: catalogue)
+        let unlinked = unlinkedSightings(of: species, in: context).filter {
+            index.species(named: $0.name)?.persistentModelID == species.persistentModelID
+        }
+        var seen = Set<PersistentIdentifier>()
+        return (linked + unlinked).filter {
+            !$0.isDeleted && isListed($0) && seen.insert($0.persistentModelID).inserted
+        }
+    }
+
+    /// The sightings not in the catalogue recorded under `name` (ignoring case) that the
+    /// unlinked name's page lists: on `diverName`'s dives (compared as `DiverFilter.apply`
+    /// does), or on every diver's dives (nil). A sighting with no dive is never listed, so it
+    /// is never deleted here either.
+    static func unlinkedSightings(named name: String, diverName: String?, in context: ModelContext) -> [MarineSight] {
+        let sights = unlinkedSightings(named: name, in: context).filter { !$0.isDeleted && isListed($0) }
+        guard let diverName else { return sights }
+        return sights.filter { isOnDive(of: diverName, $0) }
+    }
+
+    /// The counts the confirmation shows for `sights`; with a diver filter (`diverName`), how
+    /// many are on other divers' dives too.
+    static func deletionSummary(named name: String, of sights: [MarineSight], diverName: String?) -> SightingDeletion {
+        var summary = SightingDeletion(name: name)
+        summary.sightings = sights.count
+        summary.dives = Set(sights.compactMap { liveDive(of: $0)?.persistentModelID }).count
+        if let diverName {
+            summary.otherDiversSightings = sights.filter { sight in
+                liveDive(of: sight).map { $0.diverName.trimmingCharacters(in: .whitespaces) != diverName } ?? false
+            }.count
+        }
+        return summary
+    }
+
+    /// Deletes `species` and its sightings (`sightings(of:in:)`, read again now, so the
+    /// sightings that exist when the user confirms are the ones deleted). Its photos stay on
+    /// their dives. Returns the dives whose sightings changed, for `DiveStore.commitBadges`.
+    @discardableResult
+    static func deleteWithSightings(_ species: Species, in context: ModelContext) -> Set<UUID> {
+        let diveIDs = deleteSightings(sightings(of: species, in: context), in: context)
+        context.delete(species)
+        try? context.save()
+        return diveIDs
+    }
+
+    /// Deletes the unlinked sightings recorded under `name` that the page lists
+    /// (`unlinkedSightings(named:diverName:in:)`). Returns the dives whose sightings changed.
+    @discardableResult
+    static func deleteUnlinkedSightings(named name: String, diverName: String?, in context: ModelContext) -> Set<UUID> {
+        let diveIDs = deleteSightings(unlinkedSightings(named: name, diverName: diverName, in: context), in: context)
+        try? context.save()
+        return diveIDs
+    }
+
+    /// Deletes `sights` (not saved) and returns their dives' identifiers, read before deleting.
+    private static func deleteSightings(_ sights: [MarineSight], in context: ModelContext) -> Set<UUID> {
+        var diveIDs = Set<UUID>()
+        for sight in sights where !sight.isDeleted {
+            if let dive = liveDive(of: sight) { diveIDs.insert(dive.id) }
+            context.delete(sight)
+        }
+        return diveIDs
+    }
+
+    /// Whether Marine Life lists the sighting (`SightingReader`): on a dive, with a name.
+    private static func isListed(_ sight: MarineSight) -> Bool {
+        liveDive(of: sight) != nil && !sight.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The sighting's dive, unless it was deleted (a deleted and saved dive has no context).
+    private static func liveDive(of sight: MarineSight) -> Dive? {
+        guard let dive = sight.dive, !dive.isDeleted, dive.modelContext != nil else { return nil }
+        return dive
+    }
+
+    /// Whether the sighting is on one of `diverName`'s dives (`DiverFilter.apply`'s rule; a
+    /// sighting with no dive is nobody's).
+    private static func isOnDive(of diverName: String, _ sight: MarineSight) -> Bool {
+        liveDive(of: sight)?.diverName.trimmingCharacters(in: .whitespaces) == diverName
     }
 }

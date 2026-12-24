@@ -59,9 +59,14 @@ struct GoldenParityTests {
             produced = GoldenEncoding.encodeError(error)
             expectedKey = "error"
         }
-        let expected = golden[expectedKey] ?? NSNull()
+        var expected = golden[expectedKey] ?? NSNull()
         var actual = try JSONSerialization.jsonObject(with: Data(produced.render().utf8), options: .fragmentsAllowed)
-        if expectedKey == "output" { actual = GoldenDiff.applyAcceptedDeviations(expected: expected, actual: actual) }
+        if expectedKey == "output" {
+            actual = GoldenDiff.applyAcceptedDeviations(expected: expected, actual: actual)
+            if family == .suuntoEonSteel {
+                (expected, actual) = GoldenDiff.eonSteelDecoSample(expected: expected, actual: actual)
+            }
+        }
         if let difference = GoldenDiff.first(expected, actual, path: expectedKey) {
             Issue.record("\(file.lastPathComponent) (\(input["computerName"] ?? "")): \(difference)")
         }
@@ -71,9 +76,10 @@ struct GoldenParityTests {
 /// First difference between two JSON values, as "path: expected … got …".
 enum GoldenDiff {
 
-    /// The only accepted differences from the old library (Docs/GOLDEN_FORMAT.md,
-    /// "Accepted deviations"): `gasMixCount` / `tankCount` are nil when the computer does
-    /// not report them, where the old library stored 0. Neither value is read by the app.
+    /// Accepted differences from the old library (Docs/GOLDEN_FORMAT.md, "Accepted
+    /// deviations"; the EON Steel deco sample is `eonSteelDecoSample`): `gasMixCount` /
+    /// `tankCount` are nil when the computer does not report them, where the old library stored
+    /// 0. Neither value is read by the app.
     static func applyAcceptedDeviations(expected: Any, actual: Any) -> Any {
         guard let expected = expected as? [String: Any], var actual = actual as? [String: Any] else { return actual }
         for key in ["gasMixCount", "tankCount"] {
@@ -82,6 +88,67 @@ enum GoldenDiff {
             }
         }
         return actual
+    }
+
+    /// Suunto EON Steel family, libdivecomputer `bc5582c` (owner decision 2026-12-12,
+    /// Docs/GOLDEN_FORMAT.md, "Accepted deviations"): safety and deep stops are reported in the
+    /// deco sample instead of events. `SampleAccumulator` turns them back into events, but at the
+    /// sample where the state changed (the old events had their own times, up to a sample
+    /// interval earlier), without the mandatory flag, and without a stop that ended within one
+    /// sample interval, so stop events (and the golden's event-only points carrying them) are left
+    /// out of the comparison on both sides, provided the produced profile has no more of them than
+    /// the golden (`SampleAccumulatorTests.stopDecoTypesBecomeEvents` covers them). The NDL is not
+    /// reported while a stop is active: a golden NDL is accepted as missing only on a produced
+    /// sample inside a produced stop. The computer's TTS is reported on every sample (a golden TTS
+    /// of 0 is accepted as the produced value). Every other field is still compared.
+    static func eonSteelDecoSample(expected: Any, actual: Any) -> (expected: Any, actual: Any) {
+        guard var expected = expected as? [String: Any], let goldenProfile = expected["profile"] as? [[String: Any]],
+              var actual = actual as? [String: Any], let producedProfile = actual["profile"] as? [[String: Any]]
+        else { return (expected, actual) }
+        let stopEvents: Set<String> = ["safetyStop", "safetyStopMandatory", "deepStop"]
+        func stopCount(_ profile: [[String: Any]]) -> Int {
+            profile.reduce(0) { $0 + ($1["events"] as? [String] ?? []).filter(stopEvents.contains).count }
+        }
+        // More produced stop events than the golden's is a regression: leave them in, so it shows.
+        guard stopCount(producedProfile) <= stopCount(goldenProfile) else { return (expected, actual) }
+
+        // Whether each produced point is inside a stop: each stop event enters or leaves its stop.
+        var inSafetyStop = false, inDeepStop = false
+        let producedInStop: [Bool] = producedProfile.map { point in
+            let events = point["events"] as? [String] ?? []
+            if events.contains("safetyStop") { inSafetyStop.toggle() }
+            if events.contains("deepStop") { inDeepStop.toggle() }
+            return inSafetyStop || inDeepStop
+        }
+        func withoutStops(_ profile: [[String: Any]]) -> [(point: [String: Any], index: Int)] {
+            var kept: [(point: [String: Any], index: Int)] = []
+            for (index, var point) in profile.enumerated() {
+                let events = point["events"] as? [String] ?? []
+                let remaining = events.filter { !stopEvents.contains($0) }
+                let isEventOnlyPoint = index + 1 < profile.count
+                    && (profile[index + 1]["time"] as? String) == (point["time"] as? String)
+                if remaining.isEmpty, events.count != remaining.count, isEventOnlyPoint { continue }
+                point["events"] = remaining
+                kept.append((point, index))
+            }
+            return kept
+        }
+        var golden = withoutStops(goldenProfile).map(\.point)
+        let produced = withoutStops(producedProfile)
+        if golden.count == produced.count {
+            for index in golden.indices {
+                let point = produced[index].point
+                if (golden[index]["tts"] as? NSNumber)?.intValue == 0, point["tts"] is NSNumber {
+                    golden[index]["tts"] = point["tts"]
+                }
+                if golden[index]["ndl"] is NSNumber, point["ndl"] is NSNull, producedInStop[produced[index].index] {
+                    golden[index]["ndl"] = NSNull()
+                }
+            }
+        }
+        expected["profile"] = golden
+        actual["profile"] = produced.map(\.point)
+        return (expected, actual)
     }
 
     static func first(_ expected: Any, _ actual: Any, path: String) -> String? {

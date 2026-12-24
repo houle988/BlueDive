@@ -158,7 +158,6 @@ struct DiveDetailView: View {
     @State var exposureMemo = OxygenExposureMemo()
     @State var exposureCache = OxygenExposureCache()
     @State var showTankToolsSheet = false
-    @State var showRemoveTankConfirmation = false
     @State var showFullScreenSiteMap = false
     @State private var dragOffset: CGFloat = 0
     @State private var pendingDive: Dive? = nil
@@ -278,7 +277,7 @@ struct DiveDetailView: View {
     @ViewBuilder
     private func diveTitleLabel(number: Int, siteName: String) -> some View {
         HStack(spacing: 6) {
-            Text(verbatim: "#\(number)")
+            Text(verbatim: "#" + Double(number).localizedString(decimals: 0))
                 .font(.system(.caption, design: .monospaced))
                 .fontWeight(.bold)
                 .padding(.horizontal, 6)
@@ -295,7 +294,7 @@ struct DiveDetailView: View {
                 .truncationMode(.tail)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: String(format: NSLocalizedString("Dive %@, %@", bundle: Bundle.forAppLanguage(), comment: "VoiceOver label for a dive entry. First argument is the dive number (e.g. 1140), second is the site name."), "\(number)", siteName)))
+        .accessibilityLabel(Text(verbatim: String(format: NSLocalizedString("Dive %@, %@", bundle: Bundle.forAppLanguage(), comment: "VoiceOver label for a dive entry. First argument is the dive number (e.g. 1140), second is the site name."), Double(number).localizedString(decimals: 0), siteName)))
     }
 
     var locationText: Text {
@@ -586,7 +585,6 @@ struct DiveDetailView: View {
             // Reset per-dive UI state when navigating to a different dive
             selectedTankIndex = 0
             showTankToolsSheet = false
-            showRemoveTankConfirmation = false
             showEditSheet = false
             showTimeZoneEditor = false
             showAddFish = false
@@ -614,7 +612,7 @@ struct DiveDetailView: View {
             showFileExporter = false
             // Announce the newly-focused dive for VoiceOver users.
             let number = newValue.diveNumber ?? cachedDiveNumber
-            let announcement = String(format: NSLocalizedString("Dive %@, %@", bundle: Bundle.forAppLanguage(), comment: "VoiceOver screen-change announcement when navigating to a dive. First argument is the dive number (e.g. 1140), second is the site name."), "\(number)", newValue.siteName)
+            let announcement = String(format: NSLocalizedString("Dive %@, %@", bundle: Bundle.forAppLanguage(), comment: "VoiceOver screen-change announcement when navigating to a dive. First argument is the dive number (e.g. 1140), second is the site name."), Double(number).localizedString(decimals: 0), newValue.siteName)
             UIAccessibility.post(notification: .screenChanged, argument: announcement)
             #endif
         }
@@ -955,7 +953,8 @@ struct DiveDetailView: View {
         case .conditions:
             EditConditionsView(dive: dive)
         case .gaz:
-            EditGazView(dive: dive, tankIndex: selectedTankIndex)
+            // Every tank of the dive, opened on the Gas tab's selected tank.
+            EditGazView(dive: dive, selectedTankIndex: $selectedTankIndex)
         case .decoOxygen:
             // Deco data come from the dive computer; CNS and OTU are calculated from the profile.
             noEditAvailableView(title: DiveTab.decoOxygen.localizedName,

@@ -22,7 +22,9 @@ struct UserPreferencesDefaultsTests {
         "replaceWeatherMode", "replaceWeatherLastChoice", "fetchWeatherOnline",
         "fetchTaxonomyOnline", "taxonomyNameLanguage", "useINaturalistCommonNames",
         "useAlternativeINaturalistPhoto", "showDiveListProfilePreview",
-        "continueNumberingMode", "continueNumberingLastChoice",
+        "continueNumberingMode", "continueNumberingLastChoice", "statisticsMaxSurfaceIntervalHours",
+        "templateSuggestionOxygenTolerance", "templateSuggestionHeliumTolerance",
+        "copyTemplateGasMode", "copyTemplateGasLastChoice", "useTemplateGasMix",
     ]
 
     private static let appGroup = "group.app.bluedive.universal"
@@ -72,9 +74,13 @@ struct UserPreferencesDefaultsTests {
         prefs.wideSpeciesImages = !UserPreferences.Defaults.wideSpeciesImages
         prefs.tripGapDays = UserPreferences.defaultTripGapDays + 4
         prefs.splitTripsOnCountryChange = !UserPreferences.Defaults.splitTripsOnCountryChange
+        prefs.statisticsMaxSurfaceIntervalHours = UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours + 24
+        prefs.templateSuggestionOxygenTolerance = UserPreferences.Defaults.templateSuggestionOxygenTolerance + 1
+        prefs.templateSuggestionHeliumTolerance = UserPreferences.Defaults.templateSuggestionHeliumTolerance + 1
         prefs.copySiteGPSMode = .on
         prefs.replaceWeatherMode = .off
         prefs.continueNumberingMode = .off
+        prefs.copyTemplateGasMode = .on
         prefs.fetchWeatherOnline = !UserPreferences.Defaults.fetchWeatherOnline
         prefs.fetchTaxonomyOnline = !UserPreferences.Defaults.fetchTaxonomyOnline
         prefs.taxonomyNameLanguage = "fr"
@@ -100,9 +106,13 @@ struct UserPreferencesDefaultsTests {
         #expect(prefs.wideSpeciesImages == D.wideSpeciesImages)
         #expect(prefs.tripGapDays == UserPreferences.defaultTripGapDays)
         #expect(prefs.splitTripsOnCountryChange == D.splitTripsOnCountryChange)
+        #expect(prefs.statisticsMaxSurfaceIntervalHours == D.statisticsMaxSurfaceIntervalHours)
+        #expect(prefs.templateSuggestionOxygenTolerance == D.templateSuggestionOxygenTolerance)
+        #expect(prefs.templateSuggestionHeliumTolerance == D.templateSuggestionHeliumTolerance)
         #expect(prefs.copySiteGPSMode == D.copySiteGPSMode)
         #expect(prefs.replaceWeatherMode == D.replaceWeatherMode)
         #expect(prefs.continueNumberingMode == D.continueNumberingMode)
+        #expect(prefs.copyTemplateGasMode == D.copyTemplateGasMode)
         #expect(prefs.fetchWeatherOnline == D.fetchWeatherOnline)
         #expect(prefs.fetchTaxonomyOnline == D.fetchTaxonomyOnline)
         #expect(prefs.taxonomyNameLanguage == D.taxonomyNameLanguage)
@@ -127,7 +137,7 @@ struct UserPreferencesDefaultsTests {
             // e.g. a value written by a newer version of the app.
             for key in ["depthUnit", "pressureUnit", "temperatureUnit", "volumeUnit", "weightUnit",
                         "appearanceMode", "languageMode", "copySiteGPSMode", "replaceWeatherMode",
-                        "continueNumberingMode"] {
+                        "continueNumberingMode", "copyTemplateGasMode"] {
                 UserDefaults.standard.set("unknown", forKey: key)
             }
             let prefs = UserPreferences()
@@ -141,6 +151,7 @@ struct UserPreferencesDefaultsTests {
             #expect(prefs.copySiteGPSMode == UserPreferences.Defaults.copySiteGPSMode)
             #expect(prefs.replaceWeatherMode == UserPreferences.Defaults.replaceWeatherMode)
             #expect(prefs.continueNumberingMode == UserPreferences.Defaults.continueNumberingMode)
+            #expect(prefs.copyTemplateGasMode == UserPreferences.Defaults.copyTemplateGasMode)
         }
     }
 
@@ -151,6 +162,46 @@ struct UserPreferencesDefaultsTests {
             UserDefaults.standard.set(999, forKey: "tripGapDays")
             #expect(UserPreferences().tripGapDays == UserPreferences.tripGapDaysRange.upperBound)
         }
+    }
+
+    @Test func aSurfaceIntervalLimitOutsideItsRangeIsClamped() {
+        withSavedPreferences {
+            UserDefaults.standard.set(-5, forKey: "statisticsMaxSurfaceIntervalHours")
+            #expect(UserPreferences().statisticsMaxSurfaceIntervalHours == UserPreferences.statisticsMaxSurfaceIntervalHoursRange.lowerBound)
+            UserDefaults.standard.set(100_000, forKey: "statisticsMaxSurfaceIntervalHours")
+            #expect(UserPreferences().statisticsMaxSurfaceIntervalHours == UserPreferences.statisticsMaxSurfaceIntervalHoursRange.upperBound)
+        }
+    }
+
+    @Test func templateSuggestionTolerancesOutsideTheirRangeAreClamped() {
+        withSavedPreferences {
+            #expect(UserPreferences.Defaults.templateSuggestionOxygenTolerance == 2)
+            #expect(UserPreferences.Defaults.templateSuggestionHeliumTolerance == 5)
+            UserDefaults.standard.set(-1, forKey: "templateSuggestionOxygenTolerance")
+            UserDefaults.standard.set(99, forKey: "templateSuggestionHeliumTolerance")
+            let prefs = UserPreferences()
+            #expect(prefs.templateSuggestionOxygenTolerance == UserPreferences.templateSuggestionOxygenToleranceRange.lowerBound)
+            #expect(prefs.templateSuggestionHeliumTolerance == UserPreferences.templateSuggestionHeliumToleranceRange.upperBound)
+        }
+    }
+
+    /// The Statistics surface-interval field: whole hours in range, empty is 0 (no limit), and
+    /// anything else keeps the last valid value (nil).
+    @Test func theSurfaceIntervalLimitFieldAcceptsOnlyWholeHoursInRange() {
+        typealias Cards = DiveSequenceSettingsCards
+        #expect(Cards.parsedMaxSurfaceIntervalHours("") == 0)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("  ") == 0)
+        #expect(Cards.parsedMaxSurfaceIntervalHours(" 24 ") == 24)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("8760") == 8760)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("8761") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("-1") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("1.5") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("1,5") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("abc") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("99999999999999999999") == nil)
+        #expect(Cards.parsedMaxSurfaceIntervalHours("٢٤") == nil)
+        #expect(Cards.maxSurfaceIntervalText(0) == "")
+        #expect(Cards.maxSurfaceIntervalText(8760) == "8760")
     }
 
     // MARK: - Reset to Defaults
@@ -200,9 +251,11 @@ struct UserPreferencesDefaultsTests {
             #expect(reloaded.wideSpeciesImages == !UserPreferences.Defaults.wideSpeciesImages)
             #expect(reloaded.tripGapDays == UserPreferences.defaultTripGapDays + 4)
             #expect(reloaded.splitTripsOnCountryChange == !UserPreferences.Defaults.splitTripsOnCountryChange)
+            #expect(reloaded.statisticsMaxSurfaceIntervalHours == UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours + 24)
             #expect(reloaded.copySiteGPSMode == .on)
             #expect(reloaded.replaceWeatherMode == .off)
             #expect(reloaded.continueNumberingMode == .off)
+            #expect(reloaded.copyTemplateGasMode == .on)
             #expect(reloaded.fetchWeatherOnline == !UserPreferences.Defaults.fetchWeatherOnline)
             #expect(reloaded.fetchTaxonomyOnline == !UserPreferences.Defaults.fetchTaxonomyOnline)
             #expect(reloaded.taxonomyNameLanguage == "fr")
@@ -248,6 +301,44 @@ struct UserPreferencesDefaultsTests {
             prefs.continueNumberingMode = .off
             prefs.continueNumberingLastChoice = true
             #expect(!prefs.initialContinueNumbering)
+        }
+    }
+
+    // MARK: - Also Copy Gas Mix
+
+    /// The template gas mix (Edit Gas's card and Apply Tank Templates' Keep/Use): Last Used by
+    /// default, starting off, then following the last choice; On and Off ignore it.
+    @Test func templateGasMixStartsOffAndFollowsTheMode() {
+        withSavedPreferences {
+            for key in Self.preferenceKeys {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            let prefs = UserPreferences()
+            #expect(prefs.copyTemplateGasMode == .lastUsed)
+            #expect(!prefs.initialCopyTemplateGas)
+            prefs.copyTemplateGasLastChoice = true
+            #expect(prefs.initialCopyTemplateGas)
+            #expect(UserPreferences().initialCopyTemplateGas)
+            prefs.copyTemplateGasMode = .off
+            #expect(!prefs.initialCopyTemplateGas)
+            prefs.copyTemplateGasMode = .on
+            prefs.copyTemplateGasLastChoice = false
+            #expect(prefs.initialCopyTemplateGas)
+        }
+    }
+
+    /// The On/Off switch of development builds (useTemplateGasMix) is carried over once.
+    @Test func theEarlierOnOffSwitchIsCarriedOver() {
+        withSavedPreferences {
+            for key in Self.preferenceKeys {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            UserDefaults.standard.set(true, forKey: "useTemplateGasMix")
+            #expect(UserPreferences().copyTemplateGasMode == .on)
+            #expect(UserDefaults.standard.object(forKey: "useTemplateGasMix") == nil)
+            #expect(UserPreferences().copyTemplateGasMode == .on)
+            UserDefaults.standard.set(false, forKey: "useTemplateGasMix")
+            #expect(UserPreferences().copyTemplateGasMode == .off)
         }
     }
 

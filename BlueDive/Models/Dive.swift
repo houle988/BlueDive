@@ -58,8 +58,9 @@ struct DiveProfilePoint: Codable, Identifiable, Hashable, Sendable {
     let setpoint: Double? // CCR setpoint in bar in effect at this point, as reported by the dive computer; nil for OC/legacy
     let tts: Double? // Time to surface reported by the dive computer at this sample, in minutes; nil when not reported
     let rbt: Double? // Remaining bottom time reported by the dive computer at this sample, in minutes; nil when not reported
+    let heartRate: Double? // Heart rate reported at this sample (a heart rate belt or sensor), in beats per minute; nil when not reported at this sample
 
-    init(id: UUID = UUID(), time: Double, depth: Double, temperature: Double? = nil, tankPressure: Double? = nil, tankPressures: [Int: Double]? = nil, ndl: Double? = nil, ceilingDepth: Double? = nil, ceilingTime: Double? = nil, cns: Double? = nil, ppo2: Double? = nil, sensorPPO2: [Int: Double]? = nil, events: [DiveProfileEvent] = [], currentGas: Int? = nil, setpoint: Double? = nil, tts: Double? = nil, rbt: Double? = nil) {
+    init(id: UUID = UUID(), time: Double, depth: Double, temperature: Double? = nil, tankPressure: Double? = nil, tankPressures: [Int: Double]? = nil, ndl: Double? = nil, ceilingDepth: Double? = nil, ceilingTime: Double? = nil, cns: Double? = nil, ppo2: Double? = nil, sensorPPO2: [Int: Double]? = nil, events: [DiveProfileEvent] = [], currentGas: Int? = nil, setpoint: Double? = nil, tts: Double? = nil, rbt: Double? = nil, heartRate: Double? = nil) {
         self.id = id
         self.time = time
         self.depth = depth
@@ -79,6 +80,7 @@ struct DiveProfilePoint: Codable, Identifiable, Hashable, Sendable {
         self.setpoint = Self.validSetpoint(setpoint)
         self.tts = Self.validTTS(tts)
         self.rbt = Self.validRBT(rbt)
+        self.heartRate = Self.validHeartRate(heartRate)
     }
 
     // Custom decoder so that profiles serialized before the events field was added
@@ -106,6 +108,8 @@ struct DiveProfilePoint: Codable, Identifiable, Hashable, Sendable {
         // Absent from profiles stored before TTS and RBT were kept.
         tts = Self.validTTS(try container.decodeIfPresent(Double.self, forKey: .tts))
         rbt = Self.validRBT(try container.decodeIfPresent(Double.self, forKey: .rbt))
+        // Absent from profiles stored before heart rate was kept.
+        heartRate = Self.validHeartRate(try container.decodeIfPresent(Double.self, forKey: .heartRate))
     }
 }
 
@@ -138,6 +142,17 @@ extension DiveProfilePoint {
         return value
     }
 
+    /// The highest heart rate stored, in beats per minute.
+    static let maximumHeartRate: Double = 250
+
+    /// A heart rate as BlueDive stores it: above 0 and at most `maximumHeartRate` bpm.
+    /// 0 is no reading (Uwatec and Sporasub computers record 0 when no belt is paired), and
+    /// anything above the limit is not a human heart rate.
+    static func validHeartRate(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0, value <= maximumHeartRate else { return nil }
+        return value
+    }
+
     /// Whole minutes a stored TTS or RBT is shown as (Samples tab, chart tooltip): rounded up,
     /// as dive computers show TTS, so a time reported in seconds (Garmin, Subsurface) is never
     /// shown as 0 or as less than reported (37 s → 1, 61 s → 2). Whole minutes (Shearwater and
@@ -145,6 +160,124 @@ extension DiveProfilePoint {
     /// its seconds.
     static func displayedMinutes(_ minutes: Double) -> Double {
         minutes.rounded(.up)
+    }
+}
+
+// MARK: - Heart Rate
+
+/// One heart rate reading of the profile: only what the chart and its tooltip need.
+nonisolated struct HeartRateReading: Identifiable, Sendable, Equatable {
+    /// The sample's id.
+    let id: UUID
+    /// Minutes from the start of the dive.
+    let time: Double
+    /// Beats per minute.
+    let value: Double
+}
+
+/// The heart rate line of a dive (`Dive.heartRateTrace(of:)`), built once per profile and shared
+/// by the chart line and its tooltip, so both show the same readings.
+nonisolated struct HeartRateTrace: Sendable {
+    /// The readings, in runs the chart joins with a line; a run of one reading is drawn as a dot.
+    let runs: [[HeartRateReading]]
+    /// Half the dive's usual sample interval (minutes): how far from a lone reading (a dot) the
+    /// tooltip still shows it, since the cursor rarely lands exactly on its time.
+    let loneReadingReach: Double
+    /// Lowest to highest reading (bpm); nil when the dive has none.
+    let range: ClosedRange<Double>?
+
+    static let empty = HeartRateTrace(runs: [], loneReadingReach: 0, range: nil)
+
+    /// The heart rate the chart shows at `time` (minutes): the latest reading at or before
+    /// `time` within the run that spans it, or a lone reading within `loneReadingReach` of it;
+    /// nil before the first reading, after the last, and in a gap between runs.
+    func value(at time: Double) -> Double? {
+        for run in runs {
+            guard let first = run.first, let last = run.last else { continue }
+            if run.count == 1 {
+                if abs(time - first.time) <= loneReadingReach { return first.value }
+                continue
+            }
+            guard first.time <= time, time <= last.time else { continue }
+            // Binary search for the last reading at or before `time` (runs are in time order).
+            var low = 0
+            var high = run.count - 1
+            while low < high {
+                let middle = (low + high + 1) / 2
+                if run[middle].time <= time { low = middle } else { high = middle - 1 }
+            }
+            return run[low].value
+        }
+        return nil
+    }
+}
+
+/// Heart rate figures computed from the readings the dive computer reported (never estimated).
+nonisolated struct HeartRateSummary: Equatable, Sendable {
+    let minimum: Double
+    let average: Double
+    let maximum: Double
+}
+
+extension Dive {
+    /// The dive's usual time between two samples (the median), in minutes; nil with fewer than
+    /// two samples at different times.
+    nonisolated static func medianSampleInterval(of samples: [DiveProfilePoint]) -> Double? {
+        var intervals: [Double] = []
+        intervals.reserveCapacity(samples.count)
+        for (previous, next) in zip(samples, samples.dropFirst()) where next.time > previous.time {
+            intervals.append(next.time - previous.time)
+        }
+        guard !intervals.isEmpty else { return nil }
+        intervals.sort()
+        return intervals[intervals.count / 2]
+    }
+
+    /// The heart rate line of the dive (`HeartRateTrace`): the readings, split into runs a chart
+    /// joins with a line. A run ends where more than 1 minute, or 3 times the dive's usual
+    /// sample interval when that is longer (computers that log every 30 s or more), passes between two
+    /// readings (a strap that stopped reporting, the surface interval inside a merged dive), so
+    /// no line is drawn across a stretch where nothing was recorded; readings closer together
+    /// stay joined, even with samples without a reading between them.
+    nonisolated static func heartRateTrace(of samples: [DiveProfilePoint]) -> HeartRateTrace {
+        // The median sample interval, computed once for the gap and the lone-reading reach.
+        let median = medianSampleInterval(of: samples) ?? 0
+        let gap = max(1, 3 * median)
+        var runs: [[HeartRateReading]] = []
+        var current: [HeartRateReading] = []
+        for sample in samples {
+            guard let value = sample.heartRate else { continue }
+            if let last = current.last, sample.time - last.time > gap {
+                runs.append(current)
+                current = []
+            }
+            current.append(HeartRateReading(id: sample.id, time: sample.time, value: value))
+        }
+        if !current.isEmpty { runs.append(current) }
+        let values = runs.joined().map(\.value)
+        let range = values.min().flatMap { low in values.max().map { low...$0 } }
+        return HeartRateTrace(runs: runs, loneReadingReach: median / 2, range: range)
+    }
+
+    /// Lowest, average and highest heart rate among the samples that reported one, in bpm; nil
+    /// when no sample reported a heart rate. The average is the plain mean of the recorded
+    /// readings, not weighted by time (owner decision 2026-12-05): it is what the computer
+    /// recorded, checkable against the Samples tab, and equals the time average for the
+    /// regular sampling most computers use.
+    nonisolated static func heartRateSummary(of samples: [DiveProfilePoint]) -> HeartRateSummary? {
+        var lowest = Double.greatestFiniteMagnitude
+        var highest = -Double.greatestFiniteMagnitude
+        var total = 0.0
+        var count = 0
+        for sample in samples {
+            guard let value = sample.heartRate else { continue }
+            lowest = min(lowest, value)
+            highest = max(highest, value)
+            total += value
+            count += 1
+        }
+        guard count > 0 else { return nil }
+        return HeartRateSummary(minimum: lowest, average: total / Double(count), maximum: highest)
     }
 }
 
@@ -191,6 +324,14 @@ struct TankData: Identifiable, Sendable {
     var isExcludedFromRMV: Bool {
         guard let type = tankType else { return false }
         return ["Drysuit", "Diluent", "O2", "CCR"].contains { type.caseInsensitiveCompare($0) == .orderedSame }
+    }
+
+    /// True for a closed-circuit rebreather's oxygen ("O2") or diluent ("Diluent") cylinder
+    /// ("CCR": a diluent from an older Garmin FIT import): its pressure drop measures the gas it
+    /// fed the loop, shown as Gas Used and Consumption Rate instead of RMV/SAC.
+    var isRebreatherSupply: Bool {
+        guard let type = tankType else { return false }
+        return ["Diluent", "O2", "CCR"].contains { type.caseInsensitiveCompare($0) == .orderedSame }
     }
 
     var gasName: String {
@@ -389,7 +530,7 @@ final class Dive {
     
     var id: UUID = UUID()
     var diveNumber: Int? // Dive number in logbook
-    var identifier: String? // Unique computer identifier (e.g., "20251004185216-ABC976F1")
+    var identifier: String? // Unique computer identifier (e.g., "20251004185216-1A2B3C4D")
     
     // MARK: Metadata
     
@@ -1177,6 +1318,68 @@ final class Dive {
         return formatLocalizedNumber(displaySac, minDecimals: 2, maxDecimals: 2) + " \(unit)/min"
     }
 
+    // MARK: - Rebreather oxygen / diluent consumption
+
+    /// The gas a rebreather's oxygen or diluent cylinder (`TankData.isRebreatherSupply`) gave
+    /// over the dive, in litres at surface pressure: its pressure drop × its water volume. No
+    /// depth correction: on a rebreather the gas fed to the loop is not the volume breathed. 0
+    /// for another tank, or when its size or pressures are missing.
+    func rebreatherGasUsedLiters(forTankAt index: Int) -> Double {
+        guard tanks.indices.contains(index) else { return 0 }
+        let tank = tanks[index]
+        guard tank.isRebreatherSupply,
+              let volume = tank.volume,
+              let pStart = tank.startPressure,
+              let pEnd = tank.endPressure,
+              volume > 0, pStart > pEnd else { return 0 }
+        let consumedBar = PressureUnit.bar.convert(pStart, from: storedPressureUnit)
+            - PressureUnit.bar.convert(pEnd, from: storedPressureUnit)
+        let liters = consumedBar * waterVolumeLiters(rawVolume: volume, workingPressureRaw: tank.workingPressure)
+        return liters.isFinite && liters > 0 ? liters : 0
+    }
+
+    /// `rebreatherGasUsedLiters` per minute (L/min at surface pressure), over the tank's usage
+    /// window when it has one and the dive has a profile (as the per-tank RMV), else over the
+    /// dive (`gasDurationMinutes`). 0 when either is unknown.
+    func rebreatherConsumptionRate(forTankAt index: Int) -> Double {
+        let liters = rebreatherGasUsedLiters(forTankAt: index)
+        guard liters > 0 else { return 0 }
+        let tank = tanks[index]
+        let samples = profileSamples
+        let minutes: Double
+        if tank.usageStartTime != nil || tank.usageEndTime != nil,
+           let lastTime = samples.last?.time, lastTime > 0 {
+            let start = (tank.usageStartTime ?? 0) / 60.0
+            // usageEndTime 0 means no end recorded (as nil): the dive's end.
+            let endRaw = tank.usageEndTime ?? 0
+            let end = endRaw > 0 ? endRaw / 60.0 : lastTime
+            minutes = end - start
+        } else {
+            minutes = gasDurationMinutes(using: samples)
+        }
+        guard minutes > 0 else { return 0 }
+        let rate = liters / minutes
+        return rate.isFinite ? rate : 0
+    }
+
+    /// `rebreatherGasUsedLiters` for display: litres, or cubic feet when the pressure unit is
+    /// psi (as `formatRMV`), with the RMV's " *" when the dive is not in bar and litres.
+    func formattedRebreatherGasUsed(forTankAt index: Int) -> String {
+        let liters = rebreatherGasUsedLiters(forTankAt: index)
+        guard liters > 0 else { return "—" }
+        let value = UserPreferences.shared.pressureUnit != .psi
+            ? liters.localizedString(decimals: 0) + " " + VolumeUnit.liters.symbol
+            : (liters / 28.3168).localizedString(decimals: 1, minDecimals: 1) + " " + VolumeUnit.cubicFeet.symbol
+        return isRMVInNativeUnits ? value : value + " *"
+    }
+
+    /// `rebreatherConsumptionRate` for display, in the RMV's units (`formatRMV`).
+    func formattedRebreatherConsumptionRate(forTankAt index: Int) -> String {
+        let rate = rebreatherConsumptionRate(forTankAt: index)
+        guard rate > 0 else { return "—" }
+        return formatRMV(rate, pressureUnit: UserPreferences.shared.pressureUnit, isEstimated: !isRMVInNativeUnits)
+    }
+
     /// Combined RMV across all tanks.
     ///
     /// Formula: Σ(consumedGas_i / avgAtm_i) / actualDiveTime
@@ -1613,6 +1816,42 @@ final class Dive {
 }
 
 // MARK: - Extensions
+
+// MARK: Recorded Gradient Factors
+
+extension Dive {
+    /// The GF Low/High written in a decompression algorithm text, e.g. "Bühlmann GF 30/70"
+    /// (Bluetooth), "Bühlmann ZH-L16C GF 40/85" (Garmin FIT), "Buehlmann GF 40/85" (UDDF) or
+    /// "ZHL-16C GF 30 / 85" (MacDive, BlueDive XML): the first "GF low/high" match, ignoring
+    /// case, with the values as written ("GF 0/0", which a computer reporting zeros gives,
+    /// included). The one reader of the GFs in `decompressionAlgorithm`; each caller applies
+    /// its own rule to the values (the chart's GF High line, the UDDF export's 1–100 range).
+    nonisolated static func gradientFactors(in algorithm: String) -> (low: Int, high: Int)? {
+        guard let match = algorithm.firstMatch(of: #/(?i)GF\s*(\d+)\s*/\s*(\d+)/#),
+              let low = Int(match.output.1), let high = Int(match.output.2) else { return nil }
+        return (low, high)
+    }
+
+    /// The algorithm text without its "GF low/high" part ("Bühlmann GF 30/70" → "Bühlmann"),
+    /// for a display that shows the GFs on their own; the text itself when nothing else is left.
+    nonisolated static func algorithmRemovingGradientFactors(_ algorithm: String) -> String {
+        let cleaned = algorithm.replacing(#/(?i)\s*GF\s*\d+\s*/\s*\d+/#, with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return cleaned.isEmpty ? algorithm : cleaned
+    }
+
+    /// The GF Low/High recorded for this dive in `decompressionAlgorithm`, as written.
+    var recordedGradientFactors: (low: Int, high: Int)? {
+        decompressionAlgorithm.flatMap(Dive.gradientFactors(in:))
+    }
+
+    /// The GF High recorded for this dive, in whole percent; nil without one, or when it is 0
+    /// (a computer that reports no GFs writes "GF 0/0"). The dive chart's GF High line.
+    var recordedGFHigh: Int? {
+        guard let high = recordedGradientFactors?.high, high > 0 else { return nil }
+        return high
+    }
+}
 
 extension Dive {
     /// Key path of the private `tanksData` attribute (`gasType` is derived from it), so

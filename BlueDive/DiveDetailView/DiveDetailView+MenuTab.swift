@@ -134,6 +134,34 @@ extension DiveDetailView {
         .padding(.horizontal)
     }
 
+    /// Why the Overview's RMV (or SAC) tile shows no value, when it cannot: a short reason for
+    /// the value line ("— (CCR)") and the full sentence. Counts only the tanks RMV/SAC uses (not
+    /// drysuit or CCR diluent/O₂). Asked only when the tile has no value; nil leaves a plain "—".
+    private func rmvTileReason(isSAC: Bool) -> (short: String, full: String)? {
+        let bundle = Bundle.forAppLanguage()
+        if rmvExcludesEveryTank {
+            let full = NSLocalizedString("Drysuit and CCR tanks are not included in RMV/SAC", bundle: bundle, value: "Drysuit and CCR tanks are not included in RMV/SAC", comment: "")
+            // A rebreather's O₂ or diluent names the dive as CCR; else only drysuit bottles.
+            let short = dive.tanks.contains { $0.isRebreatherSupply }
+                ? NSLocalizedString("— (CCR)", bundle: bundle, value: "— (CCR)", comment: "Overview RMV/SAC tile value: no RMV/SAC because the dive's tanks are a rebreather's oxygen and diluent")
+                : NSLocalizedString("— (drysuit)", bundle: bundle, value: "— (drysuit)", comment: "Overview RMV/SAC tile value: no RMV/SAC because the dive's only tank with data is a drysuit inflation bottle")
+            return (short, full)
+        }
+        if dive.profileSamples.count < 2 && dive.tanks.filter({ !$0.isExcludedFromRMV }).count > 1 {
+            let full = NSLocalizedString("Multi-tank RMV/SAC requires dive computer data", bundle: bundle, comment: "")
+            let short = NSLocalizedString("— (computer data)", bundle: bundle, value: "— (computer data)", comment: "Overview RMV/SAC tile value: no RMV/SAC because a dive with several tanks needs the dive computer's profile")
+            return (short, full)
+        }
+        if isSAC ? dive.combinedSACNeedsUsageTime : dive.combinedRMVNeedsUsageTime {
+            let full = isSAC
+                ? NSLocalizedString("Usage time required for multi-tank SAC", bundle: bundle, comment: "Shown when multiple tanks are present but usage time is missing, making combined SAC impossible to compute")
+                : NSLocalizedString("Usage time required for multi-tank RMV", bundle: bundle, comment: "Shown when multiple non-sidemount tanks are present but usage time is missing, making combined RMV impossible to compute")
+            let short = NSLocalizedString("— (usage time)", bundle: bundle, value: "— (usage time)", comment: "Overview RMV/SAC tile value: no RMV/SAC because the tanks' usage times are missing")
+            return (short, full)
+        }
+        return nil
+    }
+
     /// True when the dive has a drysuit or CCR diluent/O₂ tank and no other tank with the
     /// volume and pressures RMV/SAC need, so the RMV and SAC cards show "—" for that reason.
     private var rmvExcludesEveryTank: Bool {
@@ -1270,7 +1298,7 @@ extension DiveDetailView {
 
             DetailCard(
                 title: "SERIAL",
-                value: dive.computerSerialNumber?.isEmpty == false ? dive.computerSerialNumber!.uppercased() : "—",
+                value: dive.displayComputerSerial() ?? "—",
                 icon: "barcode",
                 color: .cyan
             )
@@ -1313,6 +1341,21 @@ extension DiveDetailView {
                 )
             }
 
+            // Heart rate the dive computer reported (a heart rate belt): the average of its
+            // readings, then the lowest and highest, on one line so the card keeps the grid's
+            // height. Only for dives that have one.
+            if let heartRate = Dive.heartRateSummary(of: dive.profileSamples) {
+                DetailCard(
+                    title: "HEART RATE",
+                    value: String(format: NSLocalizedString("%@ bpm (%@–%@)", bundle: Bundle.forAppLanguage(), value: "%@ bpm (%@–%@)", comment: "Overview stats tile and PDF Dive Information value: the average heart rate the dive computer reported, in beats per minute, then the lowest and highest readings in parentheses, e.g. '108 bpm (90–127)'"),
+                                  heartRate.average.localizedString(decimals: 0),
+                                  heartRate.minimum.localizedString(decimals: 0),
+                                  heartRate.maximum.localizedString(decimals: 0)),
+                    icon: "heart.fill",
+                    color: .pink
+                )
+            }
+
             DetailCard(
                 title: "REPETITIVE",
                 localizedValue: dive.isRepetitiveDive ? "Yes" : "No",
@@ -1320,37 +1363,24 @@ extension DiveDetailView {
                 color: dive.isRepetitiveDive ? .orange : .gray
             )
 
-            // Captions count only the tanks RMV/SAC uses (not drysuit or CCR diluent/O₂).
+            // When RMV/SAC cannot be shown, a short reason on the value line keeps the tile at
+            // the grid's height; the full sentence is its VoiceOver hint and Mac tooltip.
+            let rmvValue = dive.formattedCombinedRMV
+            let rmvReason = rmvValue == "—" ? rmvTileReason(isSAC: false) : nil
             DetailCard(
                 title: "RMV",
-                value: dive.formattedCombinedRMV,
-                subtitle: {
-                    if rmvExcludesEveryTank {
-                        return NSLocalizedString("Drysuit and CCR tanks are not included in RMV/SAC", bundle: Bundle.forAppLanguage(), value: "Drysuit and CCR tanks are not included in RMV/SAC", comment: "")
-                    } else if dive.profileSamples.count < 2 && dive.tanks.filter({ !$0.isExcludedFromRMV }).count > 1 {
-                        return NSLocalizedString("Multi-tank RMV/SAC requires dive computer data", bundle: Bundle.forAppLanguage(), comment: "")
-                    } else if dive.combinedRMVNeedsUsageTime {
-                        return NSLocalizedString("Usage time required for multi-tank RMV", bundle: Bundle.forAppLanguage(), comment: "Shown when multiple non-sidemount tanks are present but usage time is missing, making combined RMV impossible to compute")
-                    }
-                    return nil
-                }(),
+                value: rmvReason?.short ?? rmvValue,
+                hint: rmvReason?.full,
                 icon: "lungs",
                 color: .pink
             )
 
+            let sacValue = dive.formattedCombinedSAC
+            let sacReason = sacValue == "—" ? rmvTileReason(isSAC: true) : nil
             DetailCard(
                 title: "SAC",
-                value: dive.formattedCombinedSAC,
-                subtitle: {
-                    if rmvExcludesEveryTank {
-                        return NSLocalizedString("Drysuit and CCR tanks are not included in RMV/SAC", bundle: Bundle.forAppLanguage(), value: "Drysuit and CCR tanks are not included in RMV/SAC", comment: "")
-                    } else if dive.profileSamples.count < 2 && dive.tanks.filter({ !$0.isExcludedFromRMV }).count > 1 {
-                        return NSLocalizedString("Multi-tank RMV/SAC requires dive computer data", bundle: Bundle.forAppLanguage(), comment: "")
-                    } else if dive.combinedSACNeedsUsageTime {
-                        return NSLocalizedString("Usage time required for multi-tank SAC", bundle: Bundle.forAppLanguage(), comment: "Shown when multiple tanks are present but usage time is missing, making combined SAC impossible to compute")
-                    }
-                    return nil
-                }(),
+                value: sacReason?.short ?? sacValue,
+                hint: sacReason?.full,
                 icon: "gauge.with.dots.needle.bottom.50percent",
                 color: .mint
             )
@@ -1519,7 +1549,7 @@ extension DiveDetailView {
                 Text("Dive #")
                     .font(.caption)
                     .foregroundStyle(.gray)
-                Text(verbatim: "\(dive.diveNumber ?? diveNumber)")
+                Text(verbatim: Double(dive.diveNumber ?? diveNumber).localizedString(decimals: 0))
                     .font(.subheadline)
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
@@ -1843,7 +1873,7 @@ extension DiveDetailView {
     /// Tapping it opens that tab at its top; its X hides it for good (`isDismissed` is stored).
     private func movedToTabBanner(tab: DiveTab, title: LocalizedStringKey, message: LocalizedStringKey,
                                   hint: Text, dismissLabel: Text, isDismissed: Binding<Bool>) -> some View {
-        HStack {
+        DismissibleBanner(color: tab.color, dismissLabel: dismissLabel, isDismissed: isDismissed) {
             // The whole banner except its X opens the tab.
             Button {
                 scrollsToTopOnTabChange = true
@@ -1871,27 +1901,7 @@ extension DiveDetailView {
             }
             .buttonStyle(.plain)
             .accessibilityHint(hint)
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    isDismissed.wrappedValue = true
-                }
-            } label: {
-                // A 44 pt tap target (at least: it grows with Dynamic Type). The negative padding
-                // keeps it from making the banner taller and keeps the glyph near the trailing edge.
-                Image(systemName: "xmark")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .borderlessButton()
-            .padding(.vertical, -6)
-            .padding(.trailing, -10)
-            .accessibilityLabel(dismissLabel)
         }
-        .padding()
-        .background(tab.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         .padding(.horizontal)
     }
 

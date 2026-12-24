@@ -122,6 +122,18 @@ enum GearXMLExporter {
         lines.append(xmlTag("format",          template.format ?? "",                       indent: 6))
         lines.append(xmlTag("manufacturer",    template.manufacturer ?? "",                 indent: 6))
         lines.append(xmlTag("model",           template.model ?? "",                        indent: 6))
+        // Gas mix (fractions, lossless), written only when the template has one.
+        if let mix = TankTemplate.validatedGasMix(o2: template.o2, he: template.he) {
+            lines.append(xmlTag("o2",          String(mix.o2),                              indent: 6))
+            lines.append(xmlTag("he",          String(mix.he),                              indent: 6))
+        }
+        // Written only when set: older files (and older app versions) give off / every diver.
+        if template.matchOnBluetoothImport {
+            lines.append(xmlTag("matchOnBluetoothImport", "true",                           indent: 6))
+        }
+        if let diver = template.diverName, !diver.isEmpty {
+            lines.append(xmlTag("diverName",   diver,                                       indent: 6))
+        }
         lines.append("    </tankTemplate>")
         return lines
     }

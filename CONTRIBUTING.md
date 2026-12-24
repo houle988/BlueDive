@@ -4,7 +4,7 @@ Thanks for your interest in contributing to BlueDive! This document explains how
 
 ## About the project
 
-BlueDive is a source-available dive log app for iOS, iPadOS, and macOS. The source code is publicly readable and contributions are welcome via pull requests. Please note that BlueDive is licensed under the [BlueDive Source Available License (BDSAL) v1.0](LICENSE) — not a traditional open-source license. By submitting a pull request, you agree that your contribution will be incorporated under these terms.
+BlueDive is a source-available dive log app for iOS, iPadOS, and macOS. The source code is publicly readable and contributions are welcome via pull requests. Please note that BlueDive is licensed under the [BlueDive Source Available License (BDSAL) v1.0](LICENSE) — not a traditional open-source license. By submitting a pull request, you agree that your contribution will be incorporated under these terms, and you grant the rights described in the license's **Contributions** section: you keep the copyright in your contribution, and Steve Houle may use, distribute (including on the App Store) and relicense it under any terms.
 
 ## Community — GitHub Discussions
 

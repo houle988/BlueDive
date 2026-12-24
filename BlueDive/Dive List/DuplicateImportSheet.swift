@@ -394,7 +394,7 @@ struct DuplicateImportSheet: View {
                 }
                 Spacer()
                 if let diveNumber = existing.diveNumber {
-                    Text(verbatim: "#\(diveNumber)")
+                    Text(verbatim: "#" + Double(diveNumber).localizedString(decimals: 0))
                         .font(.system(.caption, design: .monospaced).bold())
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)

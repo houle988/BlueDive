@@ -384,8 +384,10 @@ extension DiveDetailView {
     private var aboveTableNote: String {
         let table = NOAAOxygenLimits.maximumPPO2.localizedString(decimals: 1, minDecimals: 1)
         let threshold = NOAAOxygenLimits.shearwaterThreshold.localizedString(decimals: 2, minDecimals: 2)
-        return String(format: NSLocalizedString("Above %@ bar (beyond NOAA's table): NOAA's limits are extended up to %@ bar, then 1%% every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice).", bundle: Bundle.forAppLanguage(), value: "Above %@ bar (beyond NOAA's table): NOAA's limits are extended up to %@ bar, then 1%% every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice).", comment: "Note when a dive went above the NOAA oxygen table, e.g. Above 1.6 bar … up to 1.65 bar"),
-                      table, threshold)
+        // The CNS rate above the threshold, with the percent sign placed as the region writes it.
+        let rate = 0.01.formatted(.percent.precision(.fractionLength(0)))
+        return String(format: NSLocalizedString("Above %@ bar (beyond NOAA's table): NOAA's limits are extended up to %@ bar, then %@ every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice).", bundle: Bundle.forAppLanguage(), value: "Above %@ bar (beyond NOAA's table): NOAA's limits are extended up to %@ bar, then %@ every 4 s (Shearwater's method; for the 24-hour value, BlueDive's choice).", comment: "Note when a dive went above the NOAA oxygen table, e.g. Above 1.6 bar … up to 1.65 bar, then 1% every 4 s"),
+                      table, threshold, rate)
     }
 
     /// The 2025 consensus guideline for a ppO₂ of 1.3 atm (Hoyt et al., Diving and Hyperbaric

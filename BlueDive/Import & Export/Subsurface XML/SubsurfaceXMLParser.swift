@@ -536,6 +536,10 @@ final class SubsurfaceXMLParser: NSObject, XMLParserDelegate, @unchecked Sendabl
         // like ndl, so forward-filled in resolveSampleEventsAndGas.
         let ttsMinutes = attrs["tts"].flatMap { parseSubsurfaceTime($0) }.map { Double($0) / 60.0 }
         let rbtMinutes = attrs["rbt"].flatMap { parseSubsurfaceTime($0) }.map { Double($0) / 60.0 }
+        // Heart rate (bpm). Subsurface keeps it "sticky" (each sample holds the last value) and
+        // writes it only when it changes, never 0, so it is forward-filled in
+        // resolveSampleEventsAndGas. Its bearing is not read (DECISIONS.md L18).
+        let heartbeat = attrs["heartbeat"].flatMap { parseSubsurfaceValue($0) }
 
         // Tank pressure: modern Subsurface writes one attribute per sensor —
         // pressure0=, pressure1=, … (the N is the sensor id) — while older/third-party
@@ -577,7 +581,8 @@ final class SubsurfaceXMLParser: NSObject, XMLParserDelegate, @unchecked Sendabl
             currentGas: 0,
             setpoint: setpoint,
             tts: ttsMinutes,
-            rbt: rbtMinutes
+            rbt: rbtMinutes,
+            heartRate: heartbeat
         ))
         // Kept 1:1 with tempSamples (appended on the same guard-passing path).
         tempRawDeco.append((inDeco: inDeco, stopDepth: stopDepth, stopTime: stopTime))
@@ -649,6 +654,7 @@ final class SubsurfaceXMLParser: NSObject, XMLParserDelegate, @unchecked Sendabl
         var lastNdt: Int? = nil
         var lastTTS: Double? = nil
         var lastRBT: Double? = nil
+        var lastHeartRate: Double? = nil
         var lastPpo2: Double? = nil
         var lastSetpoint: Double? = nil
         // Breathing mode: on the loop from the start (the setpoint is only read on rebreather
@@ -700,6 +706,8 @@ final class SubsurfaceXMLParser: NSObject, XMLParserDelegate, @unchecked Sendabl
             // when the computer reports one, so a written 0 (e.g. a Shearwater in deco) means
             // none from here on, never a real reading — it ends the forward-fill.
             if let r = s.rbt { lastRBT = r > 0 ? r : nil }
+            // Heart rate is written only when it changes: an absent value is unchanged.
+            if let h = s.heartRate { lastHeartRate = h }
             // Breathing mode at this sample (before ppo2, which depends on it).
             let wasOnLoop = onLoop
             while nextModeChange < modeChanges.count, Double(modeChanges[nextModeChange].time) <= s.time {
@@ -779,7 +787,8 @@ final class SubsurfaceXMLParser: NSObject, XMLParserDelegate, @unchecked Sendabl
                 cns: lastCNS,
                 events: events, currentGas: gas,
                 setpoint: onLoop ? lastSetpoint : nil,
-                tts: lastTTS, rbt: lastRBT
+                tts: lastTTS, rbt: lastRBT,
+                heartRate: lastHeartRate
             )
         }
 
@@ -819,7 +828,8 @@ final class SubsurfaceXMLParser: NSObject, XMLParserDelegate, @unchecked Sendabl
                 cns: s.cns,
                 events: s.events + [ev], currentGas: s.currentGas,
                 setpoint: s.setpoint,
-                tts: s.tts, rbt: s.rbt
+                tts: s.tts, rbt: s.rbt,
+                heartRate: s.heartRate
             )
         }
 

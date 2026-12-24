@@ -30,7 +30,8 @@ struct SpeciesDetailView: View {
     @State private var tab: Tab = .overview
     @State private var showEdit = false
     @State private var showMerge = false
-    @State private var showDeleteAlert = false
+    /// Delete Species, with its sightings counted when chosen, until confirmed.
+    @State private var deleteRequest: SpeciesDeletionRequest?
     @State private var photoPreview: IdentifiablePhotoData?
     /// The photos when the viewer was opened, for a viewer still open after the species is
     /// gone (its photos stay on their dives).
@@ -127,20 +128,21 @@ struct SpeciesDetailView: View {
             )
             .standardSheetPresentation()
         }
-        .alert("Delete Species", isPresented: $showDeleteAlert) {
-            Button("Delete", role: .destructive) {
-                // Leave this page before deleting, so it never reads the deleted species.
-                let target = species
-                let context = modelContext
-                dismiss()
-                Task {
-                    try? await Task.sleep(for: .milliseconds(600))
+        .deleteSpeciesAlert(request: $deleteRequest) { target, withSightings in
+            // Leave this page before deleting, so it never reads the deleted species.
+            let context = modelContext
+            let store = store
+            dismiss()
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                // Deleted or merged meanwhile (here or on another device): nothing to do.
+                guard !target.isDeleted, target.modelContext != nil else { return }
+                if withSightings {
+                    store.commitBadges(for: SpeciesCatalog.deleteWithSightings(target, in: context))
+                } else {
                     SpeciesCatalog.delete(target, in: context)
                 }
             }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("The species is removed from the catalogue. Its sightings stay on their dives with the names they were recorded with, and its photos stay on their dives.")
         }
     }
 
@@ -193,7 +195,7 @@ struct SpeciesDetailView: View {
                 Label("Merge Into Another Species…", systemImage: "arrow.triangle.merge")
             }
             Button(role: .destructive) {
-                showDeleteAlert = true
+                deleteRequest = SpeciesDeletionRequest(species: species, diverName: selectedDiver, in: modelContext)
             } label: {
                 Label("Delete Species", systemImage: "trash")
             }
@@ -716,16 +718,19 @@ struct SpeciesRowLabel: View {
     }
 }
 
-/// The search field of a species list, with its clear button.
+/// The search field of a species list, with its clear button. In a sheet using
+/// `keepsSuggestionsAboveKeyboard()`, it scrolls to the top of the list while it has rows
+/// below it, so the keyboard does not hide them.
 struct SpeciesSearchField: View {
-    /// The id a sheet gives this field's row, so `scrollsSpeciesSearchToTop` can scroll to it.
-    static let scrollID = "speciesSearchField"
-
     @Binding var text: String
-    /// Whether the field has keyboard focus, for the sheet's `scrollsSpeciesSearchToTop`.
-    var isFocused: Binding<Bool> = .constant(false)
+    /// Whether rows are listed below the field: results, the add-to-catalogue row or Recently
+    /// Seen. Read with the results of the current text once computed (the text alone would be
+    /// read with the previous text's results).
+    var hasRowsBelow = false
 
     @FocusState private var focused: Bool
+    /// Identifies this field for `keepsSuggestionsAboveKeyboard`.
+    @State private var scrollID = UUID()
 
     var body: some View {
         HStack(spacing: 8) {
@@ -735,7 +740,6 @@ struct SpeciesSearchField: View {
             formTextField("Search species", text: $text)
                 .autocorrectionDisabled()
                 .focused($focused)
-                .onChange(of: focused) { _, value in isFocused.wrappedValue = value }
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -748,62 +752,14 @@ struct SpeciesSearchField: View {
                 .buttonStyle(.plain)
             }
         }
+        // The field stays at the top while the search is not empty, even without focus, so a
+        // search listing few or no rows does not slide the list back down.
+        .revealsSuggestionsAboveKeyboard(id: scrollID, isFocused: focused, showsSuggestions: hasRowsBelow,
+                                         text: trimmedText, keepsSpace: !trimmedText.isEmpty)
     }
-}
 
-extension View {
-    /// iOS: scrolls the `SpeciesSearchField` row (`.id(SpeciesSearchField.scrollID)`) to the top
-    /// of the list so the rows listed below it (results, the add-to-catalogue row or Recently
-    /// Seen: `hasRowsBelow`) are not hidden by the on-screen keyboard, which only keeps the field
-    /// itself visible. Nothing scrolls while there are no rows below, so the sections above the
-    /// field stay in view.
-    /// - While typing: whenever the search text changes. It watches the text only while there
-    ///   are rows below, a value that reflects the results of the new text once computed (the
-    ///   text alone would be read with the previous text's results).
-    /// - When the field gets focus (e.g. a sheet opened with the search filled in, when linking a
-    ///   sighting): after the keyboard has slid in, as iOS scrolls the field above it meanwhile.
-    /// While the field has focus or the search is not empty, the list keeps empty space below its
-    /// rows, as tall as the list: the field stays at the top when a search lists few or no rows,
-    /// instead of the list sliding back down. Once the field is at the top, scrolling again moves
-    /// nothing. macOS has no on-screen keyboard: unchanged.
-    func scrollsSpeciesSearchToTop(_ proxy: ScrollViewProxy, searchText: String,
-                                   isFocused: Bool, hasRowsBelow: Bool) -> some View {
-        #if os(iOS)
-        modifier(SpeciesSearchScroller(proxy: proxy, searchText: searchText,
-                                       isFocused: isFocused, hasRowsBelow: hasRowsBelow))
-        #else
-        self
-        #endif
-    }
+    private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 }
-
-#if os(iOS)
-/// The iOS behaviour of `scrollsSpeciesSearchToTop`.
-private struct SpeciesSearchScroller: ViewModifier {
-    let proxy: ScrollViewProxy
-    let searchText: String
-    let isFocused: Bool
-    let hasRowsBelow: Bool
-    /// The list's height: the empty space kept below its rows while searching.
-    @State private var listHeight: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .contentMargins(.bottom, isFocused || !searchText.isEmpty ? listHeight : 0, for: .scrollContent)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
-            .onChange(of: hasRowsBelow ? searchText : "") { _, text in
-                guard !text.isEmpty else { return }
-                withAnimation { proxy.scrollTo(SpeciesSearchField.scrollID, anchor: .top) }
-            }
-            .task(id: isFocused) {
-                guard isFocused, hasRowsBelow else { return }
-                try? await Task.sleep(for: .milliseconds(350))
-                guard !Task.isCancelled else { return }
-                withAnimation { proxy.scrollTo(SpeciesSearchField.scrollID, anchor: .top) }
-            }
-    }
-}
-#endif
 
 // MARK: - Species Image
 

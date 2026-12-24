@@ -207,4 +207,137 @@ struct TrendPeriodTests {
         let depths = TrendBuilder.periodValues(rows: [row], starts: months, end: end).filter { $0.metric == .maxDepth }
         #expect(depths.map(\.periodIndex) == [0])
     }
+
+    // MARK: Date range
+
+    private func span(_ from: Date, _ lastDay: Date, in calendar: Calendar) throws -> DateInterval {
+        DateInterval(start: from, end: try #require(calendar.date(byAdding: .day, value: 1, to: lastDay)))
+    }
+
+    /// The tester's examples: one week → days; four weeks → days or weeks; a year → weeks or
+    /// months; three years → months or years; twelve years → years.
+    @Test func offeredGroupingsFollowTheRangeLength() throws {
+        let cal = calendar(firstWeekday: 2)
+        let start = date(2026, 3, 1, in: cal)
+        func offered(lastDay: Date) throws -> [TrendPeriod] {
+            TrendBuilder.offeredPeriods(for: try span(start, lastDay, in: cal), calendar: cal)
+        }
+        #expect(try offered(lastDay: start) == [.days])
+        #expect(try offered(lastDay: date(2026, 3, 7, in: cal)) == [.days])
+        #expect(try offered(lastDay: date(2026, 3, 28, in: cal)) == [.days, .weeks])
+        #expect(try offered(lastDay: date(2026, 4, 30, in: cal)) == [.weeks, .months])
+        #expect(try offered(lastDay: date(2027, 2, 28, in: cal)) == [.weeks, .months])
+        #expect(try offered(lastDay: date(2028, 2, 29, in: cal)) == [.months, .years])
+        #expect(try offered(lastDay: date(2038, 2, 28, in: cal)) == [.years])
+    }
+
+    /// Every range length offers at least one grouping, and none gives more than 60 points.
+    @Test func everyRangeOffersAReadableGrouping() throws {
+        let cal = calendar(firstWeekday: 1)
+        let start = date(2020, 1, 15, in: cal)
+        for days in [1, 13, 14, 31, 32, 45, 58, 59, 61, 200, 371, 372, 500, 730, 731, 1_800, 1_900, 4_000] {
+            let lastDay = try #require(cal.date(byAdding: .day, value: days - 1, to: start))
+            let range = try span(start, lastDay, in: cal)
+            let offered = TrendBuilder.offeredPeriods(for: range, calendar: cal)
+            #expect(!offered.isEmpty, "\(days) days")
+            for period in offered where period != .years {
+                #expect(TrendBuilder.periods(period, covering: range, calendar: cal).count <= 60, "\(days) days by \(period)")
+            }
+        }
+    }
+
+    /// A range starting and ending mid-week: the first week starts on the range's first day,
+    /// the last one ends with its last day, and the weeks between begin on the region's first
+    /// weekday, across a daylight-saving change (8 March 2026 in Toronto).
+    @Test func rangeWeeksAreCutAtBothEnds() throws {
+        let monday = calendar(firstWeekday: 2)
+        // Wednesday 4 March to Wednesday 25 March 2026.
+        let range = try span(date(2026, 3, 4, in: monday), date(2026, 3, 25, in: monday), in: monday)
+        let weeks = TrendBuilder.periods(.weeks, covering: range, calendar: monday)
+        #expect(weeks == [
+            date(2026, 3, 4, in: monday), date(2026, 3, 9, in: monday),
+            date(2026, 3, 16, in: monday), date(2026, 3, 23, in: monday)
+        ])
+        // A dive on the last day counts; one the next day does not.
+        let rows = [
+            row(at: date(2026, 3, 25, hour: 23, in: monday), maxDepth: 20),
+            row(at: date(2026, 3, 26, hour: 1, in: monday), maxDepth: 40)
+        ]
+        let depths = TrendBuilder.periodValues(rows: rows, starts: weeks, end: range.end).filter { $0.metric == .maxDepth }
+        #expect(depths.map(\.periodIndex) == [3])
+        #expect(depths.first?.average == 20)
+    }
+
+    /// Weeks follow the region's first weekday: a Sunday region starts the second week a day
+    /// earlier than a Monday one.
+    @Test func rangeWeeksBeginOnTheRegionsFirstWeekday() throws {
+        let sunday = calendar(firstWeekday: 1)
+        let monday = calendar(firstWeekday: 2)
+        let sundayWeeks = TrendBuilder.periods(.weeks, covering: try span(date(2026, 3, 4, in: sunday), date(2026, 3, 20, in: sunday), in: sunday), calendar: sunday)
+        let mondayWeeks = TrendBuilder.periods(.weeks, covering: try span(date(2026, 3, 4, in: monday), date(2026, 3, 20, in: monday), in: monday), calendar: monday)
+        #expect(sundayWeeks.dropFirst().first == date(2026, 3, 8, in: sunday))
+        #expect(mondayWeeks.dropFirst().first == date(2026, 3, 9, in: monday))
+    }
+
+    /// Months and days of a range: the first month starts on the range's first day.
+    @Test func rangeMonthsAndDays() throws {
+        let cal = calendar(firstWeekday: 1)
+        let months = TrendBuilder.periods(.months, covering: try span(date(2026, 3, 15, in: cal), date(2026, 6, 10, in: cal), in: cal), calendar: cal)
+        #expect(months == [date(2026, 3, 15, in: cal), date(2026, 4, 1, in: cal), date(2026, 5, 1, in: cal), date(2026, 6, 1, in: cal)])
+        let days = TrendBuilder.periods(.days, covering: try span(date(2026, 3, 7, in: cal), date(2026, 3, 9, in: cal), in: cal), calendar: cal)
+        #expect(days == [date(2026, 3, 7, in: cal), date(2026, 3, 8, in: cal), date(2026, 3, 9, in: cal)])
+    }
+
+    /// The span: From never before the start of the first dive's year, To (else the latest
+    /// dive) never after today; no dive gives no span.
+    @Test func rangeSpanIsLimitedByTheFirstDivesYearAndToday() throws {
+        let cal = calendar(firstWeekday: 1)
+        let firstDive = date(2024, 5, 10, hour: 9, in: cal)
+        let lastDive = date(2026, 7, 2, hour: 14, in: cal)
+        let today = date(2026, 12, 4, hour: 10, in: cal)
+        func span(_ range: DiveDateRange) -> DateInterval? {
+            TrendBuilder.rangeSpan(range: range, firstDiveDay: firstDive, lastDiveDay: lastDive, today: today, calendar: cal, yearCalendar: cal)
+        }
+
+        let early = DiveDateRange(fromDay: date(1990, 1, 1, in: cal), toDay: nil, calendar: cal)
+        #expect(span(early) == DateInterval(start: date(2024, 1, 1, in: cal), end: date(2026, 7, 3, in: cal)))
+
+        // A whole year keeps its months before the year's first dive.
+        let year2024 = try #require(DiveDateRange.year(2024, calendar: cal))
+        #expect(span(year2024) == DateInterval(start: date(2024, 1, 1, in: cal), end: date(2025, 1, 1, in: cal)))
+
+        let future = DiveDateRange(fromDay: date(2026, 6, 1, in: cal), toDay: date(2027, 6, 1, in: cal), calendar: cal)
+        #expect(span(future) == DateInterval(start: date(2026, 6, 1, in: cal), end: date(2026, 12, 5, in: cal)))
+
+        let afterToday = DiveDateRange(fromDay: date(2027, 1, 1, in: cal), toDay: nil, calendar: cal)
+        #expect(span(afterToday) == nil)
+
+        // Dives dated after today (a wrong dive computer clock) still show, up to the latest one.
+        let futureDive = date(2027, 3, 10, hour: 9, in: cal)
+        let ahead = TrendBuilder.rangeSpan(range: afterToday, firstDiveDay: firstDive, lastDiveDay: futureDive, today: today, calendar: cal, yearCalendar: cal)
+        #expect(ahead == DateInterval(start: date(2027, 1, 1, in: cal), end: date(2027, 3, 11, in: cal)))
+
+        #expect(TrendBuilder.rangeSpan(range: early, firstDiveDay: nil, lastDiveDay: nil, today: today, calendar: cal, yearCalendar: cal) == nil)
+
+        // A dive with a broken date (year 1) never stretches the chart before 1900.
+        let broken = date(1, 1, 1, in: cal)
+        let untilJune = DiveDateRange(fromDay: nil, toDay: date(2026, 6, 30, in: cal), calendar: cal)
+        let floored = TrendBuilder.rangeSpan(range: untilJune, firstDiveDay: broken, lastDiveDay: lastDive, today: today, calendar: cal, yearCalendar: cal)
+        #expect(floored?.start == date(1900, 1, 1, in: cal))
+
+        // Nor after 2100 (a dive dated in year 9999).
+        let farFuture = date(9999, 6, 1, in: cal)
+        let sinceJune = DiveDateRange(fromDay: date(2026, 6, 1, in: cal), toDay: nil, calendar: cal)
+        let capped = TrendBuilder.rangeSpan(range: sinceJune, firstDiveDay: firstDive, lastDiveDay: farFuture, today: today, calendar: cal, yearCalendar: cal)
+        #expect(capped?.end == date(2101, 1, 1, in: cal))
+    }
+
+    /// A grouping the range does not offer gives the closest one, the larger when two are as close.
+    @Test func closestOfferedGrouping() {
+        #expect(TrendBuilder.closestPeriod(to: .months, in: [.days, .weeks]) == .weeks)
+        #expect(TrendBuilder.closestPeriod(to: .days, in: [.weeks, .months]) == .weeks)
+        #expect(TrendBuilder.closestPeriod(to: .weeks, in: [.days, .months]) == .months)
+        #expect(TrendBuilder.closestPeriod(to: .weeks, in: [.weeks, .months]) == .weeks)
+        #expect(TrendBuilder.closestPeriod(to: .years, in: []) == nil)
+    }
 }

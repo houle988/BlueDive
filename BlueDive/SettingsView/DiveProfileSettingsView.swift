@@ -3,15 +3,24 @@ import SwiftUI
 struct DiveProfileSettingsView: View {
     /// The Settings sheet's close action on macOS, for the Dive Detail Tabs page pushed from here.
     @Environment(\.sheetDismiss) private var sheetDismiss
+    /// Opens scrolled to the tank template card (the page shown from the tank template
+    /// information's link, `DiveProfileSettingsSheet`).
+    var scrollsToTankTemplates = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                DiveProfileSettingsCards()
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 20) {
+                    DiveProfileSettingsCards()
 
-                diveDetailTabsCard
+                    diveDetailTabsCard
+                }
+                .padding(.vertical)
             }
-            .padding(.vertical)
+            .onAppear {
+                guard scrollsToTankTemplates else { return }
+                proxy.scrollTo(DiveProfileSettingsCards.tankTemplatesCardID, anchor: .top)
+            }
         }
         .settingsGradientBackground()
         .navigationTitle(Text(verbatim: NSLocalizedString("Dive Profile", bundle: .forAppLanguage(), value: "Dive Profile", comment: "")))
@@ -30,13 +39,57 @@ struct DiveProfileSettingsView: View {
     }
 }
 
+/// Settings → Dive Profile shown in a sheet of its own, above a tank template editor (the link in
+/// its Match on Bluetooth import information, `TankTemplateBluetoothInfoSheet`): Settings itself
+/// is presented by the main window, which cannot show it over the editor's sheets. Opens on the tank template
+/// card; a changed tolerance applies at once (both read `UserPreferences`).
+struct DiveProfileSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            DiveProfileSettingsView(scrollsToTankTemplates: true)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        closeToolbarButton { dismiss() }
+                    }
+                }
+                #if os(macOS)
+                // The Dive Detail Tabs page pushed from here gets this sheet's close button.
+                .environment(\.sheetDismiss, SheetDismissAction(action: { dismiss() }))
+                #endif
+        }
+    }
+}
+
 /// The dive page, notes and site-copy preferences, shared by Settings → Dive Profile and
 /// Getting Started. The Dive Detail Tabs link stays on the page.
 struct DiveProfileSettingsCards: View {
+    /// The tank template card's scroll identifier (`DiveProfileSettingsSheet`).
+    static let tankTemplatesCardID = "tankTemplatesCard"
     // Bound to the shared UserPreferences rather than @AppStorage: UserPreferences.init()
     // reads the key once at launch, so an @AppStorage write would leave the in-memory prefs
     // stale and the chart would keep rendering the old state until the next launch.
     @State private var prefs = UserPreferences.shared
+
+    /// A suggestion tolerance row: its title and the value, e.g. "±2 points".
+    private func toleranceRow(_ title: LocalizedStringKey, points: Int) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(verbatim: Self.toleranceText(points))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+    }
+
+    /// "±2 points": percentage points of O₂ or He (0 to 20: no grouping separator needed).
+    private static func toleranceText(_ points: Int) -> String {
+        String.localizedStringWithFormat(NSLocalizedString(
+            "±%lld points", bundle: Bundle.forAppLanguage(), value: "±%lld points",
+            comment: "Settings → Dive Profile: a template suggestion tolerance, in percentage points of O₂ or He; %lld is a number from 0 to 20, e.g. ±2 points"),
+            points)
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -203,6 +256,63 @@ struct DiveProfileSettingsCards: View {
                     )
             )
             .padding(.horizontal)
+
+            VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    // Purple and bubbles, as the gas mix in Edit Gas.
+                    Label("Use the template's gas mix", systemImage: "bubbles.and.sparkles")
+                        .font(.subheadline)
+                        .foregroundStyle(.purple)
+                    Picker("Use the template's gas mix", selection: $prefs.copyTemplateGasMode) {
+                        ForEach(SwitchStartMode.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .fullWidthSegmentedPicker()
+                    SettingDefaultCaption(UserPreferences.Defaults.copyTemplateGasMode.label)
+                }
+                .padding()
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
+                Text("In Edit Gas, when you pick a template whose gas mix differs from the tank's, sets whether its mix is used: Also copy gas mix under Copy from Tank Template, Use rather than Keep in Apply Tank Templates. Last Used keeps the choice you made the last time. A template Apply Tank Templates already chose for a tank always starts on Keep, and a new tank on its template's mix.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Stepper(value: $prefs.templateSuggestionOxygenTolerance,
+                            in: UserPreferences.templateSuggestionOxygenToleranceRange) {
+                        toleranceRow("O₂ tolerance", points: prefs.templateSuggestionOxygenTolerance)
+                    }
+                    SettingDefaultCaption(verbatim: Self.toleranceText(UserPreferences.Defaults.templateSuggestionOxygenTolerance))
+                    Divider()
+                    Stepper(value: $prefs.templateSuggestionHeliumTolerance,
+                            in: UserPreferences.templateSuggestionHeliumToleranceRange) {
+                        toleranceRow("He tolerance", points: prefs.templateSuggestionHeliumTolerance)
+                    }
+                    SettingDefaultCaption(verbatim: Self.toleranceText(UserPreferences.Defaults.templateSuggestionHeliumTolerance))
+                }
+                .padding()
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
+                Text("When a dive's tank has a gas mix within these limits of exactly one template that does not contradict its size, working pressure, material or format, Apply Tank Templates already chooses that template for it, and a template set to Match on Bluetooth import fills that tank on a new Bluetooth dive. 0 chooses a template only for the same mix.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.primary.opacity(0.03))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                    )
+            )
+            .padding(.horizontal)
+            .id(Self.tankTemplatesCardID)
 
             // The dive list's profile preview: macOS (also toggled from View → Show Profile
             // Preview) and iPad, where it shows in a wide window. iPhone has no preview.

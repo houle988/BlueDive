@@ -43,6 +43,7 @@ extension BluetoothScannerView {
         Task { @MainActor in
             var importedCount = 0
             var mergedCount = 0
+            templateFilledTankCount = 0
             var skippedCount = 0
             // New and re-downloaded dives, for the weather fetch offered after the save.
             var weatherCandidates: [(dive: Dive, isNew: Bool)] = []
@@ -53,52 +54,19 @@ extension BluetoothScannerView {
             // Resolve the diver name once for the entire batch — the same computer is used for all dives.
             let batchDiverName = resolveGearDiverName(forSerial: selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString)?.serial }, in: modelContext)
             // Device and settings for the mapping, likewise captured once for the batch.
-            let importContext = makeImportContext()
+            let importContext = makeImportContext(diverName: batchDiverName)
 
-            // Find the highest dive number for this diver's bucket so new dives continue their own
-            // sequence independently of other divers. Stored diverName values are always trimmed,
-            // so pre-trimming the target lets us use a DB-level predicate — no in-memory scan needed.
-            let targetDiverName = batchDiverName.trimmingCharacters(in: .whitespaces)
-            var diverNumberDescriptor = FetchDescriptor<Dive>(
-                predicate: #Predicate<Dive> { dive in
-                    dive.diveNumber != nil && dive.diverName == targetDiverName
-                },
-                sortBy: [SortDescriptor(\Dive.diveNumber, order: .reverse)]
-            )
-            diverNumberDescriptor.fetchLimit = 1
-            let highestDiveNumber = (try? modelContext.fetch(diverNumberDescriptor).first?.diveNumber) ?? 0
-            var nextDiveNumber = highestDiveNumber + 1
-
-            // Find the most recent existing dive before the first downloaded dive
-            // to calculate the first dive's surface interval
-            var previousDiveEndTime: Date? = nil
-            if let firstDive = sortedDives.first {
-                let beforeFirst = firstDive.datetime
-                // Scoped to the same diver as the dive-numbering fetch above: in a shared logbook
-                // an unscoped lookup would compute this dive's surface interval against another
-                // diver's unrelated dive.
-                //
-                // But only when a diver is actually resolvable. resolveGearDiverName returns ""
-                // for any computer without a matching Gear record — the common case. Scoping on
-                // "" would match only dives whose diverName is also "", silently dropping the
-                // surface interval for logbooks whose dives carry a real diver name. Fall back to
-                // the unscoped lookup there.
-                let predicate: Predicate<Dive> = targetDiverName.isEmpty
-                    ? #Predicate<Dive> { dive in dive.timestamp < beforeFirst }
-                    : #Predicate<Dive> { dive in
-                        dive.timestamp < beforeFirst && dive.diverName == targetDiverName
-                    }
-                var descriptor = FetchDescriptor<Dive>(
-                    predicate: predicate,
-                    sortBy: [SortDescriptor(\.timestamp, order: .reverse)]
-                )
-                descriptor.fetchLimit = 1
-                if let previousDive = try? modelContext.fetch(descriptor).first {
-                    // End time = start time + its computer/file time, else its minutes
-                    previousDiveEndTime = previousDive.timestamp.addingTimeInterval(
-                        Double(previousDive.consistentDurationSeconds ?? previousDive.duration * 60))
-                }
+            // New dives continue their diver's own sequence, independently of other divers, and
+            // the first one's surface interval is measured from the dive before it (the diver's
+            // own when the computer has one). Shared with saving the new dives for a diver from
+            // the sync results (BluetoothBatchSequencing), so both give the same values.
+            var nextDiveNumber = BluetoothBatchSequencing.highestDiveNumber(forDiver: batchDiverName, in: modelContext) + 1
+            var previousDiveEndTime: Date? = sortedDives.first.flatMap {
+                BluetoothBatchSequencing.previousDiveEndTime(before: $0.datetime, diverName: batchDiverName, in: modelContext)
             }
+            // The dive created from the download's first dive, when it is new: the only one whose
+            // surface interval depends on the diver (see BluetoothBatchSequencing.assign).
+            var firstNewDiveOfDownload: Dive?
 
             // Build a fingerprint → Dive index once for the whole batch.
             // Serial is constant across all dives in this sync (same device), so one fetch covers all.
@@ -160,15 +128,17 @@ extension BluetoothScannerView {
                 } else {
                     let dive = DiveImportMapper.makeDive(from: diveData, diveNumber: nextDiveNumber, previousDiveEndTime: previousDiveEndTime,
                                                          diverName: batchDiverName, context: importContext)
+                    templateFilledTankCount += DiveImportMapper.fillTanksFromTemplates(of: dive, diveMode: diveData.diveMode, context: importContext)
                     modelContext.insert(dive)
                     nextDiveNumber += 1
                     importedCount += 1
                     weatherCandidates.append((dive, true))
+                    if index == 0 { firstNewDiveOfDownload = dive }
                 }
 
-                // Update previous dive end time for the next iteration
-                // End of the dive: the computer's dive time when it reports one, else the last sample (seconds)
-                previousDiveEndTime = diveData.datetime.addingTimeInterval(diveData.reportedDivetime ?? diveData.divetime)
+                // Update previous dive end time for the next iteration: the computer's dive time
+                // when it reports one, else the last sample (DiveImportMapper.endTime).
+                previousDiveEndTime = DiveImportMapper.endTime(of: diveData)
 
                 importProgress = Double(index + 1) / Double(total)
             }
@@ -189,6 +159,8 @@ extension BluetoothScannerView {
                 // downloadedDives and selectedDevice are preserved for an in-session retry.
                 modelContext.rollback()
                 importProgress = 0
+                // The rolled-back dives no longer have the tanks filled from templates.
+                templateFilledTankCount = 0
                 let reason = String(format: NSLocalizedString("Error saving: %@", bundle: Bundle.forAppLanguage(), value: "Error saving: %@", comment: "Error message shown when saving dives to the logbook fails. %@ is the system error description."), error.localizedDescription)
                 importSaveErrorMessage = reason
                 showingImportConfirmation = true
@@ -203,6 +175,13 @@ extension BluetoothScannerView {
                 store.commitListRebuild()
             }
 
+            // The dive computer, for the Dive Computer card on the completed screen. Read before
+            // selectedDevice is cleared.
+            captureSyncedComputer(serial: importContext.computerSerial, family: importContext.deviceFamily,
+                                  diverName: batchDiverName,
+                                  newDiveIDs: weatherCandidates.filter(\.isNew).map(\.dive.persistentModelID),
+                                  firstNewDiveOfDownload: firstNewDiveOfDownload?.persistentModelID)
+
             downloadedDives = []
             selectedDevice = nil
             connectedDeviceName = nil
@@ -216,21 +195,277 @@ extension BluetoothScannerView {
         }
     }
 
-    /// The connected device and the import settings, for `DiveImportMapper`.
-    func makeImportContext() -> DiveImportContext {
+    // MARK: - Dive Computer Card
+
+    /// Records the dive computer of the sync that just ended for the Dive Computer card, and
+    /// resets the card. Called when an import ends and when a sync ends without one (nothing
+    /// new on the computer), so the card can still add a computer that is not in Equipment.
+    /// Before `selectedDevice` is cleared and after `persistFingerprintRecord`. Only a real
+    /// serial: a placeholder one ("0") could never match an Equipment computer, so the card would
+    /// have nothing to offer.
+    func captureSyncedComputer(serial: String?, family: DeviceFamily?, diverName: String,
+                               newDiveIDs: [PersistentIdentifier], firstNewDiveOfDownload: PersistentIdentifier?) {
+        if let serial, serial.normalizedComputerSerial() != nil {
+            let identity = syncedComputerIdentity(forSerial: serial)
+            syncedComputer = SyncedComputer(
+                name: identity.name,
+                catalogModel: identity.model,
+                storedSerial: serial,
+                family: family,
+                diverName: diverName,
+                newDiveIDs: newDiveIDs,
+                firstNewDiveOfDownload: firstNewDiveOfDownload
+            )
+            // The diver filter's diver is shown chosen when it is a listed diver (a row with a
+            // checkmark); nothing is saved until the button.
+            let filterDiver = selectedDiver.trimmingCharacters(in: .whitespaces)
+            computerDiverName = store.cachedUniqueDivers.contains(filterDiver) ? filterDiver : ""
+        } else {
+            syncedComputer = nil
+        }
+        computerNewDiverName = ""
+        computerCardResult = nil
+        computerCardError = nil
+        invalidateSyncedResults()
+    }
+
+    /// Clears the completed screen's fetched synced dives and pending count, and redraws it.
+    func invalidateSyncedResults() {
+        syncedResultsCache.invalidate()
+        syncedResultsVersion &+= 1
+    }
+
+    /// The Dive Computer card's diver: a new name typed, else the known diver's row chosen.
+    var syncedComputerDiver: String {
+        let typed = computerNewDiverName.trimmingCharacters(in: .whitespaces)
+        return typed.isEmpty ? computerDiverName.trimmingCharacters(in: .whitespaces) : typed
+    }
+
+    /// Saves the last import's new dives for the diver chosen on the Dive Computer card and adds
+    /// the dive computer to Equipment for that diver, so `resolveGearDiverName` saves its next
+    /// downloads for them too. The new dives (those still without a diver) get the numbers and
+    /// first surface interval the import would have given them for that diver
+    /// (`BluetoothBatchSequencing.assign`).
+    ///
+    /// Only the computer's name, category, serial, manufacturer and model are filled (the last
+    /// two from its known device's catalog model, empty when that is unknown), plus the weight
+    /// unit Add Gear also takes from the user's preference; purchase date (today, the initializer's
+    /// default, as in Add Gear: owner decision) and the other fields keep Equipment's defaults, for
+    /// the user to complete there. The serial is written in
+    /// the form the computer shows (`DiveComputerSerial.displayText`): `gearComputerSerialKeys`
+    /// still matches it with the stored form, and a file import (MacDive writes some computers'
+    /// serials in decimal) matches it too. The computer and the dives are saved together, and
+    /// neither is kept if the save fails (only this card's changes are undone).
+    func addSyncedComputerToEquipment() {
+        guard let computer = syncedComputer, computerCardResult == nil,
+              equipmentComputerStatus(forSerial: computer.storedSerial,
+                                      computers: gearComputers.map { ($0.serialNumber, $0.diverName) }) == .notInEquipment
+        else { return }
+        let diver = syncedComputerDiver
+        guard !diver.isEmpty else { return }
+        let gear = Gear(
+            name: syncedComputerDisplayName(computer),
+            category: GearCategory.computer.rawValue,
+            manufacturer: computer.catalogModel?.manufacturer,
+            model: computer.catalogModel?.productName,
+            serialNumber: DiveComputerSerial.displayText(computer.storedSerial, family: computer.family),
+            weightContributionUnit: UserPreferences.shared.weightUnit.symbol,
+            diverName: diver
+        )
+        modelContext.insert(gear)
+
+        // Re-checked: a dive may have been deleted (here or on another device), or given a
+        // diver, since the import.
+        let savedDives = unassignedNewDives(of: computer)
+        let previousValues = BluetoothBatchSequencing.AssignedValues(savedDives)
+        BluetoothBatchSequencing.assign(savedDives, toDiver: diver,
+                                        firstOfDownload: computer.firstNewDiveOfDownload, in: modelContext)
+
+        do {
+            try modelContext.save()
+        } catch {
+            Self.logger.error("Adding the dive computer to Equipment failed: \(error.localizedDescription)")
+            // Undoes only this card's changes (save() does not): the unsaved computer and the
+            // dives' values. Other unsaved edits of the main context are kept.
+            modelContext.delete(gear)
+            previousValues.restore()
+            computerCardError = String(format: NSLocalizedString("The dive computer could not be added: %@", bundle: .forAppLanguage(), value: "The dive computer could not be added: %@", comment: "Error on the Bluetooth sync results when adding the dive computer to Equipment fails. %@ is the system error description."), error.localizedDescription)
+            return
+        }
+        Self.logger.info("Dive computer added to Equipment for a diver; \(savedDives.count) new dive(s) saved for the diver")
+        // Diver and dive numbers changed: the list regroups and renumbers.
+        if !savedDives.isEmpty {
+            store.commitListRebuild()
+            resequenceAfterDiverChange(to: diver)
+        }
+        computerCardError = nil
+        invalidateSyncedResults()
+        computerCardResult = ComputerCardResult(diverName: diver, savedDiveCount: savedDives.count)
+    }
+
+    /// Saves the last import's new dives that are still without a diver for the diver Equipment
+    /// now gives the computer: it was added to Equipment elsewhere (another device) after the
+    /// import saved them without a diver. Same numbering and first surface interval as the
+    /// import would have given them (`BluetoothBatchSequencing.assign`); nothing is added.
+    func saveSyncedDivesForEquipmentDiver(_ diver: String) {
+        guard let computer = syncedComputer, computerCardResult == nil,
+              equipmentComputerStatus(forSerial: computer.storedSerial,
+                                      computers: gearComputers.map { ($0.serialNumber, $0.diverName) }) == .diver(diver)
+        else { return }
+        let dives = unassignedNewDives(of: computer)
+        guard !dives.isEmpty else { return }
+        let previousValues = BluetoothBatchSequencing.AssignedValues(dives)
+        BluetoothBatchSequencing.assign(dives, toDiver: diver,
+                                        firstOfDownload: computer.firstNewDiveOfDownload, in: modelContext)
+        do {
+            try modelContext.save()
+        } catch {
+            Self.logger.error("Saving the new dives for the Equipment diver failed: \(error.localizedDescription)")
+            // Undoes only these dives' changes (save() does not); other unsaved edits are kept.
+            previousValues.restore()
+            computerCardError = String(format: NSLocalizedString("The dives could not be saved: %@", bundle: .forAppLanguage(), value: "The dives could not be saved: %@", comment: "Error on the Bluetooth sync results when saving the new dives for the dive computer's diver fails. %@ is the system error description."), error.localizedDescription)
+            return
+        }
+        Self.logger.info("\(dives.count) new dive(s) saved for the dive computer's Equipment diver")
+        // Diver and dive numbers changed: the list regroups and renumbers.
+        store.commitListRebuild()
+        resequenceAfterDiverChange(to: diver)
+        computerCardError = nil
+        invalidateSyncedResults()
+        computerCardResult = ComputerCardResult(diverName: diver, savedDiveCount: dives.count, addedToEquipment: false)
+    }
+
+    /// With Auto Sequence on, renumbers and recalculates the surface intervals of the diver the
+    /// card saved dives for and of the dives without a diver they left, as Move to Diver does
+    /// (the dives were numbered after the diver's highest number, as the import numbers them,
+    /// which may not be in date order). After the save, which the background context reads.
+    func resequenceAfterDiverChange(to diver: String) {
+        guard autoSequenceEnabled else { return }
+        store.recalcSequencesInBackground(container: modelContext.container,
+                                          newDiverName: diver, originalDiverName: "")
+    }
+
+    /// The dives with these identifiers that are still in the logbook (a dive deleted meanwhile,
+    /// here or on another device, is simply not found). In groups of 200, as DiveStore reads dives
+    /// by identifier, since a Download All Dives sync can add thousands; a group that cannot be
+    /// read is read again one dive at a time, so one bad row does not drop the others.
+    func fetchDives(withIDs ids: [PersistentIdentifier]) -> [Dive] {
+        var dives: [Dive] = []
+        var start = 0
+        while start < ids.count {
+            let group = Array(ids[start..<min(start + 200, ids.count)])
+            start += 200
+            do {
+                dives += try modelContext.fetch(FetchDescriptor<Dive>(predicate: #Predicate { group.contains($0.persistentModelID) }))
+            } catch {
+                Self.logger.error("Reading synced dives by identifier failed, reading them one by one: \(error.localizedDescription)")
+                for id in group {
+                    do {
+                        dives += try modelContext.fetch(FetchDescriptor<Dive>(predicate: #Predicate { $0.persistentModelID == id }))
+                    } catch {
+                        Self.logger.error("Reading a synced dive failed: \(error.localizedDescription)")
+                    }
+                }
+            }
+        }
+        return dives
+    }
+
+    /// The dive computer's name on the card and in Equipment: its name, else "Dive Computer".
+    func syncedComputerDisplayName(_ computer: SyncedComputer) -> String {
+        let trimmed = computer.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            ? NSLocalizedString("Dive Computer", bundle: .forAppLanguage(), value: "Dive Computer", comment: "Name of a dive computer added to Equipment from the Bluetooth sync results when its model name is unknown.")
+            : trimmed
+    }
+
+    /// The new dives of the last import that are still in the logbook and still without a
+    /// diver: the ones the card's button saves for the diver, and counts in its title. Fetched
+    /// by identifier, so a dive deleted since (here or on another device) is simply not found.
+    func unassignedNewDives(of computer: SyncedComputer) -> [Dive] {
+        let dives = fetchDives(withIDs: computer.newDiveIDs)
+        return dives.filter { $0.diverName.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// The name and catalog model of the dive computer just downloaded, for the Dive Computer
+    /// card and the Equipment item it adds; read before `selectedDevice` is cleared and after
+    /// `persistFingerprintRecord`. The model is the one picked in Search Devices this session,
+    /// else the one its known device records (`DeviceFingerprint.catalogModel`), each only when it
+    /// has the stored family and model number (`chosenComputerModel`), else the only catalog model
+    /// with that family and number. When none tells which model it is (models sharing a model
+    /// number), there is no model and the name is the known device's own name, else the raw
+    /// advertised name: never the first of the models sharing the number, which would be a guess.
+    func syncedComputerIdentity(forSerial serial: String) -> (name: String, model: ComputerModel?) {
+        let record = knownDeviceRecord(forSerial: serial)
         let stored = selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString) }
+        let onlyStoredModel = stored.flatMap { stored -> ComputerModel? in
+            let candidates = DeviceCatalog.supportedModels.filter { $0.family == stored.family && $0.modelID == stored.model }
+            return candidates.count == 1 ? candidates[0] : nil
+        }
+        if let model = chosenComputerModel(record: record, stored: stored) ?? onlyStoredModel {
+            return (model.name, model)
+        }
+        let recordName = record?.computerName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !recordName.isEmpty {
+            return (recordName, nil)
+        }
+        // The raw advertised name: its display name would resolve to the first sibling too.
+        return ((selectedDevice?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines), nil)
+    }
+
+    /// The known device (`DeviceFingerprint`) with this serial, the most recently synced one.
+    /// Serials compare trimmed and ignoring case (a record merged from iCloud can differ in
+    /// case); a placeholder serial ("0"…), which unrelated computers share, gives none. Fetched
+    /// rather than read from `knownDevices`, which may not include a record saved just before.
+    func knownDeviceRecord(forSerial serial: String) -> DeviceFingerprint? {
+        guard let key = serial.normalizedComputerSerial() else { return nil }
+        let descriptor = FetchDescriptor<DeviceFingerprint>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        return (try? modelContext.fetch(descriptor))?.first { $0.serial.normalizedComputerSerial() == key }
+    }
+
+    /// The model the user picked for the connected computer, or its known device records
+    /// (`DeviceFingerprint.chosenModel`); nil when neither tells. A temporary override set to
+    /// open a known device found under a new identifier (`seededOverrideUUIDs`) is not a pick.
+    func chosenComputerModel(record: DeviceFingerprint?, stored: StoredDevice?) -> ComputerModel? {
+        DeviceFingerprint.chosenModel(
+            override: selectedDevice.flatMap { userModelOverride(for: $0.identifier.uuidString) },
+            recorded: record?.catalogModel,
+            storedFamily: stored?.family, storedModelID: stored?.model)
+    }
+
+    /// The connected device and the import settings, for `DiveImportMapper`. The dives' computer
+    /// name is the model chosen for the computer (`chosenComputerModel`: so a Shearwater Tern TX
+    /// or Scubapro G2 Console is not named after the Tern or G2 sharing its model number), else,
+    /// as before, the first catalog model with its family and model number. `diverName` is the
+    /// batch's diver, whose tank templates (and those for every diver) can fill the new dives.
+    func makeImportContext(diverName: String?) -> DiveImportContext {
+        let stored = selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString) }
+        let serial = stored?.serial
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let chosen = chosenComputerModel(record: serial.flatMap { knownDeviceRecord(forSerial: $0) }, stored: stored)
         return DiveImportContext(
             deviceFamily: stored?.family,
-            catalogComputerName: stored.flatMap { stored in
+            catalogComputerName: chosen?.name ?? stored.flatMap { stored in
                 DeviceCatalog.supportedModels.first(where: { $0.modelID == stored.model && $0.family == stored.family })?.name
             },
             connectedDeviceName: connectedDeviceName,
-            computerSerial: stored?.serial
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .flatMap { $0.isEmpty ? nil : $0 },
+            computerSerial: serial,
             filterUnusedTanks: filterUnusedTanks,
-            importWeightUnit: (WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "kilograms") ?? .kilograms).symbol
+            importWeightUnit: (WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "kilograms") ?? .kilograms).symbol,
+            tankTemplates: tankTemplateCandidates(diverName: diverName),
+            templateOxygenTolerance: UserPreferences.shared.templateSuggestionOxygenTolerance,
+            templateHeliumTolerance: UserPreferences.shared.templateSuggestionHeliumTolerance
         )
+    }
+
+    /// The tank templates that can fill the new dives' tanks, in a download's units (litres, bar):
+    /// those with Match on Bluetooth import on and a gas mix, for every diver or for the batch's
+    /// diver (`TankTemplate.applies(toDiver:)`). Read once per import.
+    private func tankTemplateCandidates(diverName: String?) -> [TankTemplateMatch.Candidate] {
+        let descriptor = FetchDescriptor<TankTemplate>(predicate: #Predicate { $0.matchOnBluetoothImport })
+        let templates = (try? modelContext.fetch(descriptor)) ?? []
+        return TankTemplateMatch.importCandidates(from: templates, diverName: diverName)
     }
 
     // MARK: - Weather Fetch After Import

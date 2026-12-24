@@ -356,7 +356,7 @@ extension DiveDetailView {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if level > 0, let label {
-                    Text(LocalizedStringKey(label))
+                    EditSiteDetailsView.difficultyText(label)
                         .font(.body)
                         .fontWeight(.medium)
                         .foregroundStyle(.primary)

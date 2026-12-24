@@ -34,6 +34,7 @@ extension BluetoothScannerView {
     /// Clears the previous sync's cutoff-filtering results so a stale count or date can never
     /// survive onto a later screen.
     func clearCutoffResults() {
+        templateFilledTankCount = 0
         cutoffFilteredCount = 0
         cutoffAppliedDate = nil
         cutoffStopDate = nil
@@ -186,9 +187,9 @@ extension BluetoothScannerView {
                 // with the correct family/model without writing to DeviceStorage yet.
                 // If the model is not in supportedModels (e.g. removed in a library update),
                 // fall back to immediate seeding so the session can at least use DeviceStorage.
-                if let model = DeviceCatalog.supportedModels.first(where: { $0.family == family && $0.modelID == record.modelID }) {
+                if DeviceCatalog.supportedModels.contains(where: { $0.family == family && $0.modelID == record.modelID }) {
                     pendingDeviceStorageSeed = (uuid: peripheral.identifier.uuidString, name: record.computerName, family: family, modelID: record.modelID, serial: record.serial)
-                    modelOverrides[peripheral.identifier.uuidString] = model
+                    setSeedOverride(uuid: peripheral.identifier.uuidString, family: family, modelID: record.modelID)
                 } else {
                     // Model absent from supportedModels — seed DeviceStorage immediately so the session
                     // can use it, but also track via pendingDeviceStorageSeed so failure paths can clean up.
@@ -233,18 +234,27 @@ extension BluetoothScannerView {
 
         clearCutoffResults()
         syncedDives = []
+        syncedComputer = nil
+        computerCardResult = nil
+        computerCardError = nil
+        invalidateSyncedResults()
 
         let deviceName = peripheral.name ?? "Unknown Device"
         let deviceAddress = peripheral.identifier.uuidString
         selectedDevice = peripheral
-        // Use the model override name if set, then check DeviceStorage for a
-        // previously saved correct model, otherwise resolve from the BLE name
-        if let displayName {
+        // The model the user picked in Search Devices, else the known device's name, else the
+        // model the dives will be named after (`chosenComputerModel`, else the first catalog
+        // model with the stored family and number), otherwise the name resolved from the BLE name
+        let storedForName = DeviceStorage.shared.getStoredDevice(uuid: deviceAddress)
+        if let picked = userModelOverride(for: deviceAddress) {
+            connectedDeviceName = picked.name
+        } else if let displayName {
             connectedDeviceName = displayName
         } else if let override = modelOverrides[deviceAddress] {
             connectedDeviceName = override.name
-        } else if let stored = DeviceStorage.shared.getStoredDevice(uuid: deviceAddress),
-                  let modelInfo = DeviceCatalog.supportedModels.first(where: { $0.modelID == stored.model && $0.family == stored.family }) {
+        } else if let stored = storedForName,
+                  let modelInfo = chosenComputerModel(record: stored.serial.flatMap { knownDeviceRecord(forSerial: $0) }, stored: stored)
+                    ?? DeviceCatalog.supportedModels.first(where: { $0.modelID == stored.model && $0.family == stored.family }) {
             connectedDeviceName = modelInfo.name
         } else {
             connectedDeviceName = DeviceCatalog.displayName(forAdvertisedName: deviceName)
@@ -561,6 +571,13 @@ extension BluetoothScannerView {
             if !downloaded.isEmpty || cutoff != nil {
                 persistFingerprintRecord(for: selectedDevice)
             }
+            // No new dive, but a computer that is not in Equipment can still be added from the
+            // Dive Computer card (e.g. one whose earlier dives were saved without a diver).
+            let stored = selectedDevice.flatMap { DeviceStorage.shared.getStoredDevice(uuid: $0.identifier.uuidString) }
+            let serial = stored?.serial?.trimmingCharacters(in: .whitespacesAndNewlines)
+            captureSyncedComputer(serial: serial, family: stored?.family,
+                                  diverName: resolveGearDiverName(forSerial: serial, in: modelContext),
+                                  newDiveIDs: [], firstNewDiveOfDownload: nil)
             selectedDevice = nil
             syncState = .completed(imported: 0, merged: 0, skipped: 0)
         } else {
@@ -697,14 +714,45 @@ extension BluetoothScannerView {
                 Self.logger.info("Removed stale DeviceStorage UUID for \(seed.name) (serial: \(seed.serial))")
             }
         }
-        modelOverrides.removeValue(forKey: seed.uuid)
+        removeSeedOverride(uuid: seed.uuid)
         pendingDeviceStorageSeed = nil
     }
 
     func discardPendingSeed() {
         guard let seed = pendingDeviceStorageSeed else { return }
-        modelOverrides.removeValue(forKey: seed.uuid)
+        removeSeedOverride(uuid: seed.uuid)
         pendingDeviceStorageSeed = nil
+    }
+
+    /// Opens a known device found under a new identifier with its family and model number. A
+    /// model the user picked in Search Devices with them is kept (it names the dives and is
+    /// written to the known device); otherwise the first catalog model with them is set as a
+    /// temporary override (`seededOverrideUUIDs`), removed with the seed. Returns the model the
+    /// session opens with, nil when the catalog has none.
+    @discardableResult
+    func setSeedOverride(uuid: String, family: DeviceFamily, modelID: UInt32) -> ComputerModel? {
+        if let picked = userModelOverride(for: uuid), picked.family == family, picked.modelID == modelID {
+            return picked
+        }
+        guard let model = DeviceCatalog.supportedModels.first(where: { $0.family == family && $0.modelID == modelID }) else {
+            return nil
+        }
+        modelOverrides[uuid] = model
+        seededOverrideUUIDs.insert(uuid)
+        return model
+    }
+
+    /// Removes the temporary override set for a seed; a model the user picked stays.
+    func removeSeedOverride(uuid: String) {
+        if seededOverrideUUIDs.remove(uuid) != nil {
+            modelOverrides.removeValue(forKey: uuid)
+        }
+    }
+
+    /// The model the user picked in Search Devices for this identifier, if any (not a temporary
+    /// override set to open a known device).
+    func userModelOverride(for uuid: String) -> ComputerModel? {
+        seededOverrideUUIDs.contains(uuid) ? nil : modelOverrides[uuid]
     }
 
     func discardPendingSeed(matchingUUID uuid: String) {
@@ -866,11 +914,8 @@ extension BluetoothScannerView {
         pendingDeviceStorageSeed = (uuid: newUUID, name: candidate.computerName,
                                     family: family, modelID: candidate.modelID,
                                     serial: candidate.serial)
-        if let model = DeviceCatalog.supportedModels.first(where: {
-            $0.family == family && $0.modelID == candidate.modelID
-        }) {
+        if let model = setSeedOverride(uuid: newUUID, family: family, modelID: candidate.modelID) {
             Self.logger.info("[Reassociation] Model found in library: '\(model.name)' — modelOverride + forcedModel will be used")
-            modelOverrides[newUUID] = model
         } else {
             Self.logger.warning("[Reassociation] Model (family=\(String(describing: family)) modelID=\(candidate.modelID)) not in supportedModels — seed set, no forcedModel hint")
         }

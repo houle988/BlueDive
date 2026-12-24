@@ -440,6 +440,8 @@ enum BlueDiveXMLExporter {
                 // seconds are not whole minutes (37 s = 0.6166… min), and 4 decimals would alter them.
                 if let tts      = sample.tts            { attrs.append(("tts", String(tts))) }
                 if let rbt      = sample.rbt            { attrs.append(("rbt", String(rbt))) }
+                // bpm, written in full (lossless).
+                if let heartRate = sample.heartRate     { attrs.append(("heartRate", String(heartRate))) }
                 let eventsStr = sample.events.map { serializeEvent($0) }.joined(separator: ",")
                 attrs.append(("events", eventsStr))
                 let attrString = attrs.map { "\($0.0)=\"\($0.1)\"" }.joined(separator: " ")

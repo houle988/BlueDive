@@ -1029,7 +1029,8 @@ extension ContentView {
                 currentGas: sample.currentGas,
                 setpoint: sample.setpoint,
                 tts: sample.tts,
-                rbt: sample.rbt
+                rbt: sample.rbt,
+                heartRate: sample.heartRate
             )
         }
 
@@ -1390,7 +1391,8 @@ extension ContentView {
                 currentGas: sample.currentGas,
                 setpoint: sample.setpoint,
                 tts: sample.tts,
-                rbt: sample.rbt
+                rbt: sample.rbt,
+                heartRate: sample.heartRate
             ))
         }
         earlier.profileSamples = combinedSamples

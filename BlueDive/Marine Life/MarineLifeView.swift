@@ -22,7 +22,10 @@ struct MarineLifeView: View {
     /// Sightings not in the catalogue, shown in a sheet like a catalogue species.
     @State private var shownUnlinkedSpecies: SpeciesAggregate?
     /// The catalogue species whose row was swiped to delete, until confirmed.
-    @State private var speciesToDelete: Species?
+    @State private var speciesToDelete: SpeciesDeletionRequest?
+    /// The name not in the catalogue whose row was swiped to delete its sightings, until
+    /// confirmed.
+    @State private var unlinkedSightingsToDelete: SpeciesCatalog.SightingDeletion?
     /// Whether the species rows show their one-line version (wide window: macOS, iPad at regular
     /// width), reported by the rows; the pinned column header is shown only then. Starts
     /// one-line: the main window opens maximized.
@@ -40,6 +43,17 @@ struct MarineLifeView: View {
     @State private var cachedDivesWithLife: Int = 0
 
     @State private var searchText: String = ""
+    /// Shows the species in one section per category ("Group by Category" in the filter sheet),
+    /// starting as Settings → Appearance & Language says (`initialGroupSpeciesByCategory`), applied
+    /// on the first appearance (`didApplyStartGrouping`).
+    @State private var groupByCategory = false
+    /// The Settings choice was applied. Read in `onAppear`, not as the state's initial value: that
+    /// is evaluated in `MainTabView`'s body, which would then observe the setting and be redrawn
+    /// whenever it changes in Settings.
+    @State private var didApplyStartGrouping = false
+    /// Category sections collapsed while grouped (stored category, "" for none), for this
+    /// window while it is open.
+    @State private var collapsedCategories: Set<String> = []
     /// Stored category value to show only ("" = all categories).
     @State private var categoryFilter: String = ""
     /// Shows the species outside `categoryFilter` instead (those with no category included).
@@ -160,6 +174,25 @@ struct MarineLifeView: View {
     /// Catalogue species in the selected taxon.
     private var speciesInTaxon: [Species] {
         cachedTaxonSpeciesIDs.compactMap { liveSpecies($0) }
+    }
+
+    /// A row swiped to delete: a catalogue species asks whether its sightings go too; a name
+    /// not in the catalogue asks to delete its sightings on the dives its row counts (the
+    /// diver filter's). The counts are read now, when the user asks.
+    private func requestDeletion(of aggregate: SpeciesAggregate) {
+        let diverName = selectedDiver.isEmpty ? nil : selectedDiver
+        if let id = aggregate.speciesID {
+            // Deleted meanwhile (here or on another device): recompute so the row goes.
+            guard let species = liveSpecies(id) else { contentVersion += 1; return }
+            speciesToDelete = SpeciesDeletionRequest(species: species, diverName: selectedDiver, in: modelContext)
+        } else {
+            let sights = SpeciesCatalog.unlinkedSightings(named: aggregate.name, diverName: diverName, in: modelContext)
+            // Deleted or linked meanwhile (e.g. on another device): recompute so the row goes.
+            guard !sights.isEmpty else { contentVersion += 1; return }
+            var request = SpeciesCatalog.deletionSummary(named: aggregate.name, of: sights, diverName: nil)
+            request.diverScope = diverName
+            unlinkedSightingsToDelete = request
+        }
     }
 
     /// The cached species with `id`, unless it was deleted since the cache was built (here,
@@ -482,10 +515,15 @@ struct MarineLifeView: View {
                                 }
                             }
 
-                            // A section of its own on iOS, so the species rows form one card with
-                            // rounded first and last rows, as in the other tabs.
-                            listSectionOnIOS {
-                                speciesRowList(filteredSpecies)
+                            if groupByCategory {
+                                // One collapsible section per category, as the Equipment tab.
+                                speciesCategorySections(filteredSpecies)
+                            } else {
+                                // A section of its own on iOS, so the species rows form one card
+                                // with rounded first and last rows, as in the other tabs.
+                                listSectionOnIOS {
+                                    speciesRowList(filteredSpecies)
+                                }
                             }
                         }
                         // The Dives, Equipment and Documents lists' style: the same side insets and
@@ -493,8 +531,9 @@ struct MarineLifeView: View {
                         // at the same window width (`OneLineRowsLayout.rowWidth`).
                         .listStyle(.sidebar)
                         #if os(iOS)
-                        // The species section has no header to fill the standard gap above it (the
-                        // Equipment sections have their category header there).
+                        // Ungrouped, the species section has no header to fill the standard gap
+                        // above it (the Equipment sections have their category header there).
+                        // Grouped by category, each section's header sits in this same gap.
                         .listSectionSpacing(8)
                         // Nor does the first section (the chips): no empty header space above it, so
                         // the chips sit under the search field, as the Dives list does.
@@ -538,6 +577,14 @@ struct MarineLifeView: View {
                 clearGroupOutsideCategory()
             }
             .onChange(of: categoryNegate) { _, _ in clearGroupOutsideCategory() }
+            // A search shows its matches in every section: the collapsed ones open when it starts.
+            .onChange(of: searchText.trimmingCharacters(in: .whitespaces).isEmpty) { _, isEmpty in
+                if !isEmpty { collapsedCategories.removeAll() }
+            }
+            // A new choice in Settings applies at once.
+            .onChange(of: prefs.groupSpeciesByCategoryMode) { _, _ in
+                groupByCategory = prefs.initialGroupSpeciesByCategory
+            }
             // Species deleted or merged (here or on another device): dropped from the caches
             // at once, before the statistics are recomputed.
             .onChange(of: catalogue.count) { _, _ in pruneDeletedSpecies() }
@@ -590,6 +637,7 @@ struct MarineLifeView: View {
                     taxonNegate: $taxonNegate,
                     notLinkedFilter: $notLinkedFilter,
                     formerNameFilter: $formerNameFilter,
+                    groupByCategory: groupByCategoryBinding,
                     reset: resetFilters
                 )
                 .equatable()
@@ -630,18 +678,19 @@ struct MarineLifeView: View {
                     Text(verbatim: String(format: NSLocalizedString("%@ sightings will be linked to catalogue species, and %@ new species will be created from their names. Sighting names are not changed.", bundle: .forAppLanguage(), value: "%@ sightings will be linked to catalogue species, and %@ new species will be created from their names. Sighting names are not changed.", comment: "Build catalogue confirmation: sightings to link, species to create (locale-formatted numbers)"), Double(plan.sightingsToLink).localizedString(decimals: 0), Double(plan.newSpeciesNames.count).localizedString(decimals: 0)))
                 }
             }
-            .alert("Delete Species", isPresented: Binding(
-                get: { speciesToDelete != nil },
-                set: { if !$0 { speciesToDelete = nil } }
-            ), presenting: speciesToDelete) { species in
-                Button("Delete", role: .destructive) {
-                    // Deleted or merged meanwhile (here or on another device): nothing to do.
-                    guard !species.isDeleted, species.modelContext != nil else { return }
+            .deleteSpeciesAlert(request: $speciesToDelete) { species, withSightings in
+                // Deleted or merged meanwhile (here or on another device): nothing to do.
+                guard !species.isDeleted, species.modelContext != nil else { return }
+                if withSightings {
+                    store.commitBadges(for: SpeciesCatalog.deleteWithSightings(species, in: modelContext))
+                } else {
                     SpeciesCatalog.delete(species, in: modelContext)
                 }
-                Button("Cancel", role: .cancel) { }
-            } message: { _ in
-                Text("The species is removed from the catalogue. Its sightings stay on their dives with the names they were recorded with, and its photos stay on their dives.")
+            }
+            .deleteSightingsAlert(request: $unlinkedSightingsToDelete) { request in
+                store.commitBadges(for: SpeciesCatalog.deleteUnlinkedSightings(
+                    named: request.name, diverName: request.diverScope, in: modelContext))
+                contentVersion += 1
             }
             .alert("Catalogue Built", isPresented: Binding(
                 get: { buildResult != nil },
@@ -656,7 +705,13 @@ struct MarineLifeView: View {
         // The tab's whole stack (pushed pages included): shown until another tab is selected.
         // Coming back recomputes only if something changed meanwhile (statsKey; DiveStore bumps
         // sightingsVersion for sightings added, removed or edited, here or on another device).
-        .onAppear { isShown = true }
+        .onAppear {
+            isShown = true
+            if !didApplyStartGrouping {
+                didApplyStartGrouping = true
+                groupByCategory = prefs.initialGroupSpeciesByCategory
+            }
+        }
         .onDisappear { isShown = false }
     }
 
@@ -679,6 +734,18 @@ struct MarineLifeView: View {
                 .foregroundStyle(.cyan)
         }
         .accessibilityLabel(Text("Add Species"))
+    }
+
+    /// "Group by Category" in the filter sheet: also records the choice, whatever the mode, so
+    /// Settings' Last Used starts from it.
+    private var groupByCategoryBinding: Binding<Bool> {
+        Binding(
+            get: { groupByCategory },
+            set: { isOn in
+                groupByCategory = isOn
+                prefs.groupSpeciesByCategoryLastChoice = isOn
+            }
+        )
     }
 
     private var catalogueMenu: some View {
@@ -721,12 +788,13 @@ struct MarineLifeView: View {
     }
 
     /// Opens the filter sheet; orange with the number of active filters, as in the Dives and
-    /// Map tabs.
+    /// Map tabs, and orange without a number when only Group by Category is on (as a custom sort
+    /// in the Dives tab).
     private var filterButton: some View {
         Button(action: { showFilterSheet = true }) {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: "line.3.horizontal.decrease")
-                    .foregroundStyle(activeFilterCount > 0 ? .orange : .cyan)
+                    .foregroundStyle(activeFilterCount > 0 || groupByCategory ? .orange : .cyan)
 
                 if activeFilterCount > 0 {
                     Text("\(activeFilterCount)")
@@ -738,10 +806,18 @@ struct MarineLifeView: View {
                 }
             }
         }
-        .accessibilityLabel(activeFilterCount == 0
-            ? Text("Filter species")
-            : Text(verbatim: String(format: NSLocalizedString("%d active filters", bundle: .forAppLanguage(), comment: "Accessibility label for the filter button showing the number of active filters"), activeFilterCount))
-        )
+        .accessibilityLabel(filterButtonAccessibilityLabel)
+    }
+
+    /// As the Dives tab's filter button: the filter count first, then the display choice.
+    private var filterButtonAccessibilityLabel: Text {
+        if activeFilterCount > 0 {
+            return Text(verbatim: String(format: NSLocalizedString("%d active filters", bundle: .forAppLanguage(), comment: "Accessibility label for the filter button showing the number of active filters"), activeFilterCount))
+        } else if groupByCategory {
+            return Text("Grouped by category")
+        } else {
+            return Text("Filter species")
+        }
     }
 
     /// Category, group, "not linked" and "former name" filters in use.
@@ -816,9 +892,84 @@ struct MarineLifeView: View {
         }
     }
 
+    /// A category section of the grouped list: its stored category ("" for none) and its
+    /// species, each with its place in the whole list (only the first is highlighted).
+    private struct CategorySection {
+        let key: String
+        let rows: [(index: Int, species: SpeciesAggregate)]
+    }
+
+    /// The species shown, split by category: the default categories in their usual order, then
+    /// the custom ones (`cachedUsedCategories`), then Other and the species and sightings with
+    /// none, so the catch-all sections come last. Each section keeps the list's order.
+    private func categorySections(_ filteredSpecies: [SpeciesAggregate]) -> [CategorySection] {
+        var rowsByKey: [String: [(index: Int, species: SpeciesAggregate)]] = [:]
+        for (index, species) in filteredSpecies.enumerated() {
+            rowsByKey[species.category ?? "", default: []].append((index, species))
+        }
+        let order = Dictionary(cachedUsedCategories.enumerated().map { ($1, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        let other = SpeciesCategory.other.storedValue
+        func rank(_ key: String) -> Int {
+            if key.isEmpty { return Int.max }
+            if key == other { return Int.max - 1 }
+            return order[key] ?? Int.max - 2
+        }
+        return rowsByKey.keys
+            .sorted { lhs, rhs in
+                // No category last, Other just before it; a category not in the cache (not
+                // expected) before those.
+                let l = rank(lhs)
+                let r = rank(rhs)
+                return l != r ? l < r : lhs < rhs
+            }
+            .map { CategorySection(key: $0, rows: rowsByKey[$0] ?? []) }
+    }
+
+    private func speciesCategorySections(_ filteredSpecies: [SpeciesAggregate]) -> some View {
+        ForEach(categorySections(filteredSpecies), id: \.key) { section in
+            Section(isExpanded: Binding(
+                get: { !collapsedCategories.contains(section.key) },
+                set: { isExpanded in
+                    if isExpanded {
+                        collapsedCategories.remove(section.key)
+                    } else {
+                        collapsedCategories.insert(section.key)
+                    }
+                }
+            )) {
+                ForEach(section.rows, id: \.species.id) { row in
+                    speciesListRow(index: row.index, species: row.species,
+                                   isFirst: row.species.id == section.rows.first?.species.id,
+                                   isLast: row.species.id == section.rows.last?.species.id)
+                }
+            } header: {
+                categorySectionHeader(key: section.key, count: section.rows.count)
+            }
+        }
+    }
+
+    /// The category's name (translated for a default category, as typed for a custom one) and
+    /// its number of species, in the Equipment tab's section header style. VoiceOver reads
+    /// "Fish, 42 species".
+    private func categorySectionHeader(key: String, count: Int) -> some View {
+        let name = SpeciesCategory.displayName(key)
+            ?? NSLocalizedString("No Category", bundle: Bundle.forAppLanguage(), value: "No Category", comment: "Marine Life section of the species with no category, when grouped by category")
+        return HStack(spacing: 6) {
+            Text(verbatim: name)
+            Text(verbatim: Double(count).localizedString(decimals: 0))
+                .foregroundStyle(.secondary)
+        }
+        .font(.headline)
+        .foregroundStyle(.cyan)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name + ", " + String(format: NSLocalizedString("%lld species", bundle: Bundle.forAppLanguage(), value: "%lld species", comment: "VoiceOver: number of species in a Marine Life category section"), count)))
+        .accessibilityAddTraits(.isHeader)
+    }
+
     /// One species row. Its sheet is built only when the row is opened (a catalogue species,
-    /// or sightings not in the catalogue). Only a catalogue species can be swiped
-    /// to delete (sightings not in the catalogue have no catalogue entry to delete).
+    /// or sightings not in the catalogue). Swiped to delete: a catalogue species (with or
+    /// without its sightings), or the sightings of a name not in the catalogue.
     @ViewBuilder
     private func speciesListRow(index: Int, species: SpeciesAggregate, isFirst: Bool, isLast: Bool) -> some View {
         let row = Button {
@@ -839,17 +990,13 @@ struct MarineLifeView: View {
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         #endif
 
-        if let id = species.speciesID {
-            row.swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button(role: .destructive) {
-                    speciesToDelete = liveSpecies(id)
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                .tint(.red)
+        row.swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                requestDeletion(of: species)
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
-        } else {
-            row
+            .tint(.red)
         }
     }
 
@@ -957,7 +1104,7 @@ struct MarineLifeView: View {
             dives: aggregate.diveIDs.compactMap { store.diveByID[$0] }
                 .filter { !$0.isDeleted && $0.modelContext != nil },
             numberMap: cachedNumberMap,
-            onLinked: { contentVersion += 1 }
+            onChanged: { contentVersion += 1 }
         )
     }
 
@@ -1234,13 +1381,17 @@ struct UnlinkedSightingsView: View {
     let numberMap: [PersistentIdentifier: Int]
     /// The sheet the page is shown in, if any (its dives' pages get its close button).
     @Environment(\.sheetDismiss) private var sheetDismiss
-    /// Called after the sightings were linked to a species (the list must refresh).
-    var onLinked: () -> Void = {}
+    /// Called after the sightings were linked to a species or deleted (the list must refresh).
+    var onChanged: () -> Void = {}
+    @Environment(DiveStore.self) private var store
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @AppStorage(DiverFilter.storageKey) private var selectedDiver: String = ""
     @State private var prefs = UserPreferences.shared
     @State private var showLinkSheet = false
+    /// The sightings "Delete Sightings…" removes, counted when tapped, until confirmed.
+    @State private var sightingsToDelete: SpeciesCatalog.SightingDeletion?
 
     /// Re-checked on every redraw: the page stays open in the Marine Life tab, and a dive
     /// deleted on another device must never be read (it would crash).
@@ -1258,7 +1409,7 @@ struct UnlinkedSightingsView: View {
                 Button {
                     let species = SpeciesCatalog.findOrCreate(named: name, in: modelContext)
                     SpeciesCatalog.linkSightings(named: name, to: species, in: modelContext)
-                    onLinked()
+                    onChanged()
                     dismiss()
                 } label: {
                     Label("Add to Catalogue", systemImage: "plus.circle")
@@ -1274,6 +1425,24 @@ struct UnlinkedSightingsView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+
+                // The sightings on the dives listed below: the diver filter's diver, or every
+                // diver's.
+                Button(role: .destructive) {
+                    let sights = SpeciesCatalog.unlinkedSightings(named: name, diverName: diverScope, in: modelContext)
+                    // Deleted or linked meanwhile (e.g. on another device): close the page and
+                    // refresh the list, as after a delete.
+                    guard !sights.isEmpty else { onChanged(); dismiss(); return }
+                    var request = SpeciesCatalog.deletionSummary(named: name, of: sights, diverName: nil)
+                    request.diverScope = diverScope
+                    sightingsToDelete = request
+                } label: {
+                    Label("Delete Sightings…", systemImage: "trash")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                // The app's cyan tint would otherwise win over the destructive role.
+                .tint(.red)
 
                 ForEach(sortedDives) { dive in
                     NavigationLink {
@@ -1320,12 +1489,20 @@ struct UnlinkedSightingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showLinkSheet) {
             LinkSightingsToSpeciesSheet(name: name) {
-                onLinked()
+                onChanged()
                 dismiss()
             }
             .standardSheetPresentation()
         }
+        .deleteSightingsAlert(request: $sightingsToDelete) { request in
+            store.commitBadges(for: SpeciesCatalog.deleteUnlinkedSightings(named: name, diverName: request.diverScope, in: modelContext))
+            onChanged()
+            dismiss()
+        }
     }
+
+    /// The diver whose sightings the page lists (the diver filter's), nil for every diver.
+    private var diverScope: String? { selectedDiver.isEmpty ? nil : selectedDiver }
 }
 
 // MARK: - Marine Life Filter Sheet
@@ -1357,6 +1534,9 @@ struct MarineLifeFilterSheet: View, Equatable {
     @Binding var taxonNegate: Bool
     @Binding var notLinkedFilter: Bool
     @Binding var formerNameFilter: Bool
+    /// A display option, not a filter: not counted in `activeFilterCount`, and kept by Reset
+    /// (as Sort in the Dives sheet).
+    @Binding var groupByCategory: Bool
     let reset: () -> Void
 
     /// The filter values when the parent built this view, compared by `==` (a binding's own
@@ -1370,6 +1550,7 @@ struct MarineLifeFilterSheet: View, Equatable {
         let taxonNegate: Bool
         let notLinkedFilter: Bool
         let formerNameFilter: Bool
+        let groupByCategory: Bool
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -1388,6 +1569,7 @@ struct MarineLifeFilterSheet: View, Equatable {
         taxonNegate: Binding<Bool>,
         notLinkedFilter: Binding<Bool>,
         formerNameFilter: Binding<Bool>,
+        groupByCategory: Binding<Bool>,
         reset: @escaping () -> Void
     ) {
         _categories = State(initialValue: categories)
@@ -1403,6 +1585,7 @@ struct MarineLifeFilterSheet: View, Equatable {
         _taxonNegate = taxonNegate
         _notLinkedFilter = notLinkedFilter
         _formerNameFilter = formerNameFilter
+        _groupByCategory = groupByCategory
         self.reset = reset
         shownValues = ShownValues(
             categoryFilter: categoryFilter.wrappedValue,
@@ -1410,7 +1593,8 @@ struct MarineLifeFilterSheet: View, Equatable {
             taxonFilter: taxonFilter.wrappedValue,
             taxonNegate: taxonNegate.wrappedValue,
             notLinkedFilter: notLinkedFilter.wrappedValue,
-            formerNameFilter: formerNameFilter.wrappedValue
+            formerNameFilter: formerNameFilter.wrappedValue,
+            groupByCategory: groupByCategory.wrappedValue
         )
     }
 
@@ -1458,6 +1642,7 @@ struct MarineLifeFilterSheet: View, Equatable {
             ScrollView {
                 VStack(spacing: 20) {
                     resetSection
+                    groupByCategorySection
                     if showsNotLinked {
                         notLinkedSection
                     }
@@ -1480,7 +1665,7 @@ struct MarineLifeFilterSheet: View, Equatable {
                 .padding()
             }
             .background(AppBackground().ignoresSafeArea())
-            .navigationTitle(NSLocalizedString("Filters", bundle: Bundle.forAppLanguage(), comment: "Title of the filter sheet without sort"))
+            .navigationTitle(NSLocalizedString("Filters & Display", bundle: Bundle.forAppLanguage(), value: "Filters & Display", comment: "Title of the Marine Life filter sheet, which also holds Group by Category"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.large)
             #endif
@@ -1495,6 +1680,23 @@ struct MarineLifeFilterSheet: View, Equatable {
     }
 
     // MARK: Sections
+
+    /// The species in one section per category on the tab. First, as Sort in the Dives sheet.
+    private var groupByCategorySection: some View {
+        Toggle(isOn: $groupByCategory.animation()) {
+            HStack(spacing: 10) {
+                Image(systemName: "rectangle.3.group")
+                    .font(.title3)
+                    .foregroundStyle(.cyan)
+                Text("Group by Category")
+                    .font(.headline)
+                    .fontWeight(.semibold)
+            }
+            .padding(.horizontal, 4)
+        }
+        .fullWidthSwitch()
+        .filterCardStyle()
+    }
 
     private var notLinkedSection: some View {
         Toggle(isOn: $notLinkedFilter.animation()) {
@@ -1645,12 +1847,12 @@ struct UnlinkedSightingsSheet: View {
     let name: String
     let dives: [Dive]
     let numberMap: [PersistentIdentifier: Int]
-    var onLinked: () -> Void = {}
+    var onChanged: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            UnlinkedSightingsView(name: name, dives: dives, numberMap: numberMap, onLinked: onLinked)
+            UnlinkedSightingsView(name: name, dives: dives, numberMap: numberMap, onChanged: onChanged)
                 #if os(iOS)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

@@ -284,10 +284,12 @@ mares_iconhd_packet_fixed (mares_iconhd_device_t *device,
 	}
 
 	// Read the packet.
-	status = dc_iostream_read (device->iostream, answer, asize, NULL);
-	if (status != DC_STATUS_SUCCESS) {
-		ERROR (abstract->context, "Failed to receive the packet data.");
-		return status;
+	if (asize) {
+		status = dc_iostream_read (device->iostream, answer, asize, NULL);
+		if (status != DC_STATUS_SUCCESS) {
+			ERROR (abstract->context, "Failed to receive the packet data.");
+			return status;
+		}
 	}
 
 	// Receive the trailer byte.
@@ -364,7 +366,7 @@ mares_iconhd_packet_variable (mares_iconhd_device_t *device,
 	}
 
 	if (length < 2 || length - 2 > asize) {
-		ERROR (abstract->context, "Unexpected packet length (" DC_PRINTF_SIZE ").", length);
+		ERROR (abstract->context, "Unexpected packet length (" DC_FORMAT_SIZE ").", length);
 		return DC_STATUS_PROTOCOL;
 	}
 
@@ -383,7 +385,7 @@ mares_iconhd_packet_variable (mares_iconhd_device_t *device,
 	if (actual == NULL) {
 		// Verify the actual length.
 		if (length - 2 != asize) {
-			ERROR (abstract->context, "Unexpected packet length (" DC_PRINTF_SIZE ").", length - 2);
+			ERROR (abstract->context, "Unexpected packet length (" DC_FORMAT_SIZE ").", length - 2);
 			return DC_STATUS_PROTOCOL;
 		}
 	} else {
@@ -1073,7 +1075,7 @@ mares_iconhd_device_foreach_object (dc_device_t *abstract, dc_dive_callback_t ca
 	HEXDUMP (abstract->context, DC_LOGLEVEL_DEBUG, "Model", dc_buffer_get_data (buffer), dc_buffer_get_size (buffer));
 
 	if (dc_buffer_get_size (buffer) < 4) {
-		ERROR (abstract->context, "Unexpected number of bytes received (" DC_PRINTF_SIZE ").",
+		ERROR (abstract->context, "Unexpected number of bytes received (" DC_FORMAT_SIZE ").",
 			dc_buffer_get_size (buffer));
 		dc_buffer_free (buffer);
 		return DC_STATUS_PROTOCOL;
@@ -1095,7 +1097,7 @@ mares_iconhd_device_foreach_object (dc_device_t *abstract, dc_dive_callback_t ca
 	HEXDUMP (abstract->context, DC_LOGLEVEL_DEBUG, "Serial", dc_buffer_get_data (buffer), dc_buffer_get_size (buffer));
 
 	if (dc_buffer_get_size (buffer) < 16) {
-		ERROR (abstract->context, "Unexpected number of bytes received (" DC_PRINTF_SIZE ").",
+		ERROR (abstract->context, "Unexpected number of bytes received (" DC_FORMAT_SIZE ").",
 			dc_buffer_get_size (buffer));
 		dc_buffer_free (buffer);
 		return DC_STATUS_PROTOCOL;
@@ -1122,7 +1124,7 @@ mares_iconhd_device_foreach_object (dc_device_t *abstract, dc_dive_callback_t ca
 	}
 
 	if (dc_buffer_get_size (buffer) < 2) {
-		ERROR (abstract->context, "Unexpected number of bytes received (" DC_PRINTF_SIZE ").",
+		ERROR (abstract->context, "Unexpected number of bytes received (" DC_FORMAT_SIZE ").",
 			dc_buffer_get_size (buffer));
 		dc_buffer_free (buffer);
 		return DC_STATUS_PROTOCOL;

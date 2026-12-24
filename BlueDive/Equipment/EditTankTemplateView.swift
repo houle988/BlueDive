@@ -7,6 +7,7 @@ struct EditTankTemplateView: View {
     @Bindable var template: TankTemplate
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(DiveStore.self) private var store
 
     // MARK: - Form State
 
@@ -21,6 +22,21 @@ struct EditTankTemplateView: View {
     @State private var format: String
     @State private var manufacturerText: String
     @State private var modelText: String
+    /// Optional gas mix, and the stored one kept for an untouched percentage.
+    @State private var includesGas: Bool
+    @State private var o2Text: String
+    @State private var heText: String
+    @State private var originalMix: (o2: Double, he: Double)?
+    /// The gas card as the sheet opened, so a Save that leaves it untouched writes nothing to
+    /// the stored gas fields (never altering a mix the card could not show).
+    @State private var openedIncludesGas: Bool
+    @State private var openedO2Text: String
+    @State private var openedHeText: String
+    @State private var matchOnBluetoothImport: Bool
+    @State private var diverName: String
+    /// Match on Bluetooth import's information, also offered in the toolbar (as in the
+    /// Bluetooth screen), besides the "i" next to its switch.
+    @State private var showBluetoothMatchInfo = false
 
     // Validation
     @State private var showValidationError = false
@@ -45,14 +61,43 @@ struct EditTankTemplateView: View {
         _format = State(initialValue: template.format ?? "")
         _manufacturerText = State(initialValue: template.manufacturer ?? "")
         _modelText = State(initialValue: template.model ?? "")
+        // The stored mix's whole percentages, also when they break the limits (e.g. 34 % + 67 %
+        // from a file): shown as they are, flagged by the card, kept unless the card is changed.
+        let mix = TankTemplate.validatedGasMix(o2: template.o2, he: template.he)
+        let o2Shown = GasBlendInput.percentText(mix.map { Int(($0.o2 * 100).rounded()) } ?? 21)
+        let heShown = GasBlendInput.percentText(mix.map { Int(($0.he * 100).rounded()) } ?? 0)
+        _includesGas = State(initialValue: mix != nil)
+        _o2Text = State(initialValue: o2Shown)
+        _heText = State(initialValue: heShown)
+        _originalMix = State(initialValue: mix)
+        _openedIncludesGas = State(initialValue: mix != nil)
+        _openedO2Text = State(initialValue: o2Shown)
+        _openedHeText = State(initialValue: heShown)
+        _matchOnBluetoothImport = State(initialValue: template.matchOnBluetoothImport)
+        _diverName = State(initialValue: template.diverName ?? "")
     }
 
     // MARK: - Computed Properties
 
-    private var isFormValid: Bool {
+    /// Name and working pressure; the validation box lists what they lack.
+    private var basicFieldsValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         name.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 &&
         parsedWorkingPressure != nil
+    }
+
+    /// Whether the user changed the gas card since the sheet opened. An untouched card is
+    /// neither checked nor saved, so the stored mix is never altered by an unrelated edit.
+    private var gasCardChanged: Bool {
+        includesGas != openedIncludesGas
+            || (includesGas && (o2Text != openedO2Text || heText != openedHeText))
+    }
+
+    /// Save also needs a valid gas mix when the card was changed (the Gas Mix card says why).
+    private var isFormValid: Bool {
+        basicFieldsValid &&
+        (!gasCardChanged
+            || TankTemplateGasCard.issue(includesGas: includesGas, o2Text: o2Text, heText: heText) == nil)
     }
 
     /// Parsed working pressure value, nil if empty or not a valid number.
@@ -81,16 +126,22 @@ struct EditTankTemplateView: View {
                     VStack(spacing: 20) {
                         headerSection
                         nameSection
+                        TankTemplateDiverCard(diverName: $diverName, suggestions: store.cachedUniqueDivers)
                         tankPropertiesSection
                         identificationSection
+                        TankTemplateGasCard(includesGas: $includesGas, o2Text: $o2Text, heText: $heText,
+                                            keptAsStored: !gasCardChanged,
+                                            matchOnBluetoothImport: $matchOnBluetoothImport)
 
-                        if !isFormValid && (!name.isEmpty || !workingPressureText.isEmpty) {
+                        if !basicFieldsValid && (!name.isEmpty || !workingPressureText.isEmpty) {
                             validationSection
                         }
                     }
                     .padding(.horizontal)
                     .padding(.bottom, 16)
+                    .suggestionKeyboardSpace()
                 }
+                .keepsSuggestionsAboveKeyboard(inScrollView: true)
 
                 // Bottom bar
                 HStack {
@@ -123,6 +174,15 @@ struct EditTankTemplateView: View {
             .background(AppBackground().ignoresSafeArea())
             .navigationTitle("Edit Tank Template")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .sheetPrimaryAction) {
+                    TankTemplateBluetoothInfoSheet.toolbarButton { showBluetoothMatchInfo = true }
+                }
+            }
+            .sheet(isPresented: $showBluetoothMatchInfo) {
+                TankTemplateBluetoothInfoSheet()
+                    .standardSheetPresentation()
+            }
 
             .alert("Error", isPresented: $showValidationError) {
                 Button("OK", role: .cancel) { }
@@ -377,6 +437,18 @@ struct EditTankTemplateView: View {
             ? nil : manufacturerText.trimmingCharacters(in: .whitespacesAndNewlines)
         template.model = modelText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? nil : modelText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The stored mix is written only when the gas card was changed.
+        if gasCardChanged {
+            let mix = TankTemplateGasCard.savedMix(includesGas: includesGas, o2Text: o2Text, heText: heText,
+                                                   original: originalMix)
+            template.setGasMix(o2: mix?.o2, he: mix?.he)
+        }
+        // Without a gas mix the template never matches, so the switch is saved off. Written
+        // only when changed, as the diver (compared trimmed, so stored spaces are not rewritten).
+        let match = includesGas && matchOnBluetoothImport
+        if template.matchOnBluetoothImport != match { template.matchOnBluetoothImport = match }
+        let diver = TankTemplateDiverCard.savedDiverName(diverName)
+        if template.trimmedDiverName != diver { template.diverName = diver }
 
         try? modelContext.save()
         dismiss()
@@ -400,4 +472,5 @@ struct EditTankTemplateView: View {
     container.mainContext.insert(sample)
     return EditTankTemplateView(template: sample)
         .modelContainer(container)
+        .environment(DiveStore())
 }

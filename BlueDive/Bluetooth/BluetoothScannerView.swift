@@ -68,6 +68,20 @@ struct BluetoothScannerView: View {
     @State var pendingWeatherFetch: PendingWeatherFetch?
     /// The dives the last import added or updated, listed on the completed screen.
     @State var syncedDives: [SyncedDive] = []
+    /// The dive computer of the last import, for the Dive Computer card on the completed screen
+    /// (nil: no card). With it, the card's diver (a known diver's row, or a new name typed, which
+    /// takes precedence) and what it did once the computer was added to Equipment.
+    @State var syncedComputer: SyncedComputer?
+    @State var computerDiverName: String = ""
+    @State var computerNewDiverName: String = ""
+    @State var computerCardResult: ComputerCardResult?
+    @State var computerCardError: String?
+    /// The completed screen's fetched synced dives and the card's pending dive count, kept
+    /// between redraws (typing a diver name redraws the screen) and cleared on any change.
+    @State var syncedResultsCache = SyncedResultsCache()
+    /// Bumped when the cache is cleared by a change seen after a redraw (`invalidateSyncedResults`),
+    /// so the screen redraws and fetches again.
+    @State var syncedResultsVersion = 0
     @Environment(\.scenePhase) var scenePhase
 
     /// Screen stays awake during a sync, and while the weather fetch runs after the import:
@@ -81,7 +95,12 @@ struct BluetoothScannerView: View {
     @State var devicePreparingInterval: ClosedRange<Date>?
     @State var downloadAllDives: Bool = false
     @AppStorage("filterUnusedTanks") var filterUnusedTanks: Bool = UserPreferences.Defaults.filterUnusedTanks
+    /// Tanks of the new dives filled from the tank templates by the last import (sync results).
+    @State var templateFilledTankCount: Int = 0
     @AppStorage("syncDeviceClock") var syncDeviceClock: Bool = true
+    /// For the Dive Computer card: saving dives for a diver renumbers both divers' dives when
+    /// Auto Sequence is on, as Move to Diver does.
+    @AppStorage("autoSequenceEnabled") var autoSequenceEnabled = UserPreferences.Defaults.autoSequenceEnabled
     /// The app-wide diver filter. Read only as a fallback hint when seeding the import cutoff
     /// for a device whose owning diver cannot be resolved; nothing here writes to it.
     @AppStorage(DiverFilter.storageKey) var selectedDiver: String = ""
@@ -113,6 +132,10 @@ struct BluetoothScannerView: View {
     /// A backup dive computer was tapped while Sync device clock is off: nothing to do.
     @State var backupWithoutClockSync: String?
     @State var modelOverrides: [String: ComputerModel] = [:]
+    /// Identifiers whose override was set only to open a known device found under a new
+    /// identifier (the first model with its family and number, not the user's pick); removed with
+    /// the pending seed, and never taken as the model the user chose.
+    @State var seededOverrideUUIDs: Set<String> = []
     @State var peripheralForModelPicker: DiscoveredDevice?
     @State var showInfo = false
     @State var peripheralPendingReassociation: DiscoveredDevice?
@@ -356,7 +379,7 @@ struct BluetoothScannerView: View {
                 }
             } message: {
                 if let device = deviceToDelete {
-                    Text("Remove \(device.computerName) (\(device.serial.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())) from known devices? The next sync will re-download all dives from this computer.")
+                    Text("Remove \(device.computerName) (\(DiveComputerSerial.displayText(device.serial, family: device.family))) from known devices? The next sync will re-download all dives from this computer.")
                 }
             }
             .alert("Update Bluetooth Pairing?", isPresented: $showingReassociationAlert) {
@@ -400,7 +423,7 @@ struct BluetoothScannerView: View {
                             bundle: Bundle.forAppLanguage(),
                             comment: "Reassociation alert message when a scanned device matches a known dive computer without a diver name. %1$@ = computer name, %2$@ = last 4 chars of serial, %3$@ = last sync date."),
                             candidate.computerName,
-                            String(candidate.serial.suffix(4)).uppercased(),
+                            String(DiveComputerSerial.displayText(candidate.serial, family: candidate.family).suffix(4)),
                             candidate.lastSynced.formatted(.dateTime.locale(locale).day().month(.wide).year())))
                     }
                 }

@@ -183,4 +183,97 @@ struct TripBuilderTests {
         #expect(trip?.name == "Reef \(Calendar.current.component(.year, from: dive.calendarDate))")
         #expect(Calendar(identifier: .gregorian).component(.year, from: dive.calendarDate) == 2031)
     }
+
+    // MARK: One dive's trip (PDF logbook)
+
+    /// A made-up logbook of `count` dives, newest first (as `DiveStore.currentDives`): 0 to 11
+    /// days apart at random hours, so gaps fall on both sides of the limits tested, with a few
+    /// countries (some missing) and locations. Seeded, so every run checks the same logbook.
+    private func logbook(count: Int, seed: UInt64) -> [Dive] {
+        var random = SeededRandom(seed: seed)
+        let countries: [String?] = ["Egypt", "egypt ", "Mexico", "Canada", nil, nil]
+        let locations = ["Reef", "Wall", "Wreck", "", "Bay"]
+        var date = Date(timeIntervalSinceReferenceDate: 0)
+        var dives: [Dive] = []
+        dives.reserveCapacity(count)
+        for _ in 0..<count {
+            date += TimeInterval(Int.random(in: 0...(11 * 24), using: &random)) * 3600
+            let dive = Dive(timestamp: date)
+            dive.siteCountry = countries.randomElement(using: &random) ?? nil
+            dive.location = locations.randomElement(using: &random) ?? ""
+            dives.append(dive)
+        }
+        return dives.reversed()
+    }
+
+    /// `trip(containing:)` gives exactly the trip `buildTrips` puts the dive in (same dives,
+    /// same name), or none when `buildTrips` leaves it out, for several Trips settings.
+    @Test(arguments: [(3, false, 1), (3, true, 1), (1, true, 1), (7, true, 3), (0, false, 2)])
+    func oneDivesTripMatchesTheFullBuild(gap: Int, splitOnCountry: Bool, minimumDives: Int) {
+        let dives = logbook(count: 3_000, seed: 42)
+        let trips = TripBuilder.buildTrips(from: dives, maxGapDays: gap, splitOnCountryChange: splitOnCountry,
+                                           minimumDives: minimumDives)
+        var tripOf: [ObjectIdentifier: DiveTrip] = [:]
+        for trip in trips {
+            for dive in trip.dives { tripOf[ObjectIdentifier(dive)] = trip }
+        }
+        for dive in dives {
+            let expected = tripOf[ObjectIdentifier(dive)]
+            let found = TripBuilder.trip(containing: dive, newestFirst: dives, maxGapDays: gap,
+                                         splitOnCountryChange: splitOnCountry, minimumDives: minimumDives)
+            #expect(found?.name == expected?.name)
+            #expect(found?.dives.map(ObjectIdentifier.init) == expected?.dives.map(ObjectIdentifier.init))
+        }
+    }
+
+    /// Dives not sorted newest first (e.g. in the list's own sort order, by depth) give the trip
+    /// `buildTrips` makes from that same list: the shortcut is used only on newest-first input.
+    /// (Compared with the same list because `buildTrips` keeps dives at the same time in the
+    /// order given, which can change a trip's name or, with the country split, its dives.)
+    @Test func oneDivesTripIgnoresAnyOtherOrder() {
+        let newestFirst = logbook(count: 500, seed: 3)
+        var random = SeededRandom(seed: 9)
+        let shuffled = newestFirst.shuffled(using: &random)
+        let trips = TripBuilder.buildTrips(from: shuffled, maxGapDays: 3, splitOnCountryChange: true)
+        for dive in newestFirst {
+            let expected = trips.first { $0.dives.contains { $0 === dive } }
+            let found = TripBuilder.trip(containing: dive, newestFirst: shuffled, maxGapDays: 3,
+                                         splitOnCountryChange: true)
+            #expect(found?.name == expected?.name)
+            #expect(found?.dives.map(ObjectIdentifier.init) == expected?.dives.map(ObjectIdentifier.init))
+        }
+    }
+
+    /// The PDF's Trip field on a 10 000-dive logbook: the trip of one dive, against grouping the
+    /// whole logbook (the times are printed for comparison, not checked: they depend on the Mac).
+    @Test func oneDivesTripOnALargeLogbook() {
+        let dives = logbook(count: 10_000, seed: 7)
+        let dive = dives[5_000]
+        let clock = ContinuousClock()
+        var fullName: String?
+        let full = clock.measure {
+            fullName = TripBuilder.buildTrips(from: dives, maxGapDays: 3, splitOnCountryChange: true)
+                .first { $0.dives.contains { $0 === dive } }?.name
+        }
+        var oneName: String?
+        let one = clock.measure {
+            oneName = TripBuilder.trip(containing: dive, newestFirst: dives, maxGapDays: 3,
+                                       splitOnCountryChange: true)?.name
+        }
+        print("TripBuilder, 10 000 dives: whole logbook \(full), one dive's trip \(one)")
+        #expect(oneName == fullName)
+    }
+}
+
+/// A small seeded generator (SplitMix64), so the made-up logbooks are the same on every run.
+private struct SeededRandom: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
 }

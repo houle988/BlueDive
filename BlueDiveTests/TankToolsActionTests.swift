@@ -156,7 +156,8 @@ struct TankToolsActionTests {
         DiveProfilePoint(time: 12, depth: 31.5, temperature: 18.5, tankPressure: 100,
                          tankPressures: [0: 100, 1: 200, 2: 300], ndl: 7, ceilingDepth: 3,
                          ceilingTime: 2, cns: 14, ppo2: 1.2, sensorPPO2: [0: 1.19, 1: 1.21],
-                         events: [.gasChange, .bookmark], currentGas: 1, setpoint: 1.3, tts: 9, rbt: 25)
+                         events: [.gasChange, .bookmark], currentGas: 1, setpoint: 1.3, tts: 9, rbt: 25,
+                         heartRate: 104)
     }
 
     /// Every stored field by name, except the ones the tank tools are meant to change. Read

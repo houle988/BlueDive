@@ -291,9 +291,10 @@ enum WeightUnit: String, CaseIterable {
 // MARK: - Switch Start Mode
 
 /// How a sheet's switch starts when the sheet opens: Edit Site Details' "Include GPS Coordinates
-/// (Entry & Exit)" (Settings → Dive Profile), Edit Conditions' "Replace existing weather"
-/// (Settings → Online Services) and the import options' "Continue Numbering" (Settings → File
-/// Import).
+/// (Entry & Exit)" (Settings → Dive Profile), Edit
+/// Conditions' "Replace existing weather" (Settings → Online Services), the import options' "Continue Numbering" (Settings → File
+/// Import), the Marine Life tab's "Group by Category" (Settings → Appearance & Language) and Edit
+/// Gas's tank template gas mix (Settings → Dive Profile → Use the template's gas mix).
 enum SwitchStartMode: String, CaseIterable {
     case off      = "off"
     case on       = "on"
@@ -560,6 +561,14 @@ class UserPreferences {
         didSet { UserDefaults.standard.set(tripMinimumDives, forKey: "tripMinimumDives") }
     }
     static let tripMinimumDivesRange = 1...10
+    /// Statistics' Surface Interval tile (average, shortest, longest) leaves out intervals longer
+    /// than this many hours, such as the time between diving trips. 0 (the default) includes
+    /// every interval, as before. Display only: stored surface intervals never change.
+    /// No App Group write: the widget does not show surface intervals.
+    var statisticsMaxSurfaceIntervalHours: Int {
+        didSet { UserDefaults.standard.set(statisticsMaxSurfaceIntervalHours, forKey: "statisticsMaxSurfaceIntervalHours") }
+    }
+    static let statisticsMaxSurfaceIntervalHoursRange = 0...8760
     /// When true, a dive whose country differs from the previous dive's starts a new trip (dives
     /// without a country never split one). Off by default, so trips stay grouped by date only.
     var splitTripsOnCountryChange: Bool {
@@ -578,6 +587,29 @@ class UserPreferences {
     /// widget does not show species.
     var wideSpeciesImages: Bool {
         didSet { UserDefaults.standard.set(wideSpeciesImages, forKey: "wideSpeciesImages") }
+    }
+    /// How the Marine Life tab's "Group by Category" choice starts each time the tab is opened
+    /// in a window (`initialGroupSpeciesByCategory`). When on, the species are shown in one
+    /// section per category. Display only. Last Used by default, starting off.
+    /// No App Group write: the widget does not show species.
+    var groupSpeciesByCategoryMode: SwitchStartMode {
+        didSet { UserDefaults.standard.set(groupSpeciesByCategoryMode.rawValue, forKey: "groupSpeciesByCategoryMode") }
+    }
+    /// The choice the user last made in the Marine Life filter sheet, recorded whatever the mode so
+    /// that choosing Last Used later starts from it. Absent (nil) until first changed, so Last
+    /// Used starts off. Not observed, for the same reason as `copySiteGPSLastChoice`.
+    @ObservationIgnored var groupSpeciesByCategoryLastChoice: Bool? {
+        didSet {
+            if let groupSpeciesByCategoryLastChoice {
+                UserDefaults.standard.set(groupSpeciesByCategoryLastChoice, forKey: "groupSpeciesByCategoryLastChoice")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "groupSpeciesByCategoryLastChoice")
+            }
+        }
+    }
+    /// Whether the Marine Life tab starts grouped by category.
+    var initialGroupSpeciesByCategory: Bool {
+        groupSpeciesByCategoryMode.initialValue(lastChoice: groupSpeciesByCategoryLastChoice)
     }
     /// How Edit Site Details' "Include GPS Coordinates (Entry & Exit)" switch starts each time the
     /// sheet opens (`initialCopySiteGPSCoordinates`). When the switch is on, Copy Site Information
@@ -604,6 +636,46 @@ class UserPreferences {
     var initialCopySiteGPSCoordinates: Bool {
         copySiteGPSMode.initialValue(lastChoice: copySiteGPSLastChoice)
     }
+    /// Whether a tank template's gas mix starts chosen when the user picks a template whose mix
+    /// differs from the tank's (`initialCopyTemplateGas`): Edit Gas's Copy from Tank Template
+    /// ("Also copy gas mix") and Apply Tank Templates (Use rather than Keep). Last Used by
+    /// default, starting off (owner decisions 2026-12-16/17: keep the tank's own mix, e.g. the
+    /// gas the dive computer reported, until the user chooses otherwise). A template Apply Tank
+    /// Templates chose itself always starts on Keep, and a blank new tank on the template's mix.
+    /// No App Group write: the widget does not show tanks.
+    var copyTemplateGasMode: SwitchStartMode {
+        didSet { UserDefaults.standard.set(copyTemplateGasMode.rawValue, forKey: "copyTemplateGasMode") }
+    }
+    /// The gas choice the user last made for a template in Edit Gas (the card's switch, or a
+    /// tank's Keep/Use on the sheet), recorded whatever the mode so that choosing Last Used later
+    /// starts from it. Absent (nil) until then. Not observed, for the same reason as
+    /// `copySiteGPSLastChoice`.
+    @ObservationIgnored var copyTemplateGasLastChoice: Bool? {
+        didSet {
+            if let copyTemplateGasLastChoice {
+                UserDefaults.standard.set(copyTemplateGasLastChoice, forKey: "copyTemplateGasLastChoice")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "copyTemplateGasLastChoice")
+            }
+        }
+    }
+    /// Whether a template's gas mix starts chosen (see `copyTemplateGasMode`).
+    var initialCopyTemplateGas: Bool {
+        copyTemplateGasMode.initialValue(lastChoice: copyTemplateGasLastChoice,
+                                         firstValue: Defaults.copyTemplateGasFirstValue)
+    }
+    /// Apply Tank Templates chooses a template for a tank when its mix is the only one within
+    /// these many percentage points of the tank's O₂ and He (`TankDraft.suggestedTemplate`); 0 is
+    /// an exact match. A dive computer's mix may differ a little from the template's (an analysed
+    /// fill, e.g. 31 % for a 32 % template). No App Group write: the widget does not show tanks.
+    var templateSuggestionOxygenTolerance: Int {
+        didSet { UserDefaults.standard.set(templateSuggestionOxygenTolerance, forKey: "templateSuggestionOxygenTolerance") }
+    }
+    static let templateSuggestionOxygenToleranceRange = 0...10
+    var templateSuggestionHeliumTolerance: Int {
+        didSet { UserDefaults.standard.set(templateSuggestionHeliumTolerance, forKey: "templateSuggestionHeliumTolerance") }
+    }
+    static let templateSuggestionHeliumToleranceRange = 0...20
     /// How Edit Conditions' "Replace existing weather" switch starts each time the sheet opens
     /// (`initialReplaceExistingWeather`). When the switch is on, Fetch Weather replaces values
     /// already in the fields; when off, it fills only empty ones. Last Used by default.
@@ -687,9 +759,17 @@ class UserPreferences {
         static let searchDiveNotes = false
         static let formatNotesAsMarkdown = false
         static let wideSpeciesImages = true
+        static let groupSpeciesByCategoryMode: SwitchStartMode = .lastUsed
         static let splitTripsOnCountryChange = false
         static let tripMinimumDives = 1
+        /// 0: no limit, every surface interval counts in Statistics.
+        static let statisticsMaxSurfaceIntervalHours = 0
         static let copySiteGPSMode: SwitchStartMode = .lastUsed
+        static let copyTemplateGasMode: SwitchStartMode = .lastUsed
+        /// The state the gas choice's Last Used starts in, before any choice was recorded.
+        static let copyTemplateGasFirstValue = false
+        static let templateSuggestionOxygenTolerance = 2
+        static let templateSuggestionHeliumTolerance = 5
         static let replaceWeatherMode: SwitchStartMode = .lastUsed
         static let continueNumberingMode: SwitchStartMode = .lastUsed
         /// The state Continue Numbering's Last Used starts in, before any import recorded one.
@@ -732,14 +812,30 @@ class UserPreferences {
         self.splitTripsOnCountryChange = UserDefaults.standard.object(forKey: "splitTripsOnCountryChange") as? Bool ?? Defaults.splitTripsOnCountryChange
         let storedTripMinimum = UserDefaults.standard.object(forKey: "tripMinimumDives") as? Int ?? Defaults.tripMinimumDives
         self.tripMinimumDives = min(max(storedTripMinimum, Self.tripMinimumDivesRange.lowerBound), Self.tripMinimumDivesRange.upperBound)
+        let storedMaxSurfaceInterval = UserDefaults.standard.object(forKey: "statisticsMaxSurfaceIntervalHours") as? Int ?? Defaults.statisticsMaxSurfaceIntervalHours
+        self.statisticsMaxSurfaceIntervalHours = min(max(storedMaxSurfaceInterval, Self.statisticsMaxSurfaceIntervalHoursRange.lowerBound), Self.statisticsMaxSurfaceIntervalHoursRange.upperBound)
         self.formatNotesAsMarkdown = UserDefaults.standard.object(forKey: "formatNotesAsMarkdown") as? Bool ?? Defaults.formatNotesAsMarkdown
         self.copySiteGPSMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copySiteGPSMode") ?? "") ?? Defaults.copySiteGPSMode
         self.copySiteGPSLastChoice = UserDefaults.standard.object(forKey: "copySiteGPSLastChoice") as? Bool
+        // Development builds had an On/Off "Use the template's gas mix" (key useTemplateGasMix):
+        // carried over once as On or Off, then removed.
+        if let legacy = UserDefaults.standard.object(forKey: "useTemplateGasMix") as? Bool {
+            UserDefaults.standard.set((legacy ? SwitchStartMode.on : .off).rawValue, forKey: "copyTemplateGasMode")
+            UserDefaults.standard.removeObject(forKey: "useTemplateGasMix")
+        }
+        self.copyTemplateGasMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "copyTemplateGasMode") ?? "") ?? Defaults.copyTemplateGasMode
+        self.copyTemplateGasLastChoice = UserDefaults.standard.object(forKey: "copyTemplateGasLastChoice") as? Bool
+        let storedOxygenTolerance = UserDefaults.standard.object(forKey: "templateSuggestionOxygenTolerance") as? Int ?? Defaults.templateSuggestionOxygenTolerance
+        self.templateSuggestionOxygenTolerance = min(max(storedOxygenTolerance, Self.templateSuggestionOxygenToleranceRange.lowerBound), Self.templateSuggestionOxygenToleranceRange.upperBound)
+        let storedHeliumTolerance = UserDefaults.standard.object(forKey: "templateSuggestionHeliumTolerance") as? Int ?? Defaults.templateSuggestionHeliumTolerance
+        self.templateSuggestionHeliumTolerance = min(max(storedHeliumTolerance, Self.templateSuggestionHeliumToleranceRange.lowerBound), Self.templateSuggestionHeliumToleranceRange.upperBound)
         self.replaceWeatherMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "replaceWeatherMode") ?? "") ?? Defaults.replaceWeatherMode
         self.replaceWeatherLastChoice = UserDefaults.standard.object(forKey: "replaceWeatherLastChoice") as? Bool
         self.continueNumberingMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "continueNumberingMode") ?? "") ?? Defaults.continueNumberingMode
         self.continueNumberingLastChoice = UserDefaults.standard.object(forKey: "continueNumberingLastChoice") as? Bool
         self.wideSpeciesImages = UserDefaults.standard.object(forKey: "wideSpeciesImages") as? Bool ?? Defaults.wideSpeciesImages
+        self.groupSpeciesByCategoryMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "groupSpeciesByCategoryMode") ?? "") ?? Defaults.groupSpeciesByCategoryMode
+        self.groupSpeciesByCategoryLastChoice = UserDefaults.standard.object(forKey: "groupSpeciesByCategoryLastChoice") as? Bool
         self.showPhotosOnProfile = UserDefaults.standard.object(forKey: "showPhotosOnProfile") as? Bool ?? Defaults.showPhotosOnProfile
         self.fetchWeatherOnline = UserDefaults.standard.object(forKey: "fetchWeatherOnline") as? Bool ?? Defaults.fetchWeatherOnline
         self.fetchTaxonomyOnline = UserDefaults.standard.object(forKey: "fetchTaxonomyOnline") as? Bool ?? Defaults.fetchTaxonomyOnline
@@ -774,11 +870,18 @@ class UserPreferences {
         tripGapDays = Self.defaultTripGapDays
         splitTripsOnCountryChange = Defaults.splitTripsOnCountryChange
         tripMinimumDives = Defaults.tripMinimumDives
+        statisticsMaxSurfaceIntervalHours = Defaults.statisticsMaxSurfaceIntervalHours
         formatNotesAsMarkdown = Defaults.formatNotesAsMarkdown
         wideSpeciesImages = Defaults.wideSpeciesImages
+        groupSpeciesByCategoryMode = Defaults.groupSpeciesByCategoryMode
+        groupSpeciesByCategoryLastChoice = nil
         showPhotosOnProfile = Defaults.showPhotosOnProfile
         copySiteGPSMode = Defaults.copySiteGPSMode
         copySiteGPSLastChoice = nil
+        copyTemplateGasMode = Defaults.copyTemplateGasMode
+        copyTemplateGasLastChoice = nil
+        templateSuggestionOxygenTolerance = Defaults.templateSuggestionOxygenTolerance
+        templateSuggestionHeliumTolerance = Defaults.templateSuggestionHeliumTolerance
         replaceWeatherMode = Defaults.replaceWeatherMode
         replaceWeatherLastChoice = nil
         continueNumberingMode = Defaults.continueNumberingMode

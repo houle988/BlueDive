@@ -164,6 +164,9 @@ struct DiveSequenceSettingsCards: View {
     @AppStorage("autoSequenceEnabled") private var autoSequenceEnabled = UserPreferences.Defaults.autoSequenceEnabled
     @State private var prefs = UserPreferences.shared
     @Environment(\.isInGettingStarted) private var isInGettingStarted
+    /// The Statistics surface-interval limit as typed (plain digits); saved to `prefs` whenever
+    /// it parses.
+    @State private var maxSurfaceIntervalText = DiveSequenceSettingsCards.maxSurfaceIntervalText(UserPreferences.shared.statisticsMaxSurfaceIntervalHours)
 
     var body: some View {
         VStack(spacing: 20) {
@@ -201,7 +204,119 @@ struct DiveSequenceSettingsCards: View {
             .padding(.horizontal)
 
             tripsCard
+
+            statisticsCard
         }
+        .onChange(of: prefs.statisticsMaxSurfaceIntervalHours) { _, hours in
+            // Reset to Defaults (or another window) changed the value: show it, unless the
+            // field already reads as it (an empty field is 0).
+            if Self.parsedMaxSurfaceIntervalHours(maxSurfaceIntervalText) != hours {
+                maxSurfaceIntervalText = Self.maxSurfaceIntervalText(hours)
+            }
+        }
+    }
+
+    /// The text the field shows for a stored limit: plain digits, no grouping separator
+    /// (`editableString`), so it parses back as typed; empty for 0 (no limit), which then shows
+    /// as the field's "0" placeholder.
+    static func maxSurfaceIntervalText(_ hours: Int) -> String {
+        hours == 0 ? "" : Double(hours).editableString(decimals: 0)
+    }
+
+    /// The limit typed in the field, trimmed: whole hours in
+    /// `statisticsMaxSurfaceIntervalHoursRange`, an empty field is 0 (no limit), anything else
+    /// (letters, decimals, out of range, too large for `Int`) is nil.
+    static func parsedMaxSurfaceIntervalHours(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return 0 }
+        guard trimmed.allSatisfy({ $0.isASCII && $0.isNumber }), let hours = Int(trimmed),
+              UserPreferences.statisticsMaxSurfaceIntervalHoursRange.contains(hours) else { return nil }
+        return hours
+    }
+
+    /// Which surface intervals Statistics counts (its Surface Interval tile).
+    private var statisticsCard: some View {
+        VStack(spacing: 12) {
+            Text("Statistics")
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Maximum surface interval", systemImage: "hourglass")
+                    Spacer()
+                    HStack(spacing: 6) {
+                        TextField(text: $maxSurfaceIntervalText, prompt: Text(verbatim: "0")) {
+                            Text("Maximum surface interval")
+                        }
+                        .labelsHidden()
+                        .textFieldStyle(.plain)
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                        .monospacedDigit()
+                        .platformKeyboardType(.numberPad)
+                        .frame(width: 64)
+                        if !maxSurfaceIntervalText.isEmpty {
+                            Button {
+                                maxSurfaceIntervalText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                                    .clearButtonTapTarget()
+                                    .accessibilityLabel(Text("Clear"))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text("h", comment: "Hours unit after the Statistics maximum surface interval field")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+                }
+                .onChange(of: maxSurfaceIntervalText) { _, text in
+                    // Each valid value is saved at once; invalid text keeps the last valid one.
+                    if let hours = Self.parsedMaxSurfaceIntervalHours(text),
+                       hours != prefs.statisticsMaxSurfaceIntervalHours {
+                        prefs.statisticsMaxSurfaceIntervalHours = hours
+                    }
+                }
+                if Self.parsedMaxSurfaceIntervalHours(maxSurfaceIntervalText) == nil {
+                    Text(verbatim: String(
+                        format: NSLocalizedString("Enter whole hours from 0 to %@.", bundle: Bundle.forAppLanguage(), value: "Enter whole hours from 0 to %@.", comment: "Error under the Statistics maximum surface interval field; the argument is the largest number of hours"),
+                        Double(UserPreferences.statisticsMaxSurfaceIntervalHoursRange.upperBound).localizedString(decimals: 0)
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                // Read from `Defaults`, never written a second time here.
+                if UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours == 0 {
+                    SettingDefaultCaption("0 (no limit)")
+                } else {
+                    SettingDefaultCaption(verbatim: Self.maxSurfaceIntervalText(UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours))
+                }
+            }
+            .padding()
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
+            Text("Surface intervals longer than this number of hours, such as the time between diving trips, are left out of the Surface Interval average, shortest and longest in Statistics. 0 includes every interval.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                )
+        )
+        .padding(.horizontal)
     }
 
     /// How dives are grouped into trips (My Trips and the PDF logbook's Trip field).
