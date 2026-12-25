@@ -305,6 +305,25 @@ struct INaturalistSettingsCard<Trailing: View>: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
             .disabled(!prefs.fetchTaxonomyOnline)
 
+            // Not disabled with the lookups: the diver's own photos are used with or without them.
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(isOn: $prefs.useOwnPhotosForSpecies) {
+                    Label {
+                        Text("Use my photos as species pictures")
+                    } icon: {
+                        Image(systemName: "photo.badge.checkmark")
+                            .foregroundStyle(.green)
+                    }
+                }
+                .fullWidthSwitch()
+                SettingDefaultCaption(isOn: UserPreferences.Defaults.useOwnPhotosForSpecies)
+                Text("When one of your photos is linked to a species that has no picture, that photo becomes its picture. A species that already has a picture keeps it. The photo itself is not changed. Works with or without iNaturalist lookups.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+
             Text("BlueDive can fill in a species' classification (kingdom to species), common names, Wikipedia summary and a Creative Commons photo from iNaturalist. Only the species name is sent, when a species is created, edited or looked up.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

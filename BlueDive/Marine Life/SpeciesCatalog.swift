@@ -433,6 +433,28 @@ enum SpeciesCatalog {
         }
     }
 
+    // MARK: Picture from the diver's photos
+
+    /// Gives `species` a featured image from the diver's own photos just linked to it, when
+    /// Settings → Use my photos as species pictures is on (the caller passes it) and the
+    /// species has no picture: the photo's stored 512 px copy (the same copy Edit Species →
+    /// Change Image → BlueDive Photos makes), with no credit, so iNaturalist never replaces it.
+    /// The earliest photo by capture time is used. A species that already has a picture keeps
+    /// it, and the photo is unchanged. A photo whose copy has not arrived from iCloud yet is
+    /// skipped (never its original). The caller saves. Returns whether a picture was set.
+    @discardableResult
+    static func fillPictureFromPhotos(_ species: Species, photos: [DivePhoto]) -> Bool {
+        guard !species.isDeleted, species.modelContext != nil, !species.hasFeaturedImage else { return false }
+        // Oldest first; the first photo whose copy has its bytes (a copy record can arrive from
+        // iCloud before its data), so one still downloading never stops a later one. Only that
+        // copy's bytes are loaded.
+        let live = photos.filter { !$0.isDeleted && $0.modelContext != nil && $0.thumbnail != nil }
+            .sorted { ($0.captureDate ?? $0.createdAt) < ($1.captureDate ?? $1.createdAt) }
+        guard let bytes = live.lazy.compactMap(\.thumbnailBytes).first else { return false }
+        species.setFeaturedImage(bytes, thumbnail: nil, attribution: nil)
+        return true
+    }
+
     // MARK: Merge and delete
 
     /// Moves `source`'s sightings and photos to `target`, keeps `source`'s names as other

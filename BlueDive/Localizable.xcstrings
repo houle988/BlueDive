@@ -91230,6 +91230,40 @@
         }
       }
     },
+    "Use my photos as species pictures" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Meine Fotos als Artenbilder verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Usar mis fotos como imágenes de especies"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser mes photos comme images des espèces"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Bruk bildene mine som artsbilder"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Mijn foto’s als soortafbeeldingen gebruiken"
+          }
+        }
+      }
+    },
     "Use the template's gas mix" : {
       "localizations" : {
         "de" : {
@@ -94441,6 +94475,40 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Als deze optie is ingeschakeld, wordt de profielgrafiek van de geselecteerde duik boven de duiklijst weergegeven. Sleep de lijn onder de grafiek om het formaat ervan te wijzigen. Klik op een duik om deze te selecteren; dubbelklik erop of druk op Return om deze te openen. Is deze optie uitgeschakeld, dan opent een klik de duik."
+          }
+        }
+      }
+    },
+    "When one of your photos is linked to a species that has no picture, that photo becomes its picture. A species that already has a picture keeps it. The photo itself is not changed. Works with or without iNaturalist lookups." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wenn eines deiner Fotos mit einer Art ohne Bild verknüpft wird, wird dieses Foto zu ihrem Bild. Eine Art, die bereits ein Bild hat, behält es. Das Foto selbst wird nicht verändert. Funktioniert mit oder ohne Nachschlagen auf iNaturalist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Cuando una de tus fotos se vincula a una especie sin imagen, esa foto pasa a ser su imagen. Una especie que ya tiene una imagen la conserva. La foto en sí no se modifica. Funciona con o sin las búsquedas en iNaturalist."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsqu'une de vos photos est liée à une espèce qui n'a pas d'image, cette photo devient son image. Une espèce qui a déjà une image la conserve. La photo elle-même n'est pas modifiée. Fonctionne avec ou sans les recherches iNaturalist."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Når et av bildene dine kobles til en art uten bilde, blir dette bildet artens bilde. En art som allerede har et bilde, beholder det. Selve bildet endres ikke. Fungerer med eller uten oppslag på iNaturalist."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Wanneer een van je foto’s wordt gekoppeld aan een soort zonder afbeelding, wordt die foto de afbeelding van de soort. Een soort die al een afbeelding heeft, behoudt die. De foto zelf wordt niet gewijzigd. Werkt met of zonder opzoeken op iNaturalist."
           }
         }
       }

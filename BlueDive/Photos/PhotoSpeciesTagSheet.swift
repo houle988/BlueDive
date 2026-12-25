@@ -138,6 +138,10 @@ struct PhotoSpeciesTagSheet: View {
             list.append(species)
             photo.species = list
         }
+        // Settings → Use my photos as species pictures: a species without a picture takes this photo's.
+        if UserPreferences.shared.useOwnPhotosForSpecies {
+            SpeciesCatalog.fillPictureFromPhotos(species, photos: [photo])
+        }
         var changedDive: Dive?
         if addToDive, let dive = photo.dive,
            SpeciesPhotoMatcher.recordSighting(of: species, on: dive, in: modelContext) {

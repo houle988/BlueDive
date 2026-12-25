@@ -17,7 +17,7 @@ struct UserPreferencesDefaultsTests {
     private static let preferenceKeys = [
         "depthUnit", "pressureUnit", "temperatureUnit", "volumeUnit", "weightUnit",
         "appearanceMode", "languageMode", "hideClearedDecoStops", "showPhotosOnProfile",
-        "searchDiveNotes", "formatNotesAsMarkdown", "wideSpeciesImages", "tripGapDays",
+        "searchDiveNotes", "formatNotesAsMarkdown", "wideSpeciesImages", "useOwnPhotosForSpecies", "tripGapDays",
         "splitTripsOnCountryChange", "copySiteGPSMode", "copySiteGPSLastChoice",
         "replaceWeatherMode", "replaceWeatherLastChoice", "fetchWeatherOnline",
         "fetchTaxonomyOnline", "taxonomyNameLanguage", "useINaturalistCommonNames",
@@ -72,6 +72,7 @@ struct UserPreferencesDefaultsTests {
         prefs.searchDiveNotes = !UserPreferences.Defaults.searchDiveNotes
         prefs.formatNotesAsMarkdown = !UserPreferences.Defaults.formatNotesAsMarkdown
         prefs.wideSpeciesImages = !UserPreferences.Defaults.wideSpeciesImages
+        prefs.useOwnPhotosForSpecies = !UserPreferences.Defaults.useOwnPhotosForSpecies
         prefs.tripGapDays = UserPreferences.defaultTripGapDays + 4
         prefs.splitTripsOnCountryChange = !UserPreferences.Defaults.splitTripsOnCountryChange
         prefs.statisticsMaxSurfaceIntervalHours = UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours + 24
@@ -104,6 +105,7 @@ struct UserPreferencesDefaultsTests {
         #expect(prefs.searchDiveNotes == D.searchDiveNotes)
         #expect(prefs.formatNotesAsMarkdown == D.formatNotesAsMarkdown)
         #expect(prefs.wideSpeciesImages == D.wideSpeciesImages)
+        #expect(prefs.useOwnPhotosForSpecies == D.useOwnPhotosForSpecies)
         #expect(prefs.tripGapDays == UserPreferences.defaultTripGapDays)
         #expect(prefs.splitTripsOnCountryChange == D.splitTripsOnCountryChange)
         #expect(prefs.statisticsMaxSurfaceIntervalHours == D.statisticsMaxSurfaceIntervalHours)
@@ -249,6 +251,7 @@ struct UserPreferencesDefaultsTests {
             #expect(reloaded.searchDiveNotes == !UserPreferences.Defaults.searchDiveNotes)
             #expect(reloaded.formatNotesAsMarkdown == !UserPreferences.Defaults.formatNotesAsMarkdown)
             #expect(reloaded.wideSpeciesImages == !UserPreferences.Defaults.wideSpeciesImages)
+            #expect(reloaded.useOwnPhotosForSpecies == !UserPreferences.Defaults.useOwnPhotosForSpecies)
             #expect(reloaded.tripGapDays == UserPreferences.defaultTripGapDays + 4)
             #expect(reloaded.splitTripsOnCountryChange == !UserPreferences.Defaults.splitTripsOnCountryChange)
             #expect(reloaded.statisticsMaxSurfaceIntervalHours == UserPreferences.Defaults.statisticsMaxSurfaceIntervalHours + 24)

@@ -588,6 +588,15 @@ class UserPreferences {
     var wideSpeciesImages: Bool {
         didSet { UserDefaults.standard.set(wideSpeciesImages, forKey: "wideSpeciesImages") }
     }
+    /// Settings → Online Services, iNaturalist card (active whether lookups are on or off).
+    /// When true, a dive photo linked to a species that has no featured image (photo import
+    /// review, Find Species, Species on This Photo) gives the species its picture: the photo's
+    /// stored 512 px copy, with no credit (`SpeciesCatalog.fillPictureFromPhotos`). A species
+    /// that already has a picture keeps it; the photo is unchanged. Off by default. No App
+    /// Group write: the widget does not show species.
+    var useOwnPhotosForSpecies: Bool {
+        didSet { UserDefaults.standard.set(useOwnPhotosForSpecies, forKey: "useOwnPhotosForSpecies") }
+    }
     /// How the Marine Life tab's "Group by Category" choice starts each time the tab is opened
     /// in a window (`initialGroupSpeciesByCategory`). When on, the species are shown in one
     /// section per category. Display only. Last Used by default, starting off.
@@ -759,6 +768,7 @@ class UserPreferences {
         static let searchDiveNotes = false
         static let formatNotesAsMarkdown = false
         static let wideSpeciesImages = true
+        static let useOwnPhotosForSpecies = false
         static let groupSpeciesByCategoryMode: SwitchStartMode = .lastUsed
         static let splitTripsOnCountryChange = false
         static let tripMinimumDives = 1
@@ -834,6 +844,7 @@ class UserPreferences {
         self.continueNumberingMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "continueNumberingMode") ?? "") ?? Defaults.continueNumberingMode
         self.continueNumberingLastChoice = UserDefaults.standard.object(forKey: "continueNumberingLastChoice") as? Bool
         self.wideSpeciesImages = UserDefaults.standard.object(forKey: "wideSpeciesImages") as? Bool ?? Defaults.wideSpeciesImages
+        self.useOwnPhotosForSpecies = UserDefaults.standard.object(forKey: "useOwnPhotosForSpecies") as? Bool ?? Defaults.useOwnPhotosForSpecies
         self.groupSpeciesByCategoryMode = SwitchStartMode(rawValue: UserDefaults.standard.string(forKey: "groupSpeciesByCategoryMode") ?? "") ?? Defaults.groupSpeciesByCategoryMode
         self.groupSpeciesByCategoryLastChoice = UserDefaults.standard.object(forKey: "groupSpeciesByCategoryLastChoice") as? Bool
         self.showPhotosOnProfile = UserDefaults.standard.object(forKey: "showPhotosOnProfile") as? Bool ?? Defaults.showPhotosOnProfile
@@ -873,6 +884,7 @@ class UserPreferences {
         statisticsMaxSurfaceIntervalHours = Defaults.statisticsMaxSurfaceIntervalHours
         formatNotesAsMarkdown = Defaults.formatNotesAsMarkdown
         wideSpeciesImages = Defaults.wideSpeciesImages
+        useOwnPhotosForSpecies = Defaults.useOwnPhotosForSpecies
         groupSpeciesByCategoryMode = Defaults.groupSpeciesByCategoryMode
         groupSpeciesByCategoryLastChoice = nil
         showPhotosOnProfile = Defaults.showPhotosOnProfile

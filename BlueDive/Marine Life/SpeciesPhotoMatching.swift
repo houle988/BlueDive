@@ -482,14 +482,18 @@ enum SpeciesPhotoMatcher {
     /// Applies the accepted proposals in order, with the same resolver as the review: links
     /// each photo to its species (creating the new ones, filling an empty scientific name) and,
     /// when `recordSightings`, adds a sighting of the species to the photo's dive if that dive
-    /// has none. A proposal whose photo or species was deleted meanwhile is skipped. Returns
-    /// the dives whose sightings changed, and the species created.
-    static func apply(_ accepted: [SpeciesPhotoProposal], recordSightings: Bool,
+    /// has none. A proposal whose photo or species was deleted meanwhile is skipped. With
+    /// `useOwnPhotos` (Settings → Use my photos as species pictures), a species without a
+    /// picture takes the earliest of its photos linked here (`SpeciesCatalog.fillPictureFromPhotos`),
+    /// before the new species are looked up on iNaturalist. Returns the dives whose sightings
+    /// changed, and the species created.
+    static func apply(_ accepted: [SpeciesPhotoProposal], recordSightings: Bool, useOwnPhotos: Bool = false,
                       in context: ModelContext) -> (dives: [Dive], created: [Species]) {
         var resolver = SpeciesProposalResolver(
             index: SpeciesNameIndex(catalogue: (try? context.fetch(FetchDescriptor<Species>())) ?? []))
         var created: [String: Species] = [:]
         var changedDives: [PersistentIdentifier: Dive] = [:]
+        var linkedPhotos: [PersistentIdentifier: (species: Species, photos: [DivePhoto])] = [:]
         for proposal in accepted {
             let photo = proposal.photo
             guard !photo.isDeleted, photo.modelContext != nil else { continue }
@@ -526,9 +530,15 @@ enum SpeciesPhotoMatcher {
                 linked.append(species)
                 photo.species = linked
             }
+            linkedPhotos[species.persistentModelID, default: (species, [])].photos.append(photo)
             if recordSightings, let dive = photo.dive,
                recordSighting(of: species, on: dive, in: context) {
                 changedDives[dive.persistentModelID] = dive
+            }
+        }
+        if useOwnPhotos {
+            for entry in linkedPhotos.values {
+                SpeciesCatalog.fillPictureFromPhotos(entry.species, photos: entry.photos)
             }
         }
         try? context.save()
@@ -555,7 +565,9 @@ func applySpeciesProposals(_ proposals: [SpeciesPhotoProposal], accepted: Set<St
                            recordSightings: Bool, context: ModelContext, store: DiveStore) {
     let chosen = proposals.filter { accepted.contains($0.id) }
     guard !chosen.isEmpty else { return }
-    let (dives, created) = SpeciesPhotoMatcher.apply(chosen, recordSightings: recordSightings, in: context)
+    let (dives, created) = SpeciesPhotoMatcher.apply(chosen, recordSightings: recordSightings,
+                                                     useOwnPhotos: UserPreferences.shared.useOwnPhotosForSpecies,
+                                                     in: context)
     for dive in dives { store.commit(dive, affects: .rowBadges) }
     INaturalistUpdater.updateInBackground(created, in: context)
 }
