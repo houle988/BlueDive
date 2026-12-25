@@ -887,25 +887,24 @@ struct MarineLifeView: View {
 
     private func speciesRowList(_ filteredSpecies: [SpeciesAggregate]) -> some View {
         ForEach(Array(filteredSpecies.enumerated()), id: \.element.id) { index, species in
-            speciesListRow(index: index, species: species, isFirst: index == 0,
+            speciesListRow(species: species, isFirst: index == 0,
                            isLast: index == filteredSpecies.count - 1)
         }
     }
 
-    /// A category section of the grouped list: its stored category ("" for none) and its
-    /// species, each with its place in the whole list (only the first is highlighted).
+    /// A category section of the grouped list: its stored category ("" for none) and its species.
     private struct CategorySection {
         let key: String
-        let rows: [(index: Int, species: SpeciesAggregate)]
+        let rows: [SpeciesAggregate]
     }
 
     /// The species shown, split by category: the default categories in their usual order, then
     /// the custom ones (`cachedUsedCategories`), then Other and the species and sightings with
     /// none, so the catch-all sections come last. Each section keeps the list's order.
     private func categorySections(_ filteredSpecies: [SpeciesAggregate]) -> [CategorySection] {
-        var rowsByKey: [String: [(index: Int, species: SpeciesAggregate)]] = [:]
-        for (index, species) in filteredSpecies.enumerated() {
-            rowsByKey[species.category ?? "", default: []].append((index, species))
+        var rowsByKey: [String: [SpeciesAggregate]] = [:]
+        for species in filteredSpecies {
+            rowsByKey[species.category ?? "", default: []].append(species)
         }
         let order = Dictionary(cachedUsedCategories.enumerated().map { ($1, $0) },
                                uniquingKeysWith: { first, _ in first })
@@ -938,10 +937,10 @@ struct MarineLifeView: View {
                     }
                 }
             )) {
-                ForEach(section.rows, id: \.species.id) { row in
-                    speciesListRow(index: row.index, species: row.species,
-                                   isFirst: row.species.id == section.rows.first?.species.id,
-                                   isLast: row.species.id == section.rows.last?.species.id)
+                ForEach(section.rows) { species in
+                    speciesListRow(species: species,
+                                   isFirst: species.id == section.rows.first?.id,
+                                   isLast: species.id == section.rows.last?.id)
                 }
             } header: {
                 categorySectionHeader(key: section.key, count: section.rows.count)
@@ -971,7 +970,7 @@ struct MarineLifeView: View {
     /// or sightings not in the catalogue). Swiped to delete: a catalogue species (with or
     /// without its sightings), or the sightings of a name not in the catalogue.
     @ViewBuilder
-    private func speciesListRow(index: Int, species: SpeciesAggregate, isFirst: Bool, isLast: Bool) -> some View {
+    private func speciesListRow(species: SpeciesAggregate, isFirst: Bool, isLast: Bool) -> some View {
         let row = Button {
             if let id = species.speciesID {
                 shownSpecies = liveSpecies(id)
@@ -979,7 +978,7 @@ struct MarineLifeView: View {
                 shownUnlinkedSpecies = species
             }
         } label: {
-            speciesRow(index: index, species: species)
+            speciesRow(species: species)
         }
         .buttonStyle(.plain)
         // Same row background as the Dives and Equipment tabs (one card on macOS).
@@ -1119,28 +1118,28 @@ struct MarineLifeView: View {
     }
 
     @ViewBuilder
-    private func speciesRow(index: Int, species: SpeciesAggregate) -> some View {
+    private func speciesRow(species: SpeciesAggregate) -> some View {
         // In a wide window (macOS; iPad at regular width): one line with every value in a
         // fixed-width column so the rows line up, falling back to the stacked row when the
         // window is too narrow. Each version tells the list which one is shown, so its column
         // header is only there with one-line rows (`OneLineRowsLayout`).
         if wideWindow.isActive {
             ViewThatFits(in: .horizontal) {
-                wideSpeciesRow(index: index, species: species)
+                wideSpeciesRow(species: species)
                     .reportsOneLine(true, to: speciesListLayout)
                     .reportsRowContentWidth(to: speciesListLayout)
-                stackedSpeciesRow(index: index, species: species)
+                stackedSpeciesRow(species: species)
                     .reportsOneLine(false, to: speciesListLayout)
             }
         } else {
-            stackedSpeciesRow(index: index, species: species)
+            stackedSpeciesRow(species: species)
         }
     }
 
     /// Image, then name / scientific name / dives + last seen / quantities, the dive count trailing.
-    private func stackedSpeciesRow(index: Int, species: SpeciesAggregate) -> some View {
+    private func stackedSpeciesRow(species: SpeciesAggregate) -> some View {
         HStack(spacing: 14) {
-            speciesImage(index: index, species: species, size: prefs.wideSpeciesImages ? 72 : 44)
+            speciesImage(species: species, size: prefs.wideSpeciesImages ? 72 : 44)
 
             VStack(alignment: .leading, spacing: 3) {
                 speciesName(species)
@@ -1177,9 +1176,9 @@ struct MarineLifeView: View {
     /// One line (macOS, wide iPad): image, name, scientific name, last seen, quantities and dive count,
     /// each in its own fixed-width column (`MarineLifeColumns`, shared with
     /// `MarineLifeColumnHeader` so the labels stay over their values).
-    private func wideSpeciesRow(index: Int, species: SpeciesAggregate) -> some View {
+    private func wideSpeciesRow(species: SpeciesAggregate) -> some View {
         HStack(spacing: MarineLifeColumns.spacing) {
-            speciesImage(index: index, species: species, size: MarineLifeColumns.image(wide: prefs.wideSpeciesImages))
+            speciesImage(species: species, size: MarineLifeColumns.image(wide: prefs.wideSpeciesImages))
 
             speciesName(species)
                 .frame(minWidth: MarineLifeColumns.name(wide: prefs.wideSpeciesImages),
@@ -1224,22 +1223,20 @@ struct MarineLifeView: View {
 
     // Row parts, shared by the stacked and one-line rows.
 
-    /// The species' featured image, or a fish placeholder (highlighted for the first row), `size`
+    /// The species' featured image, or a fish placeholder (the same for every row), `size`
     /// points wide: 44 in the stacked row and 32 in the one-line row, as the Dives, Equipment and
     /// Documents rows' icons. With Settings → Wide species photos, 3:2 and 72 / 48 points wide
     /// (48 / 32 high), the placeholder then a rounded rectangle of the same size so the rows
     /// line up.
     @ViewBuilder
-    private func speciesImage(index: Int, species: SpeciesAggregate, size: CGFloat) -> some View {
+    private func speciesImage(species: SpeciesAggregate, size: CGFloat) -> some View {
         let aspectRatio = prefs.wideSpeciesImages ? SpeciesImageView.wideAspectRatio : 1
         let height = size / aspectRatio
         if let id = species.speciesID, let catalogued = liveSpecies(id),
            catalogued.hasFeaturedImage {
             SpeciesImageView(species: catalogued, size: size, aspectRatio: aspectRatio)
         } else {
-            let fill = index == 0
-                ? LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing)
-                : LinearGradient(colors: [.white.opacity(0.15), .white.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            let fill = LinearGradient(colors: [.white.opacity(0.15), .white.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)
             ZStack {
                 if prefs.wideSpeciesImages {
                     // The corners of `SpeciesImageView`, so a row without a photo matches one with.
@@ -1254,7 +1251,7 @@ struct MarineLifeView: View {
                 Image(systemName: "fish.fill")
                     // 12 pt in a 32 pt circle, the same proportion at any size (of the height).
                     .font(.system(size: (height * 0.375).rounded(), weight: .bold))
-                    .foregroundStyle(index == 0 ? .primary : .secondary)
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
         }
