@@ -9,7 +9,8 @@ import UniformTypeIdentifiers
 /// Settings → Use my photos as species pictures: a dive photo linked to a species without a
 /// picture gives it the photo's stored copy (`SpeciesCatalog.fillPictureFromPhotos`), from the
 /// photo review (`SpeciesPhotoMatcher.apply`) and the Species on This Photo sheet. A species
-/// that already has a picture keeps it.
+/// that already has a picture keeps it. Untagging the photo there removes the picture it gave
+/// (`SpeciesCatalog.removePicture(takenFrom:of:useOwnPhotos:)`).
 @MainActor
 struct SpeciesOwnPhotoTests {
     private func makeContainer() throws -> ModelContainer {
@@ -124,5 +125,87 @@ struct SpeciesOwnPhotoTests {
         #expect(photo.species?.contains { $0.persistentModelID == barracuda.persistentModelID } == true)
         #expect(barracuda.hasFeaturedImage == useOwnPhotos)
         if useOwnPhotos { #expect(barracuda.image?.imageData == photo.thumbnailBytes) }
+    }
+
+    // MARK: Untagging (Species on This Photo)
+
+    /// Links `photos` to `species` and saves, as the tag sheet and the photo review do.
+    private func link(_ photos: [DivePhoto], to species: Species, in context: ModelContext) throws {
+        for photo in photos { photo.species = (photo.species ?? []) + [species] }
+        try context.save()
+    }
+
+    /// Unlinks `photo` from `species` and removes the picture it gave, as the tag sheet's untag does.
+    @discardableResult
+    private func untag(_ photo: DivePhoto, from species: Species, useOwnPhotos: Bool,
+                       in context: ModelContext) throws -> Bool {
+        photo.species = (photo.species ?? []).filter { $0.persistentModelID != species.persistentModelID }
+        let removed = SpeciesCatalog.removePicture(takenFrom: photo, of: species, useOwnPhotos: useOwnPhotos)
+        try context.save()
+        return removed
+    }
+
+    /// A species tagged by mistake loses the picture the photo gave it; with the setting on it
+    /// takes the earliest of its other photos, else it is left without one.
+    @Test(arguments: [false, true])
+    func untaggingRemovesThePictureThePhotoGave(useOwnPhotos: Bool) throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let fish = species("Test Fish", in: context)
+        let wrong = try photo(captured: Date(timeIntervalSince1970: 1_000), gray: 0.1, in: context)
+        let other = try photo(captured: Date(timeIntervalSince1970: 2_000), gray: 0.7, in: context)
+        try link([wrong, other], to: fish, in: context)
+        #expect(SpeciesCatalog.fillPictureFromPhotos(fish, photos: [wrong]))
+
+        #expect(try untag(wrong, from: fish, useOwnPhotos: useOwnPhotos, in: context))
+        #expect(fish.photos?.contains { $0.persistentModelID == wrong.persistentModelID } != true)
+        if useOwnPhotos {
+            #expect(fish.image?.imageData == other.thumbnailBytes)
+            #expect(fish.featuredImageAttribution == nil)
+        } else {
+            #expect(!fish.hasFeaturedImage)
+        }
+    }
+
+    /// Without other photos, the species is left without a picture.
+    @Test func untaggingTheOnlyPhotoLeavesNoPicture() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let fish = species("Test Fish", in: context)
+        let wrong = try photo(captured: .now, gray: 0.1, in: context)
+        try link([wrong], to: fish, in: context)
+        #expect(SpeciesCatalog.fillPictureFromPhotos(fish, photos: [wrong]))
+
+        #expect(try untag(wrong, from: fish, useOwnPhotos: true, in: context))
+        #expect(!fish.hasFeaturedImage)
+    }
+
+    /// iNaturalist's picture (credited), a picture from another photo, and any picture when
+    /// the photo's copy has not arrived are kept.
+    @Test func untaggingKeepsAnyOtherPicture() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let photo = try photo(captured: .now, gray: 0.1, in: context)
+        let copy = try #require(photo.thumbnailBytes)
+
+        let credited = species("iNaturalist Picture", in: context)
+        credited.setFeaturedImage(copy, thumbnail: nil, attribution: "(c) Someone, CC BY")
+        let fromOther = species("Other Photo Picture", in: context)
+        fromOther.setFeaturedImage(try jpeg(gray: 0.9), thumbnail: nil, attribution: nil)
+        try link([photo], to: credited, in: context)
+        try link([photo], to: fromOther, in: context)
+
+        #expect(try !untag(photo, from: credited, useOwnPhotos: true, in: context))
+        #expect(try !untag(photo, from: fromOther, useOwnPhotos: true, in: context))
+        #expect(credited.image?.imageData == copy)
+        #expect(credited.featuredImageAttribution == "(c) Someone, CC BY")
+        #expect(fromOther.image?.imageData == (try jpeg(gray: 0.9)))
+
+        let fish = species("Test Fish", in: context)
+        let downloading = try self.photo(captured: .now, gray: 0.4, withCopy: false, in: context)
+        fish.setFeaturedImage(try jpeg(gray: 0.4), thumbnail: nil, attribution: nil)
+        try link([downloading], to: fish, in: context)
+        #expect(try !untag(downloading, from: fish, useOwnPhotos: true, in: context))
+        #expect(fish.hasFeaturedImage)
     }
 }

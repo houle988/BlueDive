@@ -164,6 +164,9 @@ struct PhotoSpeciesTagSheet: View {
         var list = photo.species ?? []
         list.removeAll { $0.persistentModelID == species.persistentModelID }
         photo.species = list
+        // A picture this photo gave the species (Use my photos as species pictures) goes with it.
+        SpeciesCatalog.removePicture(takenFrom: photo, of: species,
+                                     useOwnPhotos: UserPreferences.shared.useOwnPhotosForSpecies)
         try? modelContext.save()
     }
 }

@@ -455,6 +455,27 @@ enum SpeciesCatalog {
         return true
     }
 
+    /// Undoes `fillPictureFromPhotos` when `photo` is untagged from `species` (Species on This
+    /// Photo): a picture with no credit whose bytes are exactly this photo's stored copy is
+    /// removed, so a species tagged by mistake does not keep a photo of another animal (which
+    /// iNaturalist would never replace, having no credit). With `useOwnPhotos` (Settings → Use
+    /// my photos as species pictures), it is then refilled from the species' other photos.
+    /// Any other picture is kept: iNaturalist's (credited), one from another photo, or any
+    /// picture when this photo's copy has not arrived from iCloud. The caller saves. Returns
+    /// whether the picture was removed.
+    @discardableResult
+    static func removePicture(takenFrom photo: DivePhoto, of species: Species, useOwnPhotos: Bool) -> Bool {
+        guard !species.isDeleted, species.modelContext != nil, species.hasFeaturedImage,
+              species.featuredImageAttribution?.isEmpty ?? true,
+              let copy = photo.thumbnailBytes, species.featuredImageData == copy else { return false }
+        species.setFeaturedImage(nil, thumbnail: nil, attribution: nil)
+        if useOwnPhotos {
+            let others = (species.photos ?? []).filter { $0.persistentModelID != photo.persistentModelID }
+            fillPictureFromPhotos(species, photos: others)
+        }
+        return true
+    }
+
     // MARK: Merge and delete
 
     /// Moves `source`'s sightings and photos to `target`, keeps `source`'s names as other
