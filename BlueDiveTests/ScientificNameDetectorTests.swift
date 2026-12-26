@@ -6,8 +6,11 @@ import Testing
 @MainActor
 struct ScientificNameDetectorTests {
 
-    private func names(keywords: [String]? = nil, caption: String? = nil, title: String? = nil) -> [String] {
-        ScientificNameDetector.detect(keywords: keywords, caption: caption, title: title)
+    /// The detections, read with the app in `language` (English by default, whatever the
+    /// device's or the app's language).
+    private func names(keywords: [String]? = nil, caption: String? = nil, title: String? = nil,
+                       language: AppLanguage = .english) -> [String] {
+        ScientificNameDetector.detect(keywords: keywords, caption: caption, title: title, language: language)
             .map { "\($0.scientificName) | \($0.commonNameHint ?? "-")" }
     }
 
@@ -56,6 +59,21 @@ struct ScientificNameDetectorTests {
                 == ["Gymnothorax javanicus | Giant Moray"])
         #expect(names(caption: "A green sea turtle (Chelonia mydas) near the reef")
                 == ["Chelonia mydas | green sea turtle"])
+    }
+
+    @Test func dutchArticlesCountOnlyInDutch() {
+        for language in [AppLanguage.english, .frenchCanada, .spanish] {
+            #expect(names(caption: "Étoile de mer (Asterias rubens)", language: language)
+                    == ["Asterias rubens | Étoile de mer"])
+            #expect(names(caption: "Une étoile de mer (Asterias rubens) sur le sable", language: language)
+                    == ["Asterias rubens | étoile de mer"])
+            #expect(names(caption: "Photo de Mérou (Epinephelus marginatus)", language: language)
+                    == ["Epinephelus marginatus | Mérou"])
+        }
+        #expect(names(caption: "De gewone zeester (Asterias rubens)", language: .dutch)
+                == ["Asterias rubens | gewone zeester"])
+        #expect(names(caption: "Een gewone zeester (Asterias rubens)", language: .dutch)
+                == ["Asterias rubens | gewone zeester"])
     }
 
     @Test func keywordNameReplacesTheTitleOneInPlace() {

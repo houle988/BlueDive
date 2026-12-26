@@ -175,7 +175,11 @@ enum ScientificNameDetector {
         matchesName(text) && isScientific(normalised(text))
     }
 
-    static func detect(keywords: [String]?, caption: String?, title: String?) -> [Detection] {
+    /// The species names written in a photo's keywords, caption and title. `language`: the
+    /// language the app shows, resolved (`AppLanguage.effective`, never `.system`), whose
+    /// articles count in a title or caption (`commonNameHint`).
+    static func detect(keywords: [String]?, caption: String?, title: String?,
+                       language: AppLanguage) -> [Detection] {
         var found: [Detection] = []
         /// Scientific names whose detection was read in the title or caption.
         var readInSentence: Set<String> = []
@@ -236,7 +240,9 @@ enum ScientificNameDetector {
                 }
                 if insideIsName {
                     // "Teleostei (Egentlige beinfisker)" reads the same way: a rank first.
-                    let hint = inSentence ? commonNameHint(before: before) : keywordCommonName(before: before)
+                    let hint = inSentence
+                        ? commonNameHint(before: before, language: language)
+                        : keywordCommonName(before: before)
                     if let hint, isRankName(hint, beforeName: inside), !inSentence || normalised(before) == hint { continue }
                     add(Detection(scientificName: normalised(inside), commonNameHint: hint), inSentence: inSentence)
                 } else if let beforeName, isScientific(beforeName), !hasCommonWordEpithet(beforeName),
@@ -303,18 +309,20 @@ enum ScientificNameDetector {
 
     /// The common name written just before "(" in a title or caption, a sentence: the words
     /// after any earlier punctuation, from the last article ("A green sea turtle (…)" → "green
-    /// sea turtle"), else from the first
-    /// capitalised word, and after the last lower-case word followed by a capitalised one
-    /// ("Diver with Giant Moray (…)" → "Giant Moray"); at most four words. One word after a
-    /// comma is usually a place ("Seal, Wales (…)"): no hint. The Norwegian and Spanish articles
-    /// count only when the app is in that language, leaving other users' imports unchanged: the
-    /// Norwegian ones are also ordinary French words ("en" = in, "et" = and).
-    private static func commonNameHint(before: String) -> String? {
+    /// sea turtle"), else from the first capitalised word, and after the last lower-case word
+    /// followed by a capitalised one ("Diver with Giant Moray (…)" → "Giant Moray"); at most
+    /// four words. One word after a comma is usually a place ("Seal, Wales (…)"): no hint. The
+    /// Dutch, Norwegian and Spanish articles count only when the app is in that language
+    /// (`language`), leaving other users' imports unchanged: they are also ordinary words
+    /// elsewhere (Dutch "de" is French and Spanish "of", "Étoile de mer"; Norwegian "en" = in,
+    /// "et" = and).
+    private static func commonNameHint(before: String, language: AppLanguage) -> String? {
         let segments = before.split(whereSeparator: { ",;:.".contains($0) })
         let segment = segments.last.map(String.init) ?? ""
         var words = segment.split(whereSeparator: \.isWhitespace).map(String.init)
-        var articles: Set<String> = ["a", "an", "the", "un", "une", "le", "la", "les", "der", "die", "das", "ein", "eine", "de", "het", "een"]
-        switch UserPreferences.shared.languageMode.effective {
+        var articles: Set<String> = ["a", "an", "the", "un", "une", "le", "la", "les", "der", "die", "das", "ein", "eine"]
+        switch language {
+        case .dutch: articles.formUnion(["de", "het", "een"])  // "de" is also French/Spanish "of"
         case .norwegianBokmal: articles.formUnion(["en", "ei", "et"])
         case .spanish: articles.formUnion(["el", "los", "las", "una"])  // "la", "un" are above
         default: break
@@ -440,9 +448,12 @@ enum SpeciesPhotoMatcher {
     static func proposals(for photos: [DivePhoto], catalogue: [Species]) -> [SpeciesPhotoProposal] {
         var result: [SpeciesPhotoProposal] = []
         var resolver = SpeciesProposalResolver(index: SpeciesNameIndex(catalogue: catalogue))
+        // Read once: one language for the whole batch.
+        let language = UserPreferences.shared.languageMode.effective
         for photo in photos {
             let detections = ScientificNameDetector.detect(keywords: photo.iptcKeywords,
-                                                           caption: photo.iptcCaption, title: photo.iptcTitle)
+                                                           caption: photo.iptcCaption, title: photo.iptcTitle,
+                                                           language: language)
             for detection in detections {
                 let resolution = resolver.resolve(detection)
                 let species: Species?

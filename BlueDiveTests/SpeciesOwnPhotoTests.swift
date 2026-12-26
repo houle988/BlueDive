@@ -115,7 +115,7 @@ struct SpeciesOwnPhotoTests {
         barracuda.scientificName = "Sphyraena barracuda"
         let photo = try photo(captured: .now, gray: 0.4, in: context)
         let detection = try #require(ScientificNameDetector.detect(keywords: ["Barracuda (Sphyraena barracuda)"],
-                                                                    caption: nil, title: nil).first)
+                                                                    caption: nil, title: nil, language: .english).first)
         let proposal = SpeciesPhotoProposal(id: "1", photo: photo, detection: detection,
                                             existing: barracuda, newSpeciesName: "")
 
