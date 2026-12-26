@@ -177,8 +177,21 @@ enum ScientificNameDetector {
 
     static func detect(keywords: [String]?, caption: String?, title: String?) -> [Detection] {
         var found: [Detection] = []
-        func add(_ detection: Detection) {
-            if !found.contains(where: { $0.scientificName == detection.scientificName }) { found.append(detection) }
+        /// Scientific names whose detection was read in the title or caption.
+        var readInSentence: Set<String> = []
+        func add(_ detection: Detection, inSentence: Bool = false) {
+            guard let index = found.firstIndex(where: { $0.scientificName == detection.scientificName }) else {
+                found.append(detection)
+                if inSentence { readInSentence.insert(detection.scientificName) }
+                return
+            }
+            // A keyword's common name, written as a label, replaces the one read in a sentence
+            // ("Langouste des Caraïbes (Panulirus argus)" in both the title and a keyword); the
+            // detection keeps its place.
+            if !inSentence, detection.commonNameHint != nil, readInSentence.remove(detection.scientificName) != nil {
+                found[index] = Detection(scientificName: found[index].scientificName,
+                                         commonNameHint: detection.commonNameHint, isBare: found[index].isBare)
+            }
         }
         let allKeywords = (keywords ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let hasRankKeyword = allKeywords.contains { isConfirmingRankName($0) }
@@ -197,7 +210,9 @@ enum ScientificNameDetector {
         // scientific name has no English-word epithet: "Cozumel (Palancar reef)", "Canon 5D
         // (Ikelite housing)" are no species, and "(Chaetodon ocellatus Bloch, 1787)" is not
         // misread as a common name with "Spotfin butterflyfish" for its scientific name.
-        for text in [title, caption].compactMap({ $0 }) + allKeywords {
+        let sentences = [title, caption].compactMap { $0 }
+        for (position, text) in (sentences + allKeywords).enumerated() {
+            let inSentence = position < sentences.count
             for (before, inside) in parenthesisedPairs(in: text) {
                 // "Blue chromis (Chromis cf. cyanea)", "Chromis cf. cyanea (Blue chromis)": an
                 // uncertain identification, so "Blue chromis" is not taken for the scientific name.
@@ -221,14 +236,14 @@ enum ScientificNameDetector {
                 }
                 if insideIsName {
                     // "Teleostei (Egentlige beinfisker)" reads the same way: a rank first.
-                    let hint = commonNameHint(before: before)
-                    if let hint, isRankName(hint, beforeName: inside), normalised(before) == hint { continue }
-                    add(Detection(scientificName: normalised(inside), commonNameHint: hint))
+                    let hint = inSentence ? commonNameHint(before: before) : keywordCommonName(before: before)
+                    if let hint, isRankName(hint, beforeName: inside), !inSentence || normalised(before) == hint { continue }
+                    add(Detection(scientificName: normalised(inside), commonNameHint: hint), inSentence: inSentence)
                 } else if let beforeName, isScientific(beforeName), !hasCommonWordEpithet(beforeName),
                           !isRankName(normalised(inside), beforeName: beforeName) {
                     // "Thalassoma bifasciatum (Bluehead wrasse)": the common name in parentheses.
                     // Not "Bonaire (Salt pier)" (one word, no name) nor "(Anomura)" (a rank).
-                    add(Detection(scientificName: beforeName, commonNameHint: normalised(inside)))
+                    add(Detection(scientificName: beforeName, commonNameHint: normalised(inside)), inSentence: inSentence)
                 }
             }
         }
@@ -274,8 +289,21 @@ enum ScientificNameDetector {
         return nil
     }
 
-    /// The common name written just before "(": the words after any earlier punctuation, from
-    /// the last article ("A green sea turtle (…)" → "green sea turtle"), else from the first
+    /// The common name written just before "(" in a keyword. A keyword is a label, not a
+    /// sentence: its whole text is the name ("Langouste des Caraïbes (Panulirus argus)" →
+    /// "Langouste des Caraïbes"), with separators, full stops, quotation marks and brackets
+    /// trimmed at its ends only ("“Barracuda”." → "Barracuda"), so a keyword naming several
+    /// species gives each its own ("Mérou (…), Sar (Diplodus sargus)" → "Sar").
+    private static func keywordCommonName(before: String) -> String? {
+        let separators = CharacterSet.whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: ",;:.-–—\"'«»„“”‘’[]{}"))
+        let name = normalised(before.trimmingCharacters(in: separators))
+        return name.isEmpty ? nil : name
+    }
+
+    /// The common name written just before "(" in a title or caption, a sentence: the words
+    /// after any earlier punctuation, from the last article ("A green sea turtle (…)" → "green
+    /// sea turtle"), else from the first
     /// capitalised word, and after the last lower-case word followed by a capitalised one
     /// ("Diver with Giant Moray (…)" → "Giant Moray"); at most four words. One word after a
     /// comma is usually a place ("Seal, Wales (…)"): no hint. The Norwegian and Spanish articles
