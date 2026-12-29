@@ -9,7 +9,11 @@ struct BluetoothSettingsView: View {
     @AppStorage("bleDiagnosticLoggingEnabled") private var bleDiagnosticLoggingEnabled = false
     @Query(sort: \DeviceFingerprint.updatedAt, order: .reverse) private var fingerprintRecords: [DeviceFingerprint]
     @State private var showFingerprintDebug = false
-    @State private var bleLogCount: Int = 0
+    /// The kept diagnostic logs, newest first, and the one offered as the latest, read
+    /// together (`reloadDiagnosticLogs`) so the body never scans the folder.
+    @State private var bleLogFiles: [BLEDiagnosticSession.LogFile] = []
+    @State private var latestLogURL: URL?
+    @Environment(\.locale) private var locale
     #if os(iOS)
     @State private var showLogExporter = false
     @State private var logExportDocument: ExportableFileDocument?
@@ -39,7 +43,7 @@ struct BluetoothSettingsView: View {
         .settingsGradientBackground()
         .navigationTitle(Text(verbatim: NSLocalizedString("Bluetooth Import", bundle: .forAppLanguage(), value: "Bluetooth Import", comment: "")))
         .onAppear {
-            bleLogCount = BLEDiagnosticSession.shared.logFileCount
+            reloadDiagnosticLogs()
             // Apply the 24h auto-off: if the window has elapsed, this clears the flag,
             // which the toggle's display binding (reading bleDiagnosticLoggingEnabled)
             // then reflects as "off".
@@ -65,7 +69,12 @@ struct BluetoothSettingsView: View {
     /// iOS / "Designed for iPad" on Mac, NSSavePanel on the macOS target), matching
     /// XML export and database backup. The log is saved as plain text (.txt).
     private func saveDiagnosticLog(_ url: URL) {
-        guard let payload = BLEDiagnosticSession.shared.exportPayload(for: url) else { return }
+        guard let payload = BLEDiagnosticSession.shared.exportPayload(for: url) else {
+            // The file is gone (pruned or cleared by a session in another window): show the
+            // logs that are kept now instead of a row that does nothing.
+            reloadDiagnosticLogs()
+            return
+        }
 
         #if os(macOS)
         let panel = NSSavePanel()
@@ -259,7 +268,7 @@ struct BluetoothSettingsView: View {
                     .padding(.horizontal)
             }
 
-            if let logURL = BLEDiagnosticSession.shared.mostRecentLogURL {
+            if let logURL = latestLogURL {
                 Button {
                     saveDiagnosticLog(logURL)
                 } label: {
@@ -296,12 +305,14 @@ struct BluetoothSettingsView: View {
                 .buttonStyle(.plain)
             }
 
-            if bleLogCount > 0 {
+            earlierLogsSection
+
+            if !bleLogFiles.isEmpty {
                 Divider()
 
                 Button(role: .destructive) {
                     BLEDiagnosticSession.shared.clearAllLogs()
-                    bleLogCount = 0
+                    reloadDiagnosticLogs()
                 } label: {
                     HStack(spacing: 12) {
                         ZStack {
@@ -339,6 +350,86 @@ struct BluetoothSettingsView: View {
                 )
         )
         .padding(.horizontal)
+    }
+
+    /// The kept logs other than the one offered above, newest first: each Bluetooth session
+    /// (a search, then a connection and its download) writes its own file, so the scan a
+    /// tester saw may be in an earlier one.
+    /// Compared by file name: every log is in Documents, and the session's own URL and the
+    /// folder listing can name that folder differently (`/var` and `/private/var` on a device).
+    private var earlierLogs: [BLEDiagnosticSession.LogFile] {
+        let latestName = latestLogURL?.lastPathComponent
+        return bleLogFiles.filter { $0.url.lastPathComponent != latestName }
+    }
+
+    private func reloadDiagnosticLogs() {
+        let session = BLEDiagnosticSession.shared
+        let files = session.logFiles
+        bleLogFiles = files
+        // The session's file only while it still exists (it keeps its URL after stopping, and
+        // the file can be deleted outside the app), else the newest kept file.
+        let candidate = session.mostRecentLogURL
+        if let candidate, files.contains(where: { $0.url.lastPathComponent == candidate.lastPathComponent }) {
+            latestLogURL = candidate
+        } else {
+            latestLogURL = files.first?.url
+        }
+    }
+
+    private func logDateText(_ date: Date) -> String {
+        date.formatted(.dateTime.day().month().year().hour().minute().second().locale(locale))
+    }
+
+    @ViewBuilder
+    private var earlierLogsSection: some View {
+        let logs = earlierLogs
+        if !logs.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Earlier Diagnostic Logs")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .padding(.horizontal)
+                Text("Each Bluetooth session (a search, then a connection and its download) writes its own log. The most recent ones are kept.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+                ForEach(logs) { log in
+                    Button {
+                        saveDiagnosticLog(log.url)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "doc.text")
+                                .font(.body)
+                                .foregroundStyle(.purple)
+                                .frame(width: 40)
+                            VStack(alignment: .leading, spacing: 4) {
+                                if let created = log.created {
+                                    Text(verbatim: logDateText(created))
+                                        .font(.subheadline)
+                                        .foregroundStyle(.primary)
+                                }
+                                Text(verbatim: log.url.lastPathComponent)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "square.and.arrow.down")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.03)))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // One label with the action and the log's date (its file name otherwise),
+                    // instead of the raw file name with the action only in a hint.
+                    .accessibilityLabel(Text("Save Diagnostic Log") + Text(verbatim: ", "
+                        + (log.created.map(logDateText) ?? log.url.lastPathComponent)))
+                }
+            }
+        }
     }
 }
 

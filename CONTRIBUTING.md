@@ -29,7 +29,7 @@ Use the **Bug Report** issue template ([open one here](../../issues/new/choose))
 - Steps to reproduce
 - Your device model, OS version, and BlueDive version
 - Your dive computer model, if relevant
-- For dive computer problems, a Bluetooth diagnostic log (Settings → Bluetooth Import → **Save Diagnostic Log**)
+- For dive computer problems, a Bluetooth diagnostic log (Settings → Bluetooth Import → **Save Diagnostic Log**, or an older one under **Earlier Diagnostic Logs**)
 
 ### Suggesting features
 

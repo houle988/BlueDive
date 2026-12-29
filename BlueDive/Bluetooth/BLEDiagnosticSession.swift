@@ -88,12 +88,24 @@ nonisolated final class BLEDiagnosticSession: @unchecked Sendable {
             }
     }
 
+    /// A kept log file and when it was created (nil when the file system does not say).
+    struct LogFile: Identifiable, Equatable {
+        let url: URL
+        let created: Date?
+        var id: URL { url }
+    }
+
+    /// Every kept BlueDive_BLE_*.log file, newest first (`start()` keeps the 5 most recent
+    /// before opening a new one), for Settings → Bluetooth Import to offer each of them: a
+    /// cancelled search and a later download are separate sessions, so the newest file may not hold
+    /// the scan a tester wants to send.
+    var logFiles: [LogFile] {
+        allLogFiles.map { LogFile(url: $0, created: (try? $0.resourceValues(forKeys: [.creationDateKey]))?.creationDate) }
+    }
+
     /// URL of the most recent BlueDive_BLE_*.log file in Documents.
     /// Falls back to a directory scan when no session has run in this app launch.
     var mostRecentLogURL: URL? { currentLogURL ?? allLogFiles.first }
-
-    /// Number of BLE log files currently in Documents.
-    var logFileCount: Int { allLogFiles.count }
 
     /// Reads a log file for export via the app's standard save flow.
     /// Returns the file's contents plus a suggested filename — the log name with its
