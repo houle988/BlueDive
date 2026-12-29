@@ -28,6 +28,38 @@ enum BLENameResolver {
         return nil
     }
 
+    /// Which step lists `name`, for the BLE diagnostic log (`ScanListingLog`): e.g.
+    /// "pattern 'S1' (prefix)", "prefix table 'Smart'", "libdivecomputer filter (Halcyon
+    /// Symbios HUD), Symbios model from the name". Nil exactly when `resolve` gives nil.
+    /// Describes `resolve` and never changes it.
+    static func matchedRule(_ name: String) -> String? {
+        matchedRuleAndModel(name)?.rule
+    }
+
+    /// `matchedRule` with the (family, model) `resolve` gives, resolved once.
+    static func matchedRuleAndModel(_ name: String) -> (rule: String, family: DeviceFamily, modelID: UInt32)? {
+        guard let resolved = resolve(name) else { return nil }
+        let rule: String
+        if oceanicModel(name) != nil {
+            rule = "Oceanic/Pelagic model code"
+        } else if cressiModel(name) != nil {
+            rule = "Cressi model code"
+        } else if let entry = prefixTable.first(where: { name.lowercased().hasPrefix($0.prefix.lowercased()) }),
+                  DeviceCatalog.model(family: entry.family, modelID: entry.modelID) != nil {
+            rule = "prefix table '\(entry.prefix)'"
+        } else if let entry = patternTable.first(where: { matches(name, $0.pattern, $0.match) }),
+                  DescriptorLookup.first(vendor: entry.vendor, product: entry.product) != nil {
+            rule = "pattern '\(entry.pattern)' (\(entry.match == .prefix ? "prefix" : "substring"))"
+        } else if let descriptor = DescriptorLookup.firstBLEMatch(forAdvertisedName: name) {
+            let filter = "libdivecomputer filter (\(descriptor.vendor) \(descriptor.product))"
+            rule = descriptor.family == .halcyonSymbios && halcyonModel(name) != nil
+                ? filter + ", Symbios model from the name" : filter
+        } else {
+            return nil
+        }
+        return (rule, resolved.family, resolved.modelID)
+    }
+
     // MARK: - Step 1: Oceanic / Pelagic
 
     static func oceanicModel(_ name: String) -> ComputerModel? {
