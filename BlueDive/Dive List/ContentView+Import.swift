@@ -645,6 +645,15 @@ extension ContentView {
         let divesByMinute: [Int: [Dive]] = Dictionary(grouping: dives) {
             Int($0.timestamp.timeIntervalSince1970 / 60)
         }
+        // Dives with a recorded import offset, bucketed by the clock time they show (stored
+        // moment + offset), for files whose zone-less clock times were read in another device
+        // zone than the first import's (`DuplicateImportTiming`).
+        var divesByClockMinute: [Int: [Dive]] = [:]
+        for d in dives {
+            guard let offset = d.importUTCOffsetSeconds else { continue }
+            let clock = d.timestamp.timeIntervalSince1970 + TimeInterval(offset)
+            divesByClockMinute[Int(clock / 60), default: []].append(d)
+        }
         // Keyed by SwiftData record id (lowercased) — distinct from Dive.identifier (per-dive
         // computer ID). This is the permanent primary matcher for BLE/manual dives, whose
         // identifier is nil by design (no dive computer assigns them one). The exporter writes
@@ -686,6 +695,7 @@ extension ContentView {
                 excluding: consumedExistingIDs,
                 divesByIdentifierLowercased: divesByIdentifierLowercased,
                 divesByMinute: divesByMinute,
+                divesByClockMinute: divesByClockMinute,
                 divesByRecordID: divesByRecordID,
                 divesBySerialFingerprint: divesBySerialFingerprint,
                 normalizedSerialByDiveID: normalizedSerialByDiveID
@@ -712,6 +722,7 @@ extension ContentView {
         excluding consumed: Set<UUID>,
         divesByIdentifierLowercased: [String: [Dive]],
         divesByMinute: [Int: [Dive]],
+        divesByClockMinute: [Int: [Dive]],
         divesByRecordID: [String: Dive],
         divesBySerialFingerprint: [String: [Data: Dive]],
         normalizedSerialByDiveID: [UUID: String]
@@ -886,7 +897,25 @@ extension ContentView {
         // Bucket radius must cover the full dateTolerance window; kept in sync automatically.
         let minuteKey = Int(date.timeIntervalSince1970 / 60)
         let bucketRadius = Int(ceil(dateTolerance / 60))
-        let candidates = (minuteKey - bucketRadius ... minuteKey + bucketRadius).flatMap { divesByMinute[$0] ?? [] }
+        var candidates = (minuteKey - bucketRadius ... minuteKey + bucketRadius).flatMap { divesByMinute[$0] ?? [] }
+        // Also the dives showing the same clock time, when the file's dive has an offset: a
+        // zone-less file (MacDive XML, Subsurface, UDDF without offsets) re-imported on a device
+        // in another time zone gives the same clock time at another moment.
+        if let incomingOffset = incoming.importUTCOffsetSeconds {
+            let clockKey = Int((date.timeIntervalSince1970 + TimeInterval(incomingOffset)) / 60)
+            var seen = Set(candidates.map(\.id))
+            for key in (clockKey - bucketRadius ... clockKey + bucketRadius) {
+                for d in divesByClockMinute[key] ?? [] where seen.insert(d.id).inserted {
+                    candidates.append(d)
+                }
+            }
+        }
+        func startDifference(_ existing: Dive) -> TimeInterval {
+            DuplicateImportTiming.startDifference(existingTimestamp: existing.timestamp,
+                                                  existingOffset: existing.importUTCOffsetSeconds,
+                                                  incomingDate: date,
+                                                  incomingOffset: incoming.importUTCOffsetSeconds)
+        }
 
         // When both sides have a non-empty site name, require them to match — avoids false
         // positives for back-to-back resort/training dives with similar profiles. Exception: an
@@ -896,7 +925,8 @@ extension ContentView {
             .filter { existing in
                 guard !identifierRejectedIDs.contains(existing.id) else { return false }
                 guard !consumed.contains(existing.id) else { return false }
-                guard abs(existing.timestamp.timeIntervalSince(date)) <= dateTolerance else { return false }
+                let difference = startDifference(existing)
+                guard difference <= dateTolerance else { return false }
                 guard durationMatches(existing.duration) else { return false }
                 let existingDepthMeters = depthInMeters(existing.maxDepth, unit: existing.importDistanceUnit)
                 guard abs(existingDepthMeters - incomingDepthMeters) <= depthToleranceMeters else { return false }
@@ -906,7 +936,7 @@ extension ContentView {
                                                 options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame
                 if siteNamesDiffer,
                    !DuplicateImportExactCopy.matches(
-                       startDifference: existing.timestamp.timeIntervalSince(date),
+                       startDifference: difference,
                        existingDepthMeters: existingDepthMeters,
                        incomingDepthMeters: incomingDepthMeters,
                        existingDurationSeconds: existing.consistentDurationSeconds,
@@ -935,11 +965,23 @@ extension ContentView {
                    existingDiverName.compare(incomingDiverName, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame {
                     return false
                 }
+                // A dive found only by its clock time (stored moments further apart than the
+                // window) must also share a diver name, serial or site name, so two buddies'
+                // zone-less files imported in different time zones are never matched on the
+                // absence of differing details alone (`DuplicateImportTiming.sharesIdentity`).
+                if abs(existing.timestamp.timeIntervalSince(date)) > dateTolerance,
+                   !DuplicateImportTiming.sharesIdentity(
+                       incomingDiverName: incomingDiverName, existingDiverName: existingDiverName,
+                       incomingSerial: incomingSerial, existingSerial: existingSerial,
+                       incomingSiteName: incomingSiteName, existingSiteName: existingSiteName
+                   ) {
+                    return false
+                }
                 return true
             }
             .min { lhs, rhs in
-                let dl = abs(lhs.timestamp.timeIntervalSince(date))
-                let dr = abs(rhs.timestamp.timeIntervalSince(date))
+                let dl = startDifference(lhs)
+                let dr = startDifference(rhs)
                 if dl != dr { return dl < dr }
                 return lhs.id.uuidString < rhs.id.uuidString
             }
@@ -1789,5 +1831,39 @@ enum DuplicateImportExactCopy {
               existingDurationSeconds == incomingDurationSeconds else { return false }
         // Checked last: it decodes the profile.
         return existingHasProfile()
+    }
+}
+
+/// How far apart a file's dive and a logbook dive start, for the duplicate heuristic: the
+/// smaller of the difference between their stored moments and, when both have a recorded
+/// import offset, the difference between the clock times they show (moment + offset). A
+/// zone-less file (MacDive XML, Subsurface, UDDF without offsets) is read in the device's zone,
+/// so re-importing it on a device in another time zone gives the same clock time at another
+/// moment; comparing clock times still recognises the dive. A dive without an offset is
+/// compared by moment only, as its clock time is not known.
+enum DuplicateImportTiming {
+    static func startDifference(existingTimestamp: Date,
+                                existingOffset: Int?,
+                                incomingDate: Date,
+                                incomingOffset: Int?) -> TimeInterval {
+        let delta = existingTimestamp.timeIntervalSince(incomingDate)
+        guard let existingOffset, let incomingOffset else { return abs(delta) }
+        return min(abs(delta), abs(delta + TimeInterval(existingOffset - incomingOffset)))
+    }
+
+    /// Whether a file's dive and a logbook dive share at least one identity detail: the same
+    /// non-empty diver name, serial or site name (names compared ignoring case and accents).
+    /// Required for a dive matched only by its clock time: elsewhere the heuristic only asks that
+    /// no detail differs, which two buddies' dives with a missing serial and diver name pass.
+    static func sharesIdentity(incomingDiverName: String, existingDiverName: String,
+                               incomingSerial: String, existingSerial: String,
+                               incomingSiteName: String, existingSiteName: String) -> Bool {
+        func sameName(_ a: String, _ b: String) -> Bool {
+            !a.isEmpty && !b.isEmpty
+                && a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        if sameName(incomingDiverName, existingDiverName) { return true }
+        if !incomingSerial.isEmpty, incomingSerial == existingSerial { return true }
+        return sameName(incomingSiteName, existingSiteName)
     }
 }
