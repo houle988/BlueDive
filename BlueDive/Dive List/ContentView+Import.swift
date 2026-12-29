@@ -889,7 +889,8 @@ extension ContentView {
         let candidates = (minuteKey - bucketRadius ... minuteKey + bucketRadius).flatMap { divesByMinute[$0] ?? [] }
 
         // When both sides have a non-empty site name, require them to match — avoids false
-        // positives for back-to-back resort/training dives with similar profiles.
+        // positives for back-to-back resort/training dives with similar profiles. Exception: an
+        // exact copy of a dive whose site was renamed after import (`DuplicateImportExactCopy`).
         // M5: deterministic tiebreak on UUID string when two candidates are equidistant.
         let match = candidates
             .filter { existing in
@@ -900,9 +901,18 @@ extension ContentView {
                 let existingDepthMeters = depthInMeters(existing.maxDepth, unit: existing.importDistanceUnit)
                 guard abs(existingDepthMeters - incomingDepthMeters) <= depthToleranceMeters else { return false }
                 let existingSiteName = existing.siteName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !incomingSiteName.isEmpty, !existingSiteName.isEmpty,
-                   existingSiteName.compare(incomingSiteName,
-                                           options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame {
+                let siteNamesDiffer = !incomingSiteName.isEmpty && !existingSiteName.isEmpty
+                    && existingSiteName.compare(incomingSiteName,
+                                                options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame
+                if siteNamesDiffer,
+                   !DuplicateImportExactCopy.matches(
+                       startDifference: existing.timestamp.timeIntervalSince(date),
+                       existingDepthMeters: existingDepthMeters,
+                       incomingDepthMeters: incomingDepthMeters,
+                       existingDurationSeconds: existing.consistentDurationSeconds,
+                       incomingDurationSeconds: incoming.duration,
+                       existingHasProfile: existing.hasProfileTime
+                   ) {
                     return false
                 }
                 // Serial discriminator: when both sides carry a serial number they must match.
@@ -1755,5 +1765,29 @@ extension Dive {
         guard let later else { return earlier }
         guard let earlier else { return later }
         return laterStartsWithCarriedLoad ? max(earlier, later) : earlier + later
+    }
+}
+
+/// Whether a file's dive is an exact copy of a dive in the logbook, which lets the duplicate
+/// heuristic match it although its site was renamed after import (e.g. an Oceanic+ UDDF names
+/// its sites with database IDs, which the diver then renames). Every value must be identical:
+/// the start to the second, the maximum depth to the centimetre and the duration to the second,
+/// and the logbook dive must have a recorded profile. A buddy's dive in a shared logbook never
+/// matches all of them, so the site name still keeps it apart; a log without a profile (a manual
+/// dive, also when imported from a file) can repeat round values and never takes this exception,
+/// nor does a dive without recorded seconds.
+enum DuplicateImportExactCopy {
+    static func matches(startDifference: TimeInterval,
+                        existingDepthMeters: Double,
+                        incomingDepthMeters: Double,
+                        existingDurationSeconds: Int?,
+                        incomingDurationSeconds: Int,
+                        existingHasProfile: @autoclosure () -> Bool) -> Bool {
+        guard abs(startDifference) < 1,
+              abs(existingDepthMeters - incomingDepthMeters) < 0.01,
+              let existingDurationSeconds,
+              existingDurationSeconds == incomingDurationSeconds else { return false }
+        // Checked last: it decodes the profile.
+        return existingHasProfile()
     }
 }
