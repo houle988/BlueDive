@@ -172,10 +172,13 @@ extension BluetoothScannerView {
                 if !nameMatch {
                     // Resolves the peripheral's model by its advertised name, then checks
                     // whether that model shares the same family+modelID as the stored fingerprint.
-                    // Only fires for models present in supportedModels; unknown-model peripherals
-                    // are handled by the immediate-seed path below (lines 116-121).
+                    // Only fires for models present in supportedModels; a peripheral whose name
+                    // resolves to no catalog model is not matched here. One record is looked for,
+                    // so any Symbios model matches (see reassociationModelMatches).
                     let pm = DeviceCatalog.supportedModels.first(where: { $0.name == bleName })
-                    familyModelMatch = pm.map { $0.family == family && $0.modelID == record.modelID } ?? false
+                    familyModelMatch = pm.map {
+                        Self.reassociationModelMatches($0, matchesFamily: family, modelID: record.modelID, anySymbiosModel: true)
+                    } ?? false
                 } else {
                     familyModelMatch = false
                 }
@@ -480,6 +483,42 @@ extension BluetoothScannerView {
                   let detected = DeviceCatalog.resolve(advertisedName: advertisedName) else { return }
             DeviceStorage.shared.storeDevice(uuid: uuid, name: advertisedName, family: detected.family, model: detected.modelID)
         }
+    }
+
+    /// The known devices a peripheral may be, for reassociation: those whose stored name is the
+    /// peripheral's display name, or whose stored family and model match its resolved `model`
+    /// (the user's override, else the catalog model of its display name). Any Symbios model
+    /// is accepted only when no record matches by name or exact model (`DECISIONS.md` L19).
+    static func reassociationMatches(in records: [DeviceFingerprint], displayName: String,
+                                     model: ComputerModel?) -> [(record: DeviceFingerprint, byName: Bool)] {
+        func matchesModel(_ fp: DeviceFingerprint, anySymbiosModel: Bool) -> Bool {
+            guard let family = fp.family, let model else { return false }
+            return reassociationModelMatches(model, matchesFamily: family, modelID: fp.modelID,
+                                             anySymbiosModel: anySymbiosModel)
+        }
+        let anySymbiosModel = !records.contains {
+            displayName == $0.computerName || matchesModel($0, anySymbiosModel: false)
+        }
+        return records.compactMap { fp in
+            let byName = displayName == fp.computerName
+            guard byName || matchesModel(fp, anySymbiosModel: anySymbiosModel) else { return nil }
+            return (fp, byName)
+        }
+    }
+
+    /// Whether the model resolved from a peripheral's advertised name matches a known device's
+    /// stored family and model, for finding that device under a new Bluetooth identifier. With
+    /// `anySymbiosModel`, a Halcyon Symbios matches any stored Symbios model: its name gives its
+    /// own model only since `BLENameResolver.halcyonModel` (before, every Symbios name gave the
+    /// HUD), so a record holding the other model (e.g. a Handset recorded as HUD) is still found
+    /// (`DECISIONS.md` L19). Reassociation asks for it only when no record matches exactly, so a
+    /// diver with both a HUD and a Handset gets the one record of the model the name gives. As
+    /// for every match by name, the user confirms the device (reassociation) or the serial does
+    /// after the download (known-device seed).
+    static func reassociationModelMatches(_ model: ComputerModel, matchesFamily family: DeviceFamily,
+                                          modelID: UInt32, anySymbiosModel: Bool) -> Bool {
+        guard model.family == family else { return false }
+        return model.modelID == modelID || (anySymbiosModel && family == .halcyonSymbios)
     }
 
     /// Records the hardware serial the device reported, and the model it reports when that
@@ -823,15 +862,10 @@ extension BluetoothScannerView {
         // but the user has already identified the correct model via the model picker.
         // Falls back to BLE-name resolution for the secondary family+modelID match.
         let resolvedModel = modelOverrides[uuid] ?? DeviceCatalog.supportedModels.first(where: { $0.name == bleName })
-        let candidates: [ReassociationCandidate] = dedupedKnownDevices.compactMap { fp in
-            let nameMatch = bleName == fp.computerName
-            let modelMatch: Bool
-            if !nameMatch, let fpFamily = fp.family, let rm = resolvedModel {
-                modelMatch = rm.family == fpFamily && rm.modelID == fp.modelID
-            } else {
-                modelMatch = false
-            }
-            guard nameMatch || modelMatch else { return nil }
+        let matches = Self.reassociationMatches(in: dedupedKnownDevices, displayName: bleName, model: resolvedModel)
+        let candidates: [ReassociationCandidate] = matches.map { match in
+            let fp = match.record
+            let nameMatch = match.byName
             let trimmedSerial = fp.serial.trimmingCharacters(in: .whitespacesAndNewlines)
             Self.logger.debug("[Reassociation] Candidate: '\(fp.computerName)' serial=\(trimmedSerial) via \(nameMatch ? "name" : "family+modelID")")
             // The id must stay unique even when two candidates share a sentinel serial (e.g. "0"),

@@ -10,6 +10,9 @@ import Foundation
 /// 4. libdivecomputer: a pattern table naming a descriptor by vendor/product, then the
 ///    first BLE descriptor whose filter accepts the name. Only families BlueDive
 ///    supports are returned (the descriptor's model need not be in the catalog).
+///    A Halcyon Symbios name then gets its model from the name (`halcyonModel`):
+///    libdivecomputer's Halcyon filter accepts every Symbios name for each of its
+///    descriptors, so the first one (the HUD) would be returned for a Handset too.
 enum BLENameResolver {
 
     static func resolve(_ name: String) -> (family: DeviceFamily, modelID: UInt32)? {
@@ -17,6 +20,9 @@ enum BLENameResolver {
             return (model.family, model.modelID)
         }
         if let descriptor = libraryDescriptor(forName: name), let family = descriptor.family {
+            if family == .halcyonSymbios, let model = halcyonModel(name) {
+                return (family, model)
+            }
             return (family, descriptor.model)
         }
         return nil
@@ -81,6 +87,28 @@ enum BLENameResolver {
     }
 
     // MARK: - Step 4: libdivecomputer
+
+    /// The Symbios model a name advertises, with libdivecomputer's own rule
+    /// (`dc_match_halcyon`, models in catalog order): "H" and the model on two digits,
+    /// ignoring case (e.g. "H07…" → Handset), else a name of at least 10 digits whose 5th
+    /// and 6th digits are the model (e.g. "1234075678" → Handset). Nil when no catalog
+    /// model matches.
+    static func halcyonModel(_ name: String) -> UInt32? {
+        let bytes = Array(name.utf8)
+        let isDigit: (UInt8) -> Bool = { (0x30...0x39).contains($0) }
+        let allDigits = bytes.count >= 10 && bytes.allSatisfy(isDigit)
+        for model in DeviceCatalog.supportedModels where model.family == .halcyonSymbios {
+            guard model.modelID < 100 else { continue }
+            let code = Array(String(format: "%02u", model.modelID).utf8)
+            if bytes.count >= 3, bytes[0] | 0x20 == UInt8(ascii: "h"), Array(bytes[1...2]) == code {
+                return model.modelID
+            }
+            if allDigits, Array(bytes[4...5]) == code {
+                return model.modelID
+            }
+        }
+        return nil
+    }
 
     enum PatternMatch { case prefix, substring }
 

@@ -310,12 +310,25 @@ struct NameResolutionTests {
     /// Names that resolved to a dropped non-BLE model in the old library.
     static let droppedResolutions: Set<String> = ["DV000001", "DX000001"]
 
+    /// Names the old library resolved to the wrong model, with the model DiveComputerKit
+    /// gives: every Halcyon Symbios name resolved to the HUD, a Handset's too
+    /// (`BLENameResolver.halcyonModel`).
+    static let correctedResolutions: [String: (family: DeviceFamily, modelID: UInt32, displayName: String)] = [
+        "H07ABCD": (.halcyonSymbios, 7, "Halcyon Symbios Handset"),
+        "1234075678": (.halcyonSymbios, 7, "Halcyon Symbios Handset")
+    ]
+
     /// `resolve` gives the old library's result for every sample name.
     @Test(arguments: LegacyCatalog.shared.resolutions)
     func resolutionMatchesLegacy(_ sample: LegacyCatalog.Resolution) {
         let result = DeviceCatalog.resolve(advertisedName: sample.name)
         if Self.droppedResolutions.contains(sample.name) {
             #expect(result == nil, "\(sample.name) resolved to a dropped non-BLE model")
+            return
+        }
+        if let corrected = Self.correctedResolutions[sample.name] {
+            #expect(result?.family == corrected.family, "\(sample.name)")
+            #expect(result?.modelID == corrected.modelID, "\(sample.name)")
             return
         }
         #expect(result?.family.rawValue == sample.resolved?.family, "\(sample.name)")
@@ -326,7 +339,24 @@ struct NameResolutionTests {
     @Test(arguments: LegacyCatalog.shared.resolutions)
     func displayNameMatchesLegacy(_ sample: LegacyCatalog.Resolution) {
         guard !Self.droppedResolutions.contains(sample.name) else { return }
-        #expect(DeviceCatalog.displayName(forAdvertisedName: sample.name) == sample.displayName, "\(sample.name)")
+        let expected = Self.correctedResolutions[sample.name]?.displayName ?? sample.displayName
+        #expect(DeviceCatalog.displayName(forAdvertisedName: sample.name) == expected, "\(sample.name)")
+    }
+
+    /// A Symbios name gives its own model: "H" and the model ignoring case, or a name of at
+    /// least 10 digits with the model as its 5th and 6th digits; anything else keeps
+    /// libdivecomputer's result.
+    @Test func halcyonModelFromName() {
+        #expect(DeviceCatalog.resolve(advertisedName: "1234075678")?.modelID == 7)
+        #expect(DeviceCatalog.resolve(advertisedName: "1234015678")?.modelID == 1)
+        #expect(DeviceCatalog.resolve(advertisedName: "h07xyz")?.modelID == 7)
+        #expect(DeviceCatalog.resolve(advertisedName: "H01")?.modelID == 1)
+        #expect(DeviceCatalog.displayName(forAdvertisedName: "1234075678") == "Halcyon Symbios Handset")
+        #expect(DeviceCatalog.displayName(forAdvertisedName: "H01ABCD") == "Halcyon Symbios HUD")
+        #expect(BLENameResolver.halcyonModel("H03ABCD") == nil)
+        #expect(DeviceCatalog.resolve(advertisedName: "123407567890")?.modelID == 7)   // 12 digits
+        #expect(BLENameResolver.halcyonModel("123407567") == nil)    // 9 digits
+        #expect(BLENameResolver.halcyonModel("12340756A8") == nil)   // not all digits
     }
 }
 
