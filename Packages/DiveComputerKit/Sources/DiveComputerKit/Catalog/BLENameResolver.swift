@@ -1,7 +1,8 @@
 import Foundation
 
 /// Maps an advertised BLE name to a (family, model), in four steps; the first that
-/// succeeds wins (Docs/BEHAVIOURAL_SPEC.md §4.3):
+/// succeeds wins (Docs/BEHAVIOURAL_SPEC.md §4.3). A name of a device known not to be a dive
+/// computer is never resolved (`isExcludedName`, `DECISIONS.md` L22), before any step.
 ///
 /// 1. Oceanic / Pelagic: two printable ASCII characters (the model code) followed only
 ///    by digits, e.g. "FH020399" → 0x4648 (i300C), when that code is a catalog model.
@@ -16,6 +17,7 @@ import Foundation
 enum BLENameResolver {
 
     static func resolve(_ name: String) -> (family: DeviceFamily, modelID: UInt32)? {
+        if isExcludedName(name) { return nil }
         if let model = oceanicModel(name) ?? cressiModel(name) ?? prefixModel(name) {
             return (model.family, model.modelID)
         }
@@ -58,6 +60,35 @@ enum BLENameResolver {
             return nil
         }
         return (rule, resolved.family, resolved.modelID)
+    }
+
+    // MARK: - Not a dive computer (L22)
+
+    /// A device known not to be a dive computer whose advertised name a rule below would list.
+    struct ExcludedName: Sendable {
+        /// What the device is, for the reader of this table.
+        let device: String
+        /// Whether an advertised name is this device's (`Regex` is not `Sendable`, so the
+        /// pattern lives in the closure).
+        let matches: @Sendable (String) -> Bool
+    }
+
+    /// Names never resolved, checked before every step (libdivecomputer's own filter
+    /// included). Add an entry only when a real BLE diagnostic log (L20) shows such a device
+    /// listed, matching the whole name (case-sensitive) as narrowly as its name allows, and
+    /// a test that the dive computer names its rule matches still resolve.
+    static let excludedNames: [ExcludedName] = [
+        // "S", its model number, a space, 4 hexadecimal characters, a space and "LE", e.g.
+        // "S19 xxxx LE" (a reported case). Its model number, S19 (and other Sonos model
+        // numbers starting with S1), starts with "S1", which the Oceans S1 prefix rule
+        // (libdivecomputer `dc_filter_oceans`, also Subsurface's name table) would
+        // otherwise list as an S1.
+        ExcludedName(device: "Sonos speaker") { $0.wholeMatch(of: /S[0-9]{1,3} [0-9A-Fa-f]{4} LE/) != nil },
+    ]
+
+    /// Whether `name` belongs to a device of `excludedNames`.
+    static func isExcludedName(_ name: String) -> Bool {
+        excludedNames.contains { $0.matches(name) }
     }
 
     // MARK: - Step 1: Oceanic / Pelagic

@@ -157,8 +157,10 @@ public enum DeviceCatalog {
     /// The name to show for an advertised BLE name: the catalog name when the name
     /// resolves to a catalog model; the raw name when it resolves to a model outside
     /// the catalog; otherwise libdivecomputer's "Vendor Product" for the name, or the
-    /// raw name.
+    /// raw name. An excluded name (`BLENameResolver.isExcludedName`, `DECISIONS.md` L22)
+    /// is shown as it is, never as the dive computer a rule would have named.
     public static func displayName(forAdvertisedName name: String) -> String {
+        if BLENameResolver.isExcludedName(name) { return name }
         if let resolved = BLENameResolver.resolve(name) {
             return model(family: resolved.family, modelID: resolved.modelID)?.name ?? name
         }

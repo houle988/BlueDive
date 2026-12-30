@@ -358,6 +358,26 @@ struct NameResolutionTests {
         #expect(BLENameResolver.halcyonModel("123407567") == nil)    // 9 digits
         #expect(BLENameResolver.halcyonModel("12340756A8") == nil)   // not all digits
     }
+
+    /// An excluded name (L22) is never resolved: made-up Sonos speaker names, which the
+    /// Oceans "S1" prefix rule would otherwise list as an S1.
+    @Test func sonosSpeakerNamesAreNotResolved() {
+        for name in ["S19 1A2B LE", "S1 0A0B LE", "S14 ab12 LE", "S27 FFFF LE", "S100 1234 LE"] {
+            #expect(BLENameResolver.isExcludedName(name), "\(name)")
+            #expect(DeviceCatalog.resolve(advertisedName: name) == nil, "\(name)")
+            #expect(BLENameResolver.matchedRule(name) == nil, "\(name)")
+            #expect(DeviceCatalog.displayName(forAdvertisedName: name) == name, "\(name)")
+        }
+    }
+
+    /// Names close to a Sonos speaker's still resolve as before.
+    @Test func oceansNamesNotShapedLikeSonosStillResolve() {
+        for name in ["S1", "S1 123", "S1123", "S1 1A2B", "S19 1A2B", "S19 1A2G LE", "S19 1A2B LE2",
+                     "s19 1A2B LE", "S19-1A2B LE", "S1 12345 LE"] {
+            #expect(!BLENameResolver.isExcludedName(name), "\(name)")
+            #expect(DeviceCatalog.resolve(advertisedName: name)?.family == .oceansS1, "\(name)")
+        }
+    }
 }
 
 extension LegacyCatalog.Resolution: CustomTestStringConvertible {
