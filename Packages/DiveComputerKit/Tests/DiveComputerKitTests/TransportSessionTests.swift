@@ -123,14 +123,14 @@ struct CharacteristicSelectionTests {
         #expect(BLECharacteristicSelector.preferredService(among: ["180A"]) == nil)
     }
 
-    /// Aqualung i300C: a write + write-without-response data pair and an extra nonce
-    /// notify characteristic; the first write-without-response and first notify win.
+    /// A synthetic layout: the first write-without-response and the first notify win, and
+    /// the second pass fills only empty slots (the real Pelagic layout is `pelagicLayout`).
     @Test func twoPassSelection() {
         let chars = [
-            C(uuid: "nonce", canWriteWithoutResponse: false, canWrite: false, canNotify: false, canIndicate: true),
+            C(uuid: "indicate-only", canWriteWithoutResponse: false, canWrite: false, canNotify: false, canIndicate: true),
             C(uuid: "write", canWriteWithoutResponse: false, canWrite: true, canNotify: false, canIndicate: false),
             C(uuid: "data", canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: false),
-            C(uuid: "auth", canWriteWithoutResponse: false, canWrite: false, canNotify: true, canIndicate: false)
+            C(uuid: "notify-only", canWriteWithoutResponse: false, canWrite: false, canNotify: true, canIndicate: false)
         ]
         let selection = BLECharacteristicSelector.select(chars)
         #expect(selection.write == "data")
@@ -187,6 +187,97 @@ struct CharacteristicSelectionTests {
         let selection = BLECharacteristicSelector.select(chars)
         #expect(selection.write == fifo && selection.notify == fifo)
         #expect(BLECharacteristicSelector.terminalIOCredits(among: [fifo]) == nil)
+    }
+
+    /// u-blox serial port service with its credits characteristic (write, write without
+    /// response, notify): data stays on …D703 whatever the order; no credit handshake.
+    @Test func ubloxCreditsNeverCarryData() {
+        let fifo = "2456E1B9-26E2-8F83-E744-F34F01E9D703"
+        let credits = "2456E1B9-26E2-8F83-E744-F34F01E9D704"
+        let layout = [C(uuid: credits, canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: false),
+                      C(uuid: fifo, canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: false)]
+        for chars in [layout, layout.reversed()] {
+            let selection = BLECharacteristicSelector.select(chars)
+            #expect(selection.write == fifo && selection.notify == fifo)
+        }
+        #expect(BLECharacteristicSelector.terminalIOCredits(among: [credits, fifo]) == nil)
+    }
+
+    /// Microchip Transparent UART (Ratio / DiveSystem, McLean Extreme): both data
+    /// characteristics can be written without response; commands go to RX, replies come on
+    /// TX, never on the control point, Air Patch or connection parameters, whatever the order
+    /// (DECISIONS L21).
+    @Test func microchipTransparentUART() {
+        let rx = "49535343-8841-43F4-A8D4-ECBE34729BB3"
+        let tx = "49535343-1E4D-4BD9-BA61-23C647249616"
+        let controlPoint = "49535343-4C8A-39B3-2F49-511CFF073B7E"
+        let withControlPoint = [
+            C(uuid: tx, canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: true),
+            C(uuid: controlPoint, canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: false),
+            C(uuid: rx, canWriteWithoutResponse: true, canWrite: true, canNotify: false, canIndicate: false)
+        ]
+        let withoutControlPoint = withControlPoint.filter { $0.uuid != controlPoint }
+        // Older ISSC modules: Air Patch (write, notify) and connection parameters listed first.
+        let olderModule = [
+            C(uuid: "49535343-ACA3-481C-91EC-D85E28A60318", canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: false),
+            C(uuid: "49535343-6DAA-4D02-ABF6-19569ACA69FE", canWriteWithoutResponse: false, canWrite: true, canNotify: true, canIndicate: false)
+        ] + withoutControlPoint
+        for layout in [withControlPoint, withoutControlPoint, olderModule] {
+            for chars in [layout, layout.reversed()] {
+                let selection = BLECharacteristicSelector.select(chars)
+                #expect(selection.write == rx)
+                #expect(selection.notify == tx)
+            }
+        }
+    }
+
+    /// Deep Six family: one characteristic for both directions, as the libdivecomputer wiki
+    /// lists it (no device trace yet, L21): this checks the selection rule, not the device.
+    @Test func deepSixSingleCharacteristic() {
+        let fifo = "F000FFE1-AB12-45EC-84C8-46483F4626E9"
+        let selection = BLECharacteristicSelector.select(
+            [C(uuid: fifo, canWriteWithoutResponse: true, canWrite: true, canNotify: true, canIndicate: false)])
+        #expect(selection.write == fifo && selection.notify == fifo)
+    }
+
+    /// Pelagic (service CB3C4555-…): commands on 6606AB42… (read, write, write without
+    /// response), replies on A60B8E5C-…-9764… (read, write, notify), the only notify
+    /// characteristic; the service's read-only characteristics are never chosen.
+    @Test func pelagicLayout() {
+        let rx = "6606AB42-89D5-4A00-A8CE-4EB5E1414EE0"
+        let tx = "A60B8E5C-B267-44D7-9764-837CAF96489E"
+        let layout = [
+            C(uuid: "read-only-1", canWriteWithoutResponse: false, canWrite: false, canNotify: false, canIndicate: false),
+            C(uuid: rx, canWriteWithoutResponse: true, canWrite: true, canNotify: false, canIndicate: false),
+            C(uuid: "read-only-2", canWriteWithoutResponse: false, canWrite: false, canNotify: false, canIndicate: false),
+            C(uuid: tx, canWriteWithoutResponse: false, canWrite: true, canNotify: true, canIndicate: false),
+            C(uuid: "read-only-3", canWriteWithoutResponse: false, canWrite: false, canNotify: false, canIndicate: false)
+        ]
+        for chars in [layout, layout.reversed()] {
+            let selection = BLECharacteristicSelector.select(chars)
+            #expect(selection.write == rx)
+            #expect(selection.notify == tx)
+        }
+    }
+
+    /// A computer's own known service wins over a generic module service (Nordic UART,
+    /// Microchip Transparent UART) whatever the order; with only the module service, it is used.
+    @Test func vendorServiceBeatsGenericModuleServices() {
+        let nordic = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
+        let microchip = "49535343-FE7D-4AE5-8FA9-9FAFD205E455"
+        let pelagic = "CB3C4555-D670-4670-BC20-B61DBC851E9A"
+        for services in [[microchip, pelagic], [pelagic, microchip], [nordic, microchip, pelagic], [microchip, nordic, pelagic]] {
+            #expect(BLECharacteristicSelector.preferredService(among: services) == pelagic)
+        }
+        #expect(BLECharacteristicSelector.preferredService(among: ["180A", microchip, "180F"]) == microchip)
+    }
+
+    /// The Microchip and Deep Six services are chosen over the standard services beside them.
+    @Test func microchipAndDeepSixServicesArePreferred() {
+        let microchip = "49535343-FE7D-4AE5-8FA9-9FAFD205E455"
+        let deepSix = "F000FFE0-AB12-45EC-84C8-46483F4626E9"
+        #expect(BLECharacteristicSelector.preferredService(among: ["180A", microchip]) == microchip)
+        #expect(BLECharacteristicSelector.preferredService(among: ["180A", "180F", deepSix]) == deepSix)
     }
 }
 

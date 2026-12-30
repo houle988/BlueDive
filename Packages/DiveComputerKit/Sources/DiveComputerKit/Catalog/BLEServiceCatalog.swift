@@ -19,7 +19,9 @@ public enum BLEServiceCatalog {
         "0000fcef-0000-1000-8000-00805f9b34fb", // Divesoft Freedom
         "6e400001-b5a3-f393-e0a9-e50e24dc10b8", // Cressi (vendor variant of the Nordic UART)
         "00000001-8c3b-4f2c-a59e-8c08224f3253", // Halcyon Symbios
-        "84968ffe-d26d-478a-b953-5010bcf58bca"  // Seac Screen
+        "84968ffe-d26d-478a-b953-5010bcf58bca", // Seac Screen
+        "49535343-fe7d-4ae5-8fa9-9fafd205e455", // Microchip Transparent UART (Ratio / DiveSystem, McLean Extreme; DECISIONS L21)
+        "f000ffe0-ab12-45ec-84c8-46483f4626e9"  // Deep Six Excursion, Crest CR-4, Genesis Centauri, Scorpena Alpha (L21)
     ]
 
     /// Services never used for data: firmware update services.
@@ -29,8 +31,9 @@ public enum BLEServiceCatalog {
         "a86abc2d-d44c-442e-99f7-80059a873e36"  // Broadcom upgrade 2
     ]
 
-    /// The generic Nordic UART service; a vendor-specific known service is preferred
-    /// over it when a device advertises both (Cressi).
+    /// The generic Nordic UART service (Deepblu, Oceans); a generic module service like
+    /// Microchip's Transparent UART, so a vendor-specific known service is preferred over it
+    /// when a device advertises both (Cressi; `isGenericModuleService`).
     public static let nordicUARTServiceUUIDString = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 
     public static var knownServiceUUIDs: [CBUUID] {
@@ -45,8 +48,16 @@ public enum BLEServiceCatalog {
         excludedServiceUUIDStrings.contains(normalized(uuid))
     }
 
-    public static func isNordicUART(_ uuid: String) -> Bool {
-        normalized(uuid) == nordicUARTServiceUUIDString
+    /// Microchip's Transparent UART, a generic module service like the Nordic UART
+    /// (Ratio / DiveSystem, McLean Extreme; DECISIONS L21).
+    public static let microchipTransparentUARTServiceUUIDString = "49535343-fe7d-4ae5-8fa9-9fafd205e455"
+
+    /// Generic BLE module services (Nordic UART, Microchip Transparent UART): a device's
+    /// vendor-specific known service is preferred over them when it advertises both, so a
+    /// computer whose module also exposes one keeps its own service.
+    public static func isGenericModuleService(_ uuid: String) -> Bool {
+        let lower = normalized(uuid)
+        return lower == nordicUARTServiceUUIDString || lower == microchipTransparentUARTServiceUUIDString
     }
 
     /// Lowercased 128-bit form. CoreBluetooth reports Bluetooth-base UUIDs in their short

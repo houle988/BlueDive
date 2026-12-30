@@ -115,7 +115,7 @@ Packages/DiveComputerKit/
       DeviceFamily.swift             16 cases, raw values identical to spec §4.1; internal dc_family_t bridge
       ComputerModel.swift            name/family/modelID; Hashable on (family, modelID); Identifiable by "family/modelID"
       DeviceCatalog.swift            supportedModels table (§4.2) + lookups (model(family:modelID:), models(named:))
-      BLEServiceCatalog.swift        14 known service UUIDs, 3 excluded UUIDs (§3.6), isVendorSpecific rule
+      BLEServiceCatalog.swift        16 known service UUIDs (the former library's 14 plus Microchip and Deep Six, L21), 3 excluded UUIDs (§3.6), isGenericModuleService rule
       BLENameResolver.swift          steps 1-4 of §4.3 as data + functions; prefix table; C pattern table as Swift data
       DescriptorLookup.swift         dc_descriptor_iterator_new wrappers: byFamilyModel, byBLEFilter(name), all BLE descriptors
     Transport/
@@ -212,7 +212,7 @@ public enum DeviceCatalog {
 public enum BLEServiceCatalog {
   public static let knownServiceUUIDStrings: [String]; public static let excludedServiceUUIDStrings: [String]
   public static let nordicUARTServiceUUIDString: String; public static var knownServiceUUIDs: [CBUUID]
-  public static func isKnown(_ uuid: String) -> Bool; public static func isExcluded(_:) -> Bool; public static func isNordicUART(_:) -> Bool
+  public static func isKnown(_ uuid: String) -> Bool; public static func isExcluded(_:) -> Bool; public static func isGenericModuleService(_:) -> Bool
 }                                                                                            // short forms ("FEFB") match too
 
 // Transport/BLECentral.swift
@@ -442,7 +442,7 @@ All tables are **Swift data** (static arrays), unit-tested against libdivecomput
 
 - `DeviceFamily` ↔ `dc_family_t` (spec §4.1): the 16 cases; `init?(dcFamily:)` returns nil for Predator, D9, Tecdiving, etc.
 - `DeviceCatalog.supportedModels` — port spec §4.2 verbatim (names are persisted in `Dive.computerName`, `DeviceFingerprint.computerName`, Fingerprint XML `<computerName>`, and icon asset names via `modelLevelAssetName` in `BluetoothScannerComponents.swift:80`). Includes the non-BLE legacy entries (Atom 3.1 0x4456, Wisdom 3 0x4458, Icon HD 0x14) for display-name compatibility; mark them `transports: []` so the picker can grey them out later.
-- `BLEServiceCatalog`: the 14 service UUIDs and 3 excluded UUIDs of §3.6, lowercased comparison; `isNordicUART(uuid)` for the vendor-preference rule.
+- `BLEServiceCatalog`: the 16 service UUIDs (the former library's 14 plus Microchip and Deep Six, L21) and 3 excluded UUIDs of §3.6, lowercased comparison; `isGenericModuleService(uuid)` (Nordic UART, Microchip Transparent UART; `DECISIONS.md` L21, which replaced `isNordicUART`) for the vendor-preference rule.
 - `BLENameResolver.resolve(name)` — steps 1–4 of §4.3 (with the Halcyon Symbios model read from the name after step 4, `DECISIONS.md` L19): (1) Oceanic/Pelagic `<2 printable ASCII><digits>` → `(c0<<8)|c1` in `oceanicAtom2 ∪ pelagicI330R`; (2) Cressi `<hex>_<hex>` canonical-hex check → `cressiGoa`; (3) prefix table (18 entries, order preserved); (4) descriptor fallback. Step 4 is implemented as: the C pattern table of §4.3 ported as Swift data `[(pattern, vendor, product, mode)]` with `.prefix` and `.substring` (the spec notes EXACT and CONTAINS were both `strstr`), matched against `DescriptorLookup.all` by vendor/product; then `dc_descriptor_filter(descriptor, DC_TRANSPORT_BLE, name)` over descriptors whose `dc_descriptor_get_transports` contains BLE (descriptor.h:107, 125). **Why not `dc_descriptor_filter` alone:** the filter is *per family* for Shearwater, Suunto, Uwatec, Mares, HW, Divesoft, Deep Six, Ratio, Seac (descriptor.c `dc_filter_shearwater` uses `dc_match_name` against a family-wide list; `dc_filter_mares` likewise) — it returns true for every descriptor of the family, so it cannot pick Perdix vs Teric or Puck Pro vs Sirius. It is model-precise only for Oceanic/Pelagic (`dc_match_oceanic`) and Cressi (`dc_match_cressi`); Halcyon's `dc_match_halcyon` reads the model, but `dc_filter_halcyon` tries both Symbios models for every descriptor, so the filter alone always gives the HUD (corrected after the descriptor fallback by `BLENameResolver.halcyonModel`, `DECISIONS.md` L19). Hence Swift steps 1–3 stay authoritative and step 4 is the fallback, as in the former library. Edge: "NERD"/"Predator" patterns resolve to Predator-family descriptors → `DeviceFamily(dcFamily:)` nil → unresolved (same as today).
 - `displayName(forAdvertisedName:)`: resolve → first `supportedModels` entry with that (family, modelID) → `name`; else libdivecomputer "Vendor Product"; else the raw name (spec §4.3 end).
 - `DescriptorLookup` wraps `dc_shim_descriptor_iterator` + `dc_iterator_next` + `dc_descriptor_free` with a Swift `struct Descriptor { vendor, product, family, model, transports }` snapshot; `byFamilyModel` returns the `OpaquePointer` (owned, freed by `DeviceOpener`/`DiveParser`).
@@ -674,7 +674,7 @@ Open questions for the owner: **Q1** static vs dynamic linking of the LGPL targe
 | §3.4 CHARACTERISTIC_READ (16-byte UUID, want, 5 s default, IO on short), GET_NAME (UNSUPPORTED/NOMEMORY) | `DCIOControl` | Keep; **add** PIN/ACCESSCODE hook (default UNSUPPORTED = parity) |
 | §3.5 connect: 100 ms/5 s wait for `.disconnected`; 30 s ready wait; discover; notify | `BLEPeripheralLink.connect`, `BLETiming` | Keep; **change**: `didFailToConnect` fails fast |
 | §3.5 `didConnect` ignored while disconnecting; flags set synchronously on main | — | **Drop** (no auto-reconnect; single lock-protected state) |
-| §3.6 scan with known UUIDs or nil; named peripherals only; filter known-or-resolvable; 14 service UUIDs; 3 excluded | `BLECentral`, `BLEServiceCatalog`, `discoveryFilter` injected by the app | Keep |
+| §3.6 scan with known UUIDs or nil; named peripherals only; filter known-or-resolvable; 16 service UUIDs (14 + Microchip and Deep Six, L21); 3 excluded | `BLECentral`, `BLEServiceCatalog`, `discoveryFilter` injected by the app | Keep |
 | §3.7 reset on `didDiscoverServices`; vendor over Nordic; discover chars for all non-excluded; ignore non-preferred; two-pass selection; no `setNotifyValue` there; 50 ms/5 s discovery wait; 30 s notify wait; fast-fail on disconnect | `BLECharacteristicSelector`, `BLEPeripheralLink` | Keep (condition waits instead of polling) |
 | §3.8 writeWithoutResponse 500 ms soft wait then write; withResponse fresh 5 s per callback; results 0/1/2 | `BLEPeripheralLink.write` | Keep |
 | §3.9 one notification = one packet; partial stash; ioctl routing without signalling; −1→3 s, 0→poll, first-read 5 s floor; 20 ms char-read poll | `BLEPacketQueue`, `BLEPeripheralLink` | Keep semantics; polling → condition waits. *As built 2026-11-13: the first-read floor ends when a read returns data, not when a notification arrives (`DECISIONS.md`, L5)* |

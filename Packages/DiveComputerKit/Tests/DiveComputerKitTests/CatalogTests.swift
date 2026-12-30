@@ -371,6 +371,8 @@ struct ServiceCatalogTests {
         #expect(BLEServiceCatalog.isKnown("FCEF"))          // Divesoft Freedom
         #expect(BLEServiceCatalog.isKnown("0000FEFB-0000-1000-8000-00805F9B34FB"))
         #expect(!BLEServiceCatalog.isKnown("180A"))         // Device Information
+        #expect(BLEServiceCatalog.isKnown("49535343-FE7D-4AE5-8FA9-9FAFD205E455")) // Microchip (Ratio, McLean)
+        #expect(BLEServiceCatalog.isKnown("F000FFE0-AB12-45EC-84C8-46483F4626E9")) // Deep Six family
         #expect(BLECharacteristicSelector.preferredService(among: ["1801", "FEFB"]) == "FEFB")
     }
 }
