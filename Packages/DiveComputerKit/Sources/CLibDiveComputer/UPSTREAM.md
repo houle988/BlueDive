@@ -6,14 +6,14 @@ This target is [libdivecomputer](https://github.com/libdivecomputer/libdivecompu
 
 | Field | Value |
 |---|---|
-| Upstream commit | `443129030356e2b4ff84d1afd14adda99a67482a` (2026-12-27, "Accept a Symbios diluent transmitter on a non-CCR dive") |
+| Upstream commit | `285bc7040b3deb7b5d4966e4b94b30589ca3299e` (2026-12-30, "Fix a memory leak") |
 | Version (`version.h`) | 0.10.0 (upstream `0.10.0-devel`; the suffix is not used, see below) |
-| Previous snapshot | `39f9bac` (2026-12-20), synced on 2026-12-23; before it `2f47aea` (2026-12-18), synced on 2026-12-18, `1146b8d` (2026-12-10), synced on 2026-12-12, `e42de16` (2026-12-10), synced on 2026-12-10, `54d077e` (2026-11-26), synced on 2026-11-28, `0194f09` (2026-11-16), synced on 2026-11-20, `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
-| Synced on | 2026-12-29 |
+| Previous snapshot | `4431290` (2026-12-27), synced on 2026-12-29; before it `39f9bac` (2026-12-20), synced on 2026-12-23, `2f47aea` (2026-12-18), synced on 2026-12-18, `1146b8d` (2026-12-10), synced on 2026-12-12, `e42de16` (2026-12-10), synced on 2026-12-10, `54d077e` (2026-11-26), synced on 2026-11-28, `0194f09` (2026-11-16), synced on 2026-11-20, `14f9293` (2026-11-12), synced on 2026-11-13, and `9e6c3c8` (2026-09-11), taken from libdc-swift `working` @ `fd5b0db` (`Docs/DECISIONS.md`, O5) |
+| Synced on | 2026-12-30 |
 
 ### Changes since the previous snapshot
 
-Cumulative since the libdc-swift snapshot `9e6c3c8`; the rows from `d96210b` on are the changes since `39f9bac`.
+Cumulative since the libdc-swift snapshot `9e6c3c8`; the rows from `5db5063` on are the changes since `4431290`.
 
 | Upstream commit | File | Change |
 |---|---|---|
@@ -45,14 +45,16 @@ Cumulative since the libdc-swift snapshot `9e6c3c8`; the rows from `d96210b` on 
 | `39f9bac` | `src/serial_win32.c` | Windows serial: a zero-length read or write is a no-op. Excluded in `Package.swift` |
 | `d96210b` | `src/mares_iconhd_parser.c` | Mares Genius family (Genius, Sirius, Sirius L, Quad Ci, Quad 2, Puck 4, Puck Air 2, Horizon): a dive whose profile data is unavailable (`b33112b`, header only) now parses with no samples instead of failing with `DC_STATUS_DATAFORMAT`; a dive with truncated profile data is still rejected. Before, `DiveParser` threw `sampleProcessingFailed` and the session skipped the dive (logged only); now it is saved with an empty profile and the header's maximum depth, average depth and dive time. Dives skipped before are older than the stored fingerprint, so only Download All recovers them. Known limitation (owner decision 2026-12-29, synced as is): Download All of a dive already stored with its profile, whose profile the computer no longer has, replaces the stored profile, profile temperatures, deco flag and tank usage times (`DiveImportMapper.merge`), where before the dive was skipped and left unchanged. No fixture has a Mares dive |
 | `4431290` | `src/halcyon_symbios_parser.c` | Halcyon Symbios: partly reverses `e4f1b8c`. On a non-CCR dive the diluents are kept as disabled gases at the end of the list instead of being ignored, so a transmitter record naming a diluent (left assigned after a switch from CCR to open circuit) enables it instead of failing the dive with "Invalid gas mix id". Such a gas keeps `DC_USAGE_DILUENT`: its tank gets the "Diluent" format and stays out of RMV/SAC, although it was breathed on open circuit (the computer's flag; the Bluetooth tank-template rule keeps it). Not stated in the upstream commit: a repeated configuration record of a diluent on a non-CCR dive also enables it and reports a gas switch to it (before, ignored); device behaviour not seen. Checked on the 10 Symbios dives of the beta tester's BLE logs (7 open circuit, 3 CCR; the fixture traces and two later logs, one made by a test build with a modified download that retries timeouts and skips repeated blocks, replayed with that behaviour), downloaded again by replaying the logs' reads into the backend outside the repository: gas mixes, tanks, gas switches, samples and dive mode identical with `39f9bac` and `4431290`, with no parser error or warning; none of these dives has a diluent transmitter or a repeated diluent configuration record on an open-circuit dive. Against `e4f1b8c^`, the open-circuit dives differ only by the default diluent `e4f1b8c` removed |
+| `5db5063` | `src/deepsix_excursion.c` | Deep Six Excursion family (Excursion, Crest CR-4, Genesis Centauri, Scorpena Alpha): a dive header of unexpected size now ends the download with `DC_STATUS_PROTOCOL` instead of `DC_STATUS_SUCCESS` (that dive and every older one were silently missing). `DownloadDecision`: after some new dives it is a partial sync (the watermark still moves to the newest dive unless the fingerprint is ignored, so only Download All tries the failed dive and the older ones again; no clock sync), before any dive with a stored fingerprint "no new dives" as before, on a first download an error instead of a completed download of 0 dives. No Swift change. Not covered by a fixture or a device test |
+| `285bc70` | `src/deepsix_excursion.c` | Deep Six Excursion family: a failed read of the previous dive index frees the dive buffer before returning (memory leak). Same status, same point. No output change |
 
 Checked on the Halcyon Symbios BLE traces of a beta tester (5 distinct dives, 4 open circuit and 1 CCR, replayed through the old and new parser outside the repository): open-circuit dives report 1 gas instead of 8, the CCR dive its gas and its air diluent marked as diluent, and the gas switches are identical. The CCR dive has no rebreather record (no oxygen tank), so the oxygen supply rule (`DECISIONS.md` L10: always pure oxygen) is covered by `DiveImportMapperTests` only.
 
 No new backends, `DC_FAMILY_*`, descriptor rows, BLE filters, `DC_IOCTL_*`, `dc_sample_type_t` or `dc_field_type_t` members. No change to how a supported family reports its serial (`DC_EVENT_DEVINFO`).
 
-### Verification against upstream (2026-12-29)
+### Verification against upstream (2026-12-30)
 
-`diff -r` of this tree against a clone of upstream at `4431290`:
+`diff -r` of this tree against a clone of upstream at `285bc70`:
 
 | Path | Result |
 |---|---|
