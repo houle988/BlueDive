@@ -7,9 +7,9 @@ import FITSwiftSDK
 /// a two-gas dive with its summary, settings, tank pressures and time-zone offset, which
 /// dive summary is used when the file also has lap or untagged summaries (one dive and two),
 /// the device name and serial (Descent models, other Garmin watches, other brands, a paired
-/// transmitter, incomplete or missing DeviceInfo messages), and files that are not dives or
-/// are damaged. Guards the importer against behaviour changes when
-/// FITSwiftSDK is updated.
+/// transmitter, incomplete or missing DeviceInfo messages), water temperatures below zero, a
+/// message that repeats a field, and files that are not dives or are damaged. Guards the
+/// importer against behaviour changes when FITSwiftSDK is updated.
 @MainActor
 struct GarminFITParserTests {
 
@@ -105,6 +105,8 @@ struct GarminFITParserTests {
     /// - `gasSwitches`: the gas-switch events, seconds after the start and FIT gas slot
     ///   (default: slot 0 at the start, slot 1 at `switchAt`; empty for a single-gas dive).
     /// - `transmitters`: one TankSummaryMesg per entry, sensor and start/end pressure in bar.
+    /// - `recordTemperature`: every record's temperature, °C.
+    /// - `sessionTemperatures`: the session's lowest and highest temperature, °C.
     private static func makeDiveFile(
         manufacturer: Manufacturer = .garmin,
         product: GarminProduct = .descentX10,
@@ -117,7 +119,9 @@ struct GarminFITParserTests {
         gasSwitches: [(offset: UInt32, gasIndex: UInt32)] = [(0, 0), (switchAt, 1)],
         transmitters: [(sensor: UInt32, start: Float64, end: Float64)] = [(1111, 200, 120)],
         summaryReferences: [MesgNum?] = [.session],
-        writesLocalTimestamp: Bool = true
+        writesLocalTimestamp: Bool = true,
+        recordTemperature: Int8 = 20,
+        sessionTemperatures: (min: Int8, max: Int8) = (18, 24)
     ) throws -> Data {
         let start = DateTime(timestamp: startFIT)
         var mesgs = try deviceMessages(
@@ -155,7 +159,7 @@ struct GarminFITParserTests {
             let record = RecordMesg()
             try record.setTimestamp(DateTime(timestamp: startFIT + second))
             try record.setDepth(min(Float64(second) / 10, 20))
-            try record.setTemperature(20)
+            try record.setTemperature(recordTemperature)
             try record.setNdlTime(900)
             // Heart rate on the first half of the dive only (a strap that stopped reporting).
             if second < switchAt { try record.setHeartRate(UInt8(90 + second / 10)) }
@@ -179,8 +183,8 @@ struct GarminFITParserTests {
         try session.setSport(sport)
         if let subSport { try session.setSubSport(subSport) }
         try session.setMaxDepth(20)
-        try session.setMinTemperature(18)
-        try session.setMaxTemperature(24)
+        try session.setMinTemperature(sessionTemperatures.min)
+        try session.setMaxTemperature(sessionTemperatures.max)
         try session.setStartPositionLat(semicircles(45))
         try session.setStartPositionLong(semicircles(-90))
         mesgs.append(session)
@@ -488,6 +492,42 @@ struct GarminFITParserTests {
         #expect(dive.decoStops.isEmpty)
     }
 
+    /// Temperatures below zero (ice diving) are kept as recorded, on the samples and the dive.
+    @Test func waterTemperaturesBelowZeroAreKept() throws {
+        let dive = try Self.parseOne(try Self.makeDiveFile(
+            recordTemperature: -2, sessionTemperatures: (min: -2, max: 1)))
+
+        #expect(dive.samples.count == 60)
+        #expect(dive.samples.allSatisfy { $0.temperature == -2 })
+        #expect(dive.tempLow == -2)
+        #expect(dive.tempHigh == 1)
+    }
+
+    /// A message that defines a field twice is read with the field's first value, and the
+    /// rest of the file still imports (FITSwiftSDK 21.222 refused the whole file).
+    @Test func aRecordThatRepeatsAFieldKeepsItsFirstValue() throws {
+        let timestampFIT = Self.startFIT + UInt32(Self.elapsed) - 5   // after the last record, in the dive
+        let timestamp = withUnsafeBytes(of: timestampFIT.littleEndian, Array.init)
+        let depth = withUnsafeBytes(of: UInt32(5_000).littleEndian, Array.init)   // 5 m, in mm
+
+        // Definition of local message 15 = Record (20), little-endian: timestamp (253, uint32),
+        // depth (92, uint32), temperature (13, sint8) and temperature again.
+        let definition: [UInt8] = [0x4F, 0, 0, 20, 0, 4, 253, 4, 0x86, 92, 4, 0x86, 13, 1, 0x01, 13, 1, 0x01]
+        let record: [UInt8] = [0x0F] + timestamp + depth + [UInt8(bitPattern: -2), 30]
+        let data = Self.appendingRawMessages(definition + record, to: try Self.makeDiveFile())
+
+        let dive = try Self.parseOne(data)
+        #expect(dive.samples.count == 61)
+        let last = try #require(dive.samples.last)
+        #expect(last.time == Double(Self.elapsed) - 5)
+        #expect(last.depth == 5)
+        #expect(last.temperature == -2)
+        // The dive's other values are read as without the extra record.
+        #expect(dive.tempLow == 18)
+        #expect(dive.tempHigh == 24)
+        #expect(dive.computer == "Garmin Descent X10")
+    }
+
     // MARK: Device names
 
     @Test(arguments: [
@@ -637,6 +677,38 @@ struct GarminFITParserTests {
         let encoder = FITSwiftSDK.Encoder()
         encoder.write(mesgs: collector.mesgs.filter { $0.mesgNum != Profile.MesgNum.diveSummary })
         return encoder.close()
+    }
+
+    /// Adds raw FIT messages at the end of an encoded file, before its CRC, and updates the
+    /// header's data size and both CRCs. Builds messages the SDK's encoder never writes.
+    private static func appendingRawMessages(_ messages: [UInt8], to data: Data) -> Data {
+        var bytes = [UInt8](data)
+        let headerSize = Int(bytes[0])
+        bytes.removeLast(2)                       // the file CRC
+        bytes += messages
+        let dataSize = UInt32(bytes.count - headerSize)
+        bytes.replaceSubrange(4..<8, with: withUnsafeBytes(of: dataSize.littleEndian, Array.init))
+        if headerSize >= 14 {
+            bytes.replaceSubrange(12..<14, with: fitCRC(bytes[0..<12]))
+        }
+        return Data(bytes + fitCRC(bytes[...]))
+    }
+
+    /// The FIT CRC-16 (FIT protocol, "File Header" and "CRC"), low byte first.
+    private static func fitCRC(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
+        let table: [UInt16] = [
+            0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
+            0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400,
+        ]
+        var crc: UInt16 = 0
+        for byte in bytes {
+            for nibble in [byte & 0x0F, byte >> 4] {
+                let entry = table[Int(crc & 0x0F)]
+                crc = (crc >> 4) & 0x0FFF
+                crc ^= entry ^ table[Int(nibble)]
+            }
+        }
+        return [UInt8(crc & 0xFF), UInt8(crc >> 8)]
     }
 
     private final class MesgCollector: MesgListener {
