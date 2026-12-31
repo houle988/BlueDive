@@ -231,7 +231,14 @@ final class DeviceSession: @unchecked Sendable {
                                            cutoffReached: cutoffReached, useFingerprint: request.useFingerprint,
                                            hadStoredFingerprint: storedFingerprint != nil, diveCount: logCount - 1,
                                            newestFingerprint: newestFingerprint, identity: identity)
-        return try DownloadDecision.decide(facts, clockSync: clockResult).get()
+        let outcome = try DownloadDecision.decide(facts, clockSync: clockResult).get()
+        // Every decided download, successful ones included, so a diagnostic log shows whether
+        // the watermark moves: the app writes the returned one to DeviceFingerprint later, and
+        // logs that in the system log only.
+        let watermark = outcome.newestFingerprint.map { "→ " + $0.map { String(format: "%02x", $0) }.joined() } ?? "kept"
+        DiveComputerLog.shared.log("Download finished: \(outcome.kind), \(outcome.status.name), \(outcome.diveCount) dives, " +
+                                   "watermark \(watermark)", level: .info)
+        return outcome
     }
 
     /// Configuration priority: forced > stored > advertised name. When a forced or stored
@@ -324,8 +331,10 @@ final class DeviceSession: @unchecked Sendable {
                 applied = status == DC_STATUS_SUCCESS
                 DiveComputerLog.shared.log("Fingerprint \(stored.map { String(format: "%02x", $0) }.joined()) for \(serial): \(DCStatus(status).name)",
                                            level: applied ? .info : .warning)
+            } else if !request.useFingerprint {
+                DiveComputerLog.shared.log("Download all dives: no fingerprint applied for \(serial)", level: .info)
             } else {
-                DiveComputerLog.shared.log("No fingerprint for \(serial)", level: .info)
+                DiveComputerLog.shared.log("No stored fingerprint for \(serial)", level: .info)
             }
             continuation.yield(.deviceIdentified(identity, fingerprintApplied: applied))
 
