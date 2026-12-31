@@ -341,6 +341,7 @@ extension BluetoothScannerView {
         ).applyingDebugLaunchArguments()
         DiveComputerLog.shared.log("Session for \(connectedDeviceName ?? deviceName) \(deviceAddress): model \(String(describing: modelSelection))", level: .info)
         diveCountDuringDownload = 0
+        expectedDiveCount = nil
         sessionWatermark = nil
         let wasStored = DeviceStorage.shared.getStoredDevice(uuid: deviceAddress) != nil
         let handle = bleManager.startSession(request)
@@ -371,6 +372,9 @@ extension BluetoothScannerView {
         let deviceAddress = peripheral.identifier.uuidString
         let verifiesSerial = expectedSerial.map(Self.isVerifiableSerial) ?? false
         var downloaded: [DiveData] = []
+        /// Dives that could not be read: counted in the download position, since the
+        /// expected dive count includes them.
+        var skippedCount = 0
         var connected = false
         /// The serial reported by a device that is not the expected unit.
         var wrongSerial: String?
@@ -415,11 +419,16 @@ extension BluetoothScannerView {
                     // overwriting a finished state.
                     guard case .downloading = syncState, maximum > 0 else { break }
                     syncState = .downloading(current: Int(current), total: Int(maximum))
+                case .expectedDives(let count):
+                    Self.logger.info("Dives to download: \(count)")
+                    expectedDiveCount = count
                 case .dive(let dive):
                     downloaded.append(dive)
-                    diveCountDuringDownload = downloaded.count
+                    diveCountDuringDownload = downloaded.count + skippedCount
                 case .diveSkipped(let error):
                     Self.logger.warning("A dive could not be read and was skipped: \(String(describing: error))")
+                    skippedCount += 1
+                    diveCountDuringDownload = downloaded.count + skippedCount
                 case .clockSync(let result):
                     Self.logger.info("Clock sync: \(String(describing: result))")
                 case .finished(let outcome):

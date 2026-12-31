@@ -1627,6 +1627,47 @@
         }
       }
     },
+    "%@ of %@ dives downloaded" : {
+      "comment" : "VoiceOver label of the caption under the Bluetooth download bar. The first %@ is the locale-formatted number of dives downloaded so far, the second the locale-formatted number of dives this download will deliver.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ von %@ Tauchgängen heruntergeladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ dives downloaded"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ de %@ inmersiones descargadas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ plongées téléchargées sur %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ av %@ dykk lastet ned"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ van %@ duiken gedownload"
+          }
+        }
+      }
+    },
     "%@ of %@ dives exported" : {
       "comment" : "Progress label during dive export showing current and total count",
       "localizations" : {
@@ -2132,6 +2173,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: automatische detectie niet beschikbaar"
+          }
+        }
+      }
+    },
+    "%@/%@ dives downloaded" : {
+      "comment" : "Caption under the Bluetooth download bar. The first %@ is the locale-formatted number of dives downloaded so far, the second the locale-formatted number of dives this download will deliver.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@/%@ Tauchgänge heruntergeladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@/%2$@ dives downloaded"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@/%@ inmersiones descargadas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/%@ plongées téléchargées"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@/%@ dykk lastet ned"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@/%@ duiken gedownload"
           }
         }
       }

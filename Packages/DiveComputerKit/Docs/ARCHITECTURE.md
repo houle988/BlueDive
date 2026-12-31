@@ -262,6 +262,7 @@ public enum SessionEvent: Sendable {
   case connected(ComputerModel?)                                   // link and dc_device open; the model opened with, when in the catalog
   case deviceIdentified(DeviceIdentity, fingerprintApplied: Bool)  // DEVINFO; true = stored fingerprint accepted by libdivecomputer
   case progress(current: UInt32, maximum: UInt32)                  // bytes, ≥ BLETiming.progressInterval apart (plus the last)
+  case expectedDives(Int)                                          // once, before the first dive; Shearwater, Halcyon Symbios, Cressi Goa, Deepblu Cosmiq; no stopBefore (DECISIONS L23)
   case dive(DiveData)                                              // newest first, rawData and fingerprint attached
   case diveSkipped(ParseError)
   case clockSync(ClockSyncResult)

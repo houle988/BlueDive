@@ -107,6 +107,10 @@ struct BluetoothScannerView: View {
     @State var logExportFileName: String = ""
     #endif
     @State var diveCountDuringDownload: Int = 0
+    /// The number of dives this download will deliver, when the computer's family reports it
+    /// before the first dive (Shearwater, Halcyon Symbios, Cressi Goa, Deepblu Cosmiq; no date
+    /// cutoff); nil otherwise.
+    @State var expectedDiveCount: Int?
     /// The running download; cancelling it discards everything it downloaded.
     @State var sessionHandle: DeviceSessionHandle?
     /// The newest downloaded dive's fingerprint to store as the device's watermark after

@@ -90,6 +90,11 @@ public enum SessionEvent: Sendable {
     case deviceIdentified(DeviceIdentity, fingerprintApplied: Bool)
     /// Transfer progress in bytes; `maximum` may be `UInt32.max` until known.
     case progress(current: UInt32, maximum: UInt32)
+    /// The number of dives the download will deliver (parsed or skipped), sent once before
+    /// the first dive, only for the families whose backend counts them first (Shearwater,
+    /// Halcyon Symbios, Cressi Goa, Deepblu Cosmiq) and never with `stopBefore`
+    /// (Docs/DECISIONS.md L23).
+    case expectedDives(Int)
     /// One parsed dive, newest first; `number` counts from 1.
     case dive(DiveData)
     /// A dive slot whose bytes could not be parsed (skipped).

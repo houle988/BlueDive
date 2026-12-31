@@ -50,12 +50,15 @@ extension BluetoothScannerView {
                     // No caption before the first dive is read: the title already says
                     // "Downloading...".
                     if diveCountDuringDownload > 1 {
-                        let downloadedCount = diveCountDuringDownload - 1
-                        Text(verbatim: downloadedCount == 1
-                        ? NSLocalizedString("1 dive downloaded", bundle: Bundle.forAppLanguage(), comment: "A text label displayed when exactly one dive has been downloaded.")
-                        : String(format: NSLocalizedString("%lld dives downloaded", bundle: Bundle.forAppLanguage(), comment: "A text label displaying the number of dives that have been successfully downloaded."), downloadedCount))
+                        // One below the subtitle's number (the dives received), except once the
+                        // last dive the computer announced has arrived, so the caption ends on
+                        // "20/20" rather than "19/20".
+                        let lastDiveReceived = expectedDiveCount.map { diveCountDuringDownload >= $0 } ?? false
+                        let downloadedCount = lastDiveReceived ? diveCountDuringDownload : diveCountDuringDownload - 1
+                        Text(verbatim: downloadCountCaption(downloadedCount))
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .accessibilityLabel(Text(verbatim: downloadCountAccessibilityLabel(downloadedCount)))
                     }
                 }
             } else if case .importing = syncState {
@@ -67,6 +70,30 @@ extension BluetoothScannerView {
         .padding()
         .frame(maxWidth: .infinity)
         .background(.regularMaterial)
+    }
+
+    /// The caption under the download bar: the dives downloaded, out of the dives to download
+    /// when the computer reported that number (`expectedDiveCount`), else the count alone.
+    private func downloadCountCaption(_ downloadedCount: Int) -> String {
+        if let expectedDiveCount, expectedDiveCount >= downloadedCount {
+            return String(format: NSLocalizedString("%@/%@ dives downloaded", bundle: Bundle.forAppLanguage(), value: "%@/%@ dives downloaded", comment: "Caption under the Bluetooth download bar. The first %@ is the locale-formatted number of dives downloaded so far, the second the locale-formatted number of dives this download will deliver."),
+                          Double(downloadedCount).localizedString(decimals: 0),
+                          Double(expectedDiveCount).localizedString(decimals: 0))
+        }
+        return downloadedCount == 1
+            ? NSLocalizedString("1 dive downloaded", bundle: Bundle.forAppLanguage(), comment: "A text label displayed when exactly one dive has been downloaded.")
+            : String(format: NSLocalizedString("%lld dives downloaded", bundle: Bundle.forAppLanguage(), comment: "A text label displaying the number of dives that have been successfully downloaded."), downloadedCount)
+    }
+
+    /// What VoiceOver reads for the caption: "66 of 84 dives downloaded" rather than the
+    /// slash of the visible "66/84".
+    private func downloadCountAccessibilityLabel(_ downloadedCount: Int) -> String {
+        if let expectedDiveCount, expectedDiveCount >= downloadedCount {
+            return String(format: NSLocalizedString("%@ of %@ dives downloaded", bundle: Bundle.forAppLanguage(), value: "%@ of %@ dives downloaded", comment: "VoiceOver label of the caption under the Bluetooth download bar. The first %@ is the locale-formatted number of dives downloaded so far, the second the locale-formatted number of dives this download will deliver."),
+                          Double(downloadedCount).localizedString(decimals: 0),
+                          Double(expectedDiveCount).localizedString(decimals: 0))
+        }
+        return downloadCountCaption(downloadedCount)
     }
 
     /// The state's icon shown before the header title.

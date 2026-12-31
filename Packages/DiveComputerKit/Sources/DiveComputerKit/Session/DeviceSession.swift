@@ -32,6 +32,10 @@ final class DeviceSession: @unchecked Sendable {
     private var identity: DeviceIdentity?
     private var storedFingerprint: Data?
     private var lastProgress = Date.distantPast
+    /// Every progress event, for the dive count of the families whose backend sets it.
+    private var expectedDiveCount = ExpectedDiveCount()
+    /// The first dive reached the callback: the dive count was sent (or not available).
+    private var expectedDivesChecked = false
     #if DEBUG
     /// `SessionRequest.simulatedTimeoutAfterDives` stopped the download.
     private var simulatedTimeoutReached = false
@@ -340,6 +344,7 @@ final class DeviceSession: @unchecked Sendable {
 
         case DC_EVENT_PROGRESS:
             let progress = data.load(as: dc_event_progress_t.self)
+            expectedDiveCount.record(current: progress.current, maximum: progress.maximum)
             let now = Date()
             if now.timeIntervalSince(lastProgress) >= BLETiming.progressInterval || progress.current == progress.maximum {
                 lastProgress = now
@@ -364,6 +369,7 @@ final class DeviceSession: @unchecked Sendable {
             return 0
         }
         guard let pair = openedPair else { return 0 }
+        reportExpectedDives(family: pair.family)
 
         let dive: DiveData
         do {
@@ -395,6 +401,25 @@ final class DeviceSession: @unchecked Sendable {
         }
         #endif
         return 1
+    }
+
+    /// Sends the number of dives the download will deliver, once, before its first dive
+    /// (Docs/DECISIONS.md L23). Not with a date cutoff: the backend counts every dive since
+    /// the fingerprint, including those older than the cutoff, which are never delivered.
+    private func reportExpectedDives(family: DeviceFamily) {
+        guard !expectedDivesChecked else { return }
+        expectedDivesChecked = true
+        guard ExpectedDiveCount.rule(for: family) != nil else { return }
+        guard request.stopBefore == nil else {
+            DiveComputerLog.shared.log("Dives to download: not shown (date cutoff)", level: .info)
+            return
+        }
+        guard let count = expectedDiveCount.count(for: family), count > 0 else {
+            DiveComputerLog.shared.log("Dives to download: not read from the progress values", level: .warning)
+            return
+        }
+        DiveComputerLog.shared.log("Dives to download: \(count)", level: .info)
+        continuation.yield(.expectedDives(count))
     }
 
     /// Parses with the model the device reports, falling back to the opened descriptor's
