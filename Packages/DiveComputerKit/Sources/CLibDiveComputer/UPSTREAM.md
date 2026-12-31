@@ -66,7 +66,17 @@ One file differs from upstream: the temporary local patch below.
 
 ### Local patch: Halcyon Symbios download retries (2026-12-31)
 
-**Owner decision, an exception to "copy, never patch" (sync procedure step 2) until upstream has a fix.** `src/halcyon_symbios.c` carries the libdivecomputer maintainer's Halcyon Symbios test patches of December 2026, unchanged (their comments included, some of them stale: "Send a NAK", "Failed to send the NAK.", "3000ms"), plus a modification notice under the licence header (LGPL-2.1 §2(b)). The patch alone, without the notice, is `../../Docs/patches/halcyon_symbios-stall.patch` (repository paths: apply it from the repository root with `git apply`). Why, and the device tests: `Docs/DECISIONS.md` L17. What it changes:
+**Owner decision, an exception to "copy, never patch" (sync procedure step 2) until upstream has a fix.** `src/halcyon_symbios.c` carries the libdivecomputer maintainer's Halcyon Symbios test patches of December 2026, unchanged (their comments included, some of them stale: "Send a NAK", "Failed to send the NAK.", "3000ms"), plus a modification notice under the licence header (LGPL-2.1 §2(b)), which a re-applied patch gets again, word for word:
+
+```c
+/*
+ * Modified for BlueDive on 2026-12-31: the libdivecomputer maintainer's Halcyon
+ * Symbios test patches (download retries), applied locally until upstream has a
+ * fix. See UPSTREAM.md ("Local patch") and Docs/patches/halcyon_symbios-stall.patch.
+ */
+```
+
+The patch alone, without the notice, is `../../Docs/patches/halcyon_symbios-stall.patch` (repository paths: apply it from the repository root with `git apply`). Why, and the device tests: `Docs/DECISIONS.md` L17. What it changes:
 
 - the read timeout is 2000 ms instead of 3000 ms (`dc_iostream_set_timeout` in `device_open`), for **every** read, command replies included; `MAXRETRIES` is 10 instead of 3 (per block, so a device that stops answering fails after about 22 s instead of 3 s);
 - in the block receive loop, a read timeout is retried instead of ending the download, and answered with an **ACK** (a protocol error still gets a NAK); the device's own `ERR_TIMEOUT` NAK ends the download at once ("Transfer is terminated by the dive computer.");
@@ -75,7 +85,7 @@ One file differs from upstream: the temporary local patch below.
 
 **Status codes.** Before the patch, a Symbios that stopped answering ended the download with `DC_STATUS_TIMEOUT`. With it, the transfer ended by the device, a missed block and retries ending on a protocol error end with `DC_STATUS_PROTOCOL`, which `DownloadDecision` decides as a timeout for this family (`protocolErrorAsTimeoutFamilies`, L17), so a partial download never moves the watermark.
 
-**At the next sync** (step 2 replaces this file with upstream's): if upstream has this fix, copy it as usual, delete the patch file and this section, check how upstream's driver ends a lost link (remove `.halcyonSymbios` from `DownloadDecision.protocolErrorAsTimeoutFamilies` if it ends with a timeout again), and update L17; if upstream has another Symbios fix, take upstream's, device-test it and do the same; if upstream has none, re-apply the patch (`git apply Packages/DiveComputerKit/Docs/patches/halcyon_symbios-stall.patch`, then the modification notice) and check it with a device test, or else set `BLETiming.halcyonSymbiosSettle` back to 12 and remove `.halcyonSymbios` from `DownloadDecision.protocolErrorAsTimeoutFamilies` (without the patch and the wait, every Symbios download longer than about 10 s fails).
+**At the next sync** (step 2 replaces this file with upstream's): if upstream has this fix, copy it as usual, delete the patch file and this section, check how upstream's driver ends a lost link (remove `.halcyonSymbios` from `DownloadDecision.protocolErrorAsTimeoutFamilies` if it ends with a timeout again), and update L17; if upstream has another Symbios fix, take upstream's, device-test it and do the same; if upstream has none, re-apply the patch (`git apply Packages/DiveComputerKit/Docs/patches/halcyon_symbios-stall.patch`, then the modification notice) and check it with a device test, or else bring the 12 s wait back (revert the commit that removed it ("refactor: remove the Halcyon Symbios settle wait", 2026-12-31; the newest commit `git log -S halcyonSymbiosSettle -- Packages/DiveComputerKit/Sources/DiveComputerKit/Transport/BLETiming.swift` lists), which restores the wait, its progress bar and its translated subtitle (on a conflict in `Localizable.xcstrings`, take the current catalog, build, then re-apply the subtitle's translations with `Scripts/xcstrings.py`; on a conflict in the docs, keep the current text and update L17, `UPSTREAM.md` and `ARCHITECTURE.md` by hand, since the reverted text says the wait is 0), then set `BLETiming.halcyonSymbiosSettle` back to 12) and remove `.halcyonSymbios` from `DownloadDecision.protocolErrorAsTimeoutFamilies` (without the patch and the wait, every Symbios download longer than about 10 s fails).
 
 ## Files not copied / excluded
 

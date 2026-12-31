@@ -71,9 +71,6 @@ public struct DeviceIdentity: Sendable, Equatable {
 
 public enum ConnectStep: Sendable, Equatable {
     case connecting
-    /// The link is up but the device needs time before the first command (Halcyon Symbios,
-    /// `BLETiming.halcyonSymbiosSettle`, `DECISIONS.md` L17); the session waits until `until`.
-    case preparingDevice(until: Date)
     case openingDevice(attempt: Int)
 }
 

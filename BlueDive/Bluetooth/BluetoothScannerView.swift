@@ -90,9 +90,6 @@ struct BluetoothScannerView: View {
         syncState.isActive || (weatherFetchStatus?.isRunning ?? false)
     }
     @State var connectedDeviceName: String?
-    /// While connecting: the wait a dive computer needs before its first command (Halcyon
-    /// Symbios), shown as a filling bar; nil when there is none.
-    @State var devicePreparingInterval: ClosedRange<Date>?
     @State var downloadAllDives: Bool = false
     @AppStorage("filterUnusedTanks") var filterUnusedTanks: Bool = UserPreferences.Defaults.filterUnusedTanks
     /// Tanks of the new dives filled from the tank templates by the last import (sync results).

@@ -32,14 +32,6 @@ enum BLETiming {
     /// `dc_device_open` attempts on the same link, with a pause before attempts 2…5.
     static let openAttempts = 5
     static let openRetryDelay: TimeInterval = 3
-    /// Halcyon Symbios: wait after the link comes up before the first command (0: none).
-    /// About 10 s after connecting, the device can drop the ACK of a block. From 2026-12-04
-    /// the wait was 12 s, so every download started after that moment. It is 0 since the
-    /// temporary local patch of `halcyon_symbios.c` (the maintainer's test patches, pending
-    /// upstream), which answers the read timeout with an ACK: a lost ACK then costs about
-    /// 2 s (device-tested 2026-12-30/31). Set it back to 12 if a libdivecomputer sync drops
-    /// that patch without an upstream equivalent (`DECISIONS.md` L17, `UPSTREAM.md`).
-    static let halcyonSymbiosSettle: TimeInterval = 0
     /// After `dc_device_close`, letting the protocol exit command reach the device before
     /// the link is cut (Shearwater otherwise stays on "Sending Dive").
     static let closeFlush: TimeInterval = 0.5

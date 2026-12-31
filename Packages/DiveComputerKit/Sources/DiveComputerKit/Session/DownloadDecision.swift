@@ -19,9 +19,10 @@ enum DownloadDecision {
     /// Families whose driver ends a lost link with a protocol error rather than a timeout:
     /// Halcyon Symbios, with the temporary local patch of `halcyon_symbios.c` (`UPSTREAM.md`
     /// "Local patch"), ends a transfer the device stopped, a missed block or retries that end
-    /// on a protocol error (a NAK, an unexpected command byte, a bad checksum) with `DC_STATUS_PROTOCOL`. Its protocol error is decided as a timeout: after
-    /// some dives, a partial sync that never moves the watermark; with none, a failure (never
-    /// "no new dives"). Remove the family with the local patch (`DECISIONS.md` L17).
+    /// on a protocol error (a NAK, an unexpected command byte, a bad checksum) with
+    /// `DC_STATUS_PROTOCOL`. Its protocol error is decided as a timeout: after some dives, a
+    /// partial sync that never moves the watermark; with none, a failure (never "no new
+    /// dives"). Remove the family with the local patch (`DECISIONS.md` L17).
     static let protocolErrorAsTimeoutFamilies: Set<DeviceFamily> = [.halcyonSymbios]
 
     /// The outcome, or the error to report. A protocol error is a success when it
