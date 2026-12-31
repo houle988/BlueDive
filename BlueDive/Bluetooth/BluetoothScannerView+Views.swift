@@ -82,7 +82,7 @@ extension BluetoothScannerView {
         }
         return downloadedCount == 1
             ? NSLocalizedString("1 dive downloaded", bundle: Bundle.forAppLanguage(), comment: "A text label displayed when exactly one dive has been downloaded.")
-            : String(format: NSLocalizedString("%lld dives downloaded", bundle: Bundle.forAppLanguage(), comment: "A text label displaying the number of dives that have been successfully downloaded."), downloadedCount)
+            : String(format: NSLocalizedString("%@ dives downloaded", bundle: Bundle.forAppLanguage(), value: "%@ dives downloaded", comment: "A text label displaying the number of dives that have been successfully downloaded. %@ is the locale-formatted number of dives (2 or more)."), Double(downloadedCount).localizedString(decimals: 0))
     }
 
     /// What VoiceOver reads for the caption: "66 of 84 dives downloaded" rather than the
@@ -1191,7 +1191,7 @@ extension BluetoothScannerView {
             return NSLocalizedString("Establishing connection...", bundle: bundle, comment: "Subtitle shown while connecting to a Bluetooth dive computer")
         case .downloading:
             if diveCountDuringDownload > 0 {
-                return String(format: NSLocalizedString("Downloading dive %lld...", bundle: bundle, comment: "Subtitle showing the current dive being downloaded. %lld is the dive number."), diveCountDuringDownload)
+                return String(format: NSLocalizedString("Downloading dive %@...", bundle: bundle, value: "Downloading dive %@...", comment: "Subtitle showing the current dive being downloaded. %@ is the locale-formatted dive number."), Double(diveCountDuringDownload).localizedString(decimals: 0))
             }
             return NSLocalizedString("Reading dive computer...", bundle: bundle, comment: "Subtitle shown while reading data from a dive computer")
         case .importing:

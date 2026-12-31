@@ -1243,6 +1243,41 @@
         }
       }
     },
+    "%@ dives downloaded" : {
+      "comment" : "A text label displaying the number of dives that have been successfully downloaded. %@ is the locale-formatted number of dives (2 or more).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ Tauchgänge heruntergeladen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ inmersiones descargadas"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ plongées téléchargées"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ dykk lastet ned"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%@ duiken gedownload"
+          }
+        }
+      }
+    },
     "%@ dives imported from MacDive. Add your MacDive export first for their exact time." : {
       "comment" : "MacDive Export card in Settings → Data Management → Older Dive Times. %@ is the locale-formatted number of dives to review imported from MacDive.",
       "localizations" : {
@@ -1651,7 +1686,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ plongées téléchargées sur %@"
+            "value" : "Plongées téléchargées : %@ sur %@"
           }
         },
         "nb" : {
@@ -3118,47 +3153,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "%lld dives downloaded" : {
-      "comment" : "A text label displaying the number of dives that have been successfully downloaded.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Tauchgänge heruntergeladen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld dives downloaded"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld inmersiones descargadas"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld plongées téléchargées"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld dykk lastet ned"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld duiklogs gedownload"
           }
         }
       }
@@ -29466,43 +29460,37 @@
         }
       }
     },
-    "Downloading dive %lld..." : {
-      "comment" : "Subtitle showing the current dive being downloaded. %lld is the dive number.",
+    "Downloading dive %@..." : {
+      "comment" : "Subtitle showing the current dive being downloaded. %@ is the locale-formatted dive number.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tauchgang %lld wird heruntergeladen..."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Downloading dive %lld..."
+            "state" : "needs_review",
+            "value" : "Tauchgang %@ wird heruntergeladen..."
           }
         },
         "es" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descargando inmersión %lld..."
+            "state" : "needs_review",
+            "value" : "Descargando inmersión %@..."
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Téléchargement de la plongée %lld…"
+            "value" : "Téléchargement de la plongée %@…"
           }
         },
         "nb" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laster ned dykk %lld …"
+            "state" : "needs_review",
+            "value" : "Laster ned dykk %@ …"
           }
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Duik %lld downloaden…"
+            "state" : "needs_review",
+            "value" : "Duik %@ downloaden…"
           }
         }
       }
