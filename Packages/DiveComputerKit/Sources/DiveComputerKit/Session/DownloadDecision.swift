@@ -16,19 +16,35 @@ enum DownloadDecision {
         var identity: DeviceIdentity?
     }
 
+    /// Families whose driver ends a lost link with a protocol error rather than a timeout:
+    /// Halcyon Symbios, with the temporary local patch of `halcyon_symbios.c` (`UPSTREAM.md`
+    /// "Local patch"), ends a transfer the device stopped, a missed block or retries that end
+    /// on a protocol error (a NAK, an unexpected command byte, a bad checksum) with `DC_STATUS_PROTOCOL`. Its protocol error is decided as a timeout: after
+    /// some dives, a partial sync that never moves the watermark; with none, a failure (never
+    /// "no new dives"). Remove the family with the local patch (`DECISIONS.md` L17).
+    static let protocolErrorAsTimeoutFamilies: Set<DeviceFamily> = [.halcyonSymbios]
+
     /// The outcome, or the error to report. A protocol error is a success when it
     /// happened after the cutoff, the fingerprint match or some dives (partial sync); a
-    /// timeout after some dives is a partial sync with no watermark.
+    /// timeout after some dives is a partial sync with no watermark. A protocol error of a
+    /// family in `protocolErrorAsTimeoutFamilies` is decided as a timeout, except after the
+    /// cutoff or the fingerprint match (every new dive has then arrived).
     /// `clockSync` is carried into the outcome unchanged (nil when the clock was not set).
     static func decide(_ f: Facts, clockSync: ClockSyncResult? = nil) -> Result<DownloadOutcome, SessionError> {
         var partial = false
         let save: Bool
+        let protocolErrorIsTimeout = f.identity.map { protocolErrorAsTimeoutFamilies.contains($0.family) } ?? false
         switch f.status {
         case .success:
             save = f.hasNewDives || (f.cutoffReached && f.useFingerprint)
         case .protocolError where f.cutoffReached:
             save = f.hasNewDives || f.useFingerprint
         case .protocolError where f.fingerprintMatched:
+            save = false
+        case .protocolError where f.hasNewDives && protocolErrorIsTimeout:
+            // A lost link, not a bad dive (Halcyon Symbios with the local driver patch): decided
+            // as the timeout below, so the dives that did not arrive are tried again.
+            partial = true
             save = false
         case .protocolError where f.hasNewDives:
             partial = true
@@ -39,7 +55,7 @@ enum DownloadDecision {
             // not arrive (backends deliver newest first). The next download tries them again.
             partial = true
             save = false
-        case .protocolError where f.hadStoredFingerprint:
+        case .protocolError where f.hadStoredFingerprint && !protocolErrorIsTimeout:
             save = false
         case .cancelled:
             return .failure(.cancelled)

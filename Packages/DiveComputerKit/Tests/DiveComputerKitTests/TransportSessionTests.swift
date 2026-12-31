@@ -477,6 +477,34 @@ struct DownloadDecisionTests {
         #expect(partial.kind == .partial && partial.newestFingerprint == nil && partial.diveCount == 3)
     }
 
+    /// Halcyon Symbios with the local driver patch ends a lost link with a protocol error:
+    /// decided as a timeout (DECISIONS.md L17, UPSTREAM.md "Local patch").
+    @Test func symbiosProtocolErrorIsDecidedAsTimeout() throws {
+        let symbios = DeviceIdentity(family: .halcyonSymbios, descriptorModel: 1, hardwareModel: 7,
+                                     firmware: 0, serial: "8a7b6c5d", libraryName: "Halcyon Symbios HUD")
+        func symbiosFacts(_ status: DCStatus, new: Bool = false, matched: Bool = false, cutoff: Bool = false,
+                          stored: Bool = false) -> F {
+            var f = facts(status, new: new, matched: matched, cutoff: cutoff, stored: stored)
+            f.identity = symbios
+            return f
+        }
+        // After some dives: partial, the watermark stays (as a timeout), with or without a stored one.
+        let partial = try DownloadDecision.decide(symbiosFacts(.protocolError, new: true, stored: true)).get()
+        #expect(partial.kind == .partial && partial.newestFingerprint == nil && partial.diveCount == 3)
+        let first = try DownloadDecision.decide(symbiosFacts(.protocolError, new: true)).get()
+        #expect(first.kind == .partial && first.newestFingerprint == nil)
+        // No dive yet: a failure, never "no new dives".
+        #expect(throws: SessionError.downloadFailed(.protocolError)) {
+            try DownloadDecision.decide(symbiosFacts(.protocolError, stored: true)).get()
+        }
+        // After the fingerprint match or the cutoff every new dive has arrived: unchanged.
+        #expect(try DownloadDecision.decide(symbiosFacts(.protocolError, matched: true, stored: true)).get().kind == .noNewDives)
+        let cutoff = try DownloadDecision.decide(symbiosFacts(.protocolError, new: true, cutoff: true)).get()
+        #expect(cutoff.kind == .completed && cutoff.newestFingerprint == fp)
+        // Other families keep the protocol-error rows.
+        #expect(try DownloadDecision.decide(facts(.protocolError, new: true)).get().newestFingerprint == fp)
+    }
+
     @Test func failures() {
         #expect(throws: SessionError.downloadFailed(.timeout)) { try DownloadDecision.decide(facts(.timeout)).get() }
         #expect(throws: SessionError.cancelled) { try DownloadDecision.decide(facts(.cancelled)).get() }
