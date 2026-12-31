@@ -1686,7 +1686,7 @@
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plongées téléchargées : %@ sur %@"
+            "value" : "%@ de %@ plongées téléchargées"
           }
         },
         "nb" : {
