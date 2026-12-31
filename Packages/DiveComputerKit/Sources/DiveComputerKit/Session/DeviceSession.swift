@@ -262,7 +262,7 @@ final class DeviceSession: @unchecked Sendable {
     private func open(_ pair: (family: DeviceFamily, model: UInt32), context: OpaquePointer?,
                       stream: DCIOStream) -> DCStatus {
         var last = DCStatus.unsupported
-        if pair.family == .halcyonSymbios {
+        if pair.family == .halcyonSymbios, BLETiming.halcyonSymbiosSettle > 0 {
             DiveComputerLog.shared.log("Halcyon Symbios: waiting \(Int(BLETiming.halcyonSymbiosSettle)) s after connecting before the first command", level: .info)
             continuation.yield(.connecting(.preparingDevice(until: Date().addingTimeInterval(BLETiming.halcyonSymbiosSettle))))
             link.sleep(milliseconds: UInt32(BLETiming.halcyonSymbiosSettle * 1000))

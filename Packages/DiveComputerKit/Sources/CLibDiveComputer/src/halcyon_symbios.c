@@ -19,6 +19,12 @@
  * MA 02110-1301 USA
  */
 
+/*
+ * Modified for BlueDive on 2026-12-31: the libdivecomputer maintainer's Halcyon
+ * Symbios test patches (download retries), applied locally until upstream has a
+ * fix. See UPSTREAM.md ("Local patch") and Docs/patches/halcyon_symbios-stall.patch.
+ */
+
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -53,7 +59,7 @@
 #define ACK 0x06
 #define NAK 0x15
 
-#define MAXRETRIES 3
+#define MAXRETRIES 10
 
 #define MAXPACKET 256
 
@@ -294,10 +300,16 @@ halcyon_symbios_download (halcyon_symbios_device_t *device, dc_event_progress_t 
 		unsigned int len = 0;
 		unsigned char payload[2 + SZ_BLOCK] = {0};
 		unsigned int nretries = 0;
-		while ((status = halcyon_symbios_recv (device, block, payload, sizeof(payload), &len, NULL)) != DC_STATUS_SUCCESS) {
+		while ((status = halcyon_symbios_recv (device, block, payload, sizeof(payload), &len, &errcode)) != DC_STATUS_SUCCESS) {
 			// Abort if the error is fatal.
-			if (status != DC_STATUS_PROTOCOL) {
+			if (status != DC_STATUS_PROTOCOL && status != DC_STATUS_TIMEOUT) {
 				ERROR (abstract->context, "Failed to receive the answer.");
+				goto error_exit;
+			}
+
+			// Abort if the transfer is terminated by the dive computer.
+			if (errcode == (ERR_TIMEOUT | ERR_BASE)) {
+				ERROR (abstract->context, "Transfer is terminated by the dive computer.");
 				goto error_exit;
 			}
 
@@ -308,7 +320,8 @@ halcyon_symbios_download (halcyon_symbios_device_t *device, dc_event_progress_t 
 			}
 
 			// Send a NAK to request a re-transmission.
-			status = halcyon_symbios_send (device, NAK, NULL, 0);
+			unsigned char response = status == DC_STATUS_TIMEOUT ? ACK : NAK;
+			status = halcyon_symbios_send (device, response, NULL, 0);
 			if (status != DC_STATUS_SUCCESS) {
 				ERROR (abstract->context, "Failed to send the NAK.");
 				goto error_exit;
@@ -325,29 +338,27 @@ halcyon_symbios_download (halcyon_symbios_device_t *device, dc_event_progress_t 
 		// Verify the sequence number.
 		unsigned int id = array_uint16_le (payload);
 		unsigned int seqnum = id & 0x7FFF;
-		if (seqnum != counter) {
-			ERROR (abstract->context, "Unexpected block sequence number (%04x %04x).", seqnum, counter);
-			status = DC_STATUS_PROTOCOL;
-			goto error_exit;
-		}
+		if (seqnum == counter) {
+			// Append the payload data to the output buffer.
+			if (!dc_buffer_append (buffer, payload + 2, len - 2)) {
+				ERROR (abstract->context, "Failed to allocate memory.");
+				status = DC_STATUS_NOMEMORY;
+				goto error_exit;
+			}
 
-		// Append the payload data to the output buffer.
-		if (!dc_buffer_append (buffer, payload + 2, len - 2)) {
-			ERROR (abstract->context, "Failed to allocate memory.");
-			status = DC_STATUS_NOMEMORY;
-			goto error_exit;
-		}
+			nbytes += len - 2;
+			counter += 1;
+			counter &= 0x7FFF;
 
-		nbytes += len - 2;
-		counter += 1;
-		counter &= 0x7FFF;
-
-		// Update and emit a progress event.
-		if (progress) {
-			// Limit the progress events to the announced length.
-			unsigned int n = nbytes > length ? length : nbytes;
-			progress->current = initial + STEP(n, length);
-			device_event_emit (abstract, DC_EVENT_PROGRESS, progress);
+			// Update and emit a progress event.
+			if (progress) {
+				// Limit the progress events to the announced length.
+				unsigned int n = nbytes > length ? length : nbytes;
+				progress->current = initial + STEP(n, length);
+				device_event_emit (abstract, DC_EVENT_PROGRESS, progress);
+			}
+		} else {
+			WARNING (abstract->context, "Unexpected block sequence number (%04x %04x).", seqnum, counter);
 		}
 
 		// Send an ACK to request the next block or finalize the download.
@@ -397,7 +408,7 @@ halcyon_symbios_device_open (dc_device_t **out, dc_context_t *context, dc_iostre
 	memset(device->fingerprint, 0, sizeof(device->fingerprint));
 
 	// Set the timeout for receiving data (3000ms).
-	status = dc_iostream_set_timeout (device->iostream, 3000);
+	status = dc_iostream_set_timeout (device->iostream, 2000);
 	if (status != DC_STATUS_SUCCESS) {
 		ERROR (context, "Failed to set the timeout.");
 		goto error_free;

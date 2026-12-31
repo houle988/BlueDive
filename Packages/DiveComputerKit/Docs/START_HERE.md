@@ -5,7 +5,7 @@ For a session with no prior context. Written 2026-11-19; the code is the truth w
 ## Current state
 
 - **Post-cutover.** DiveComputerKit replaced LibDCSwift in BlueDive on 2026-11-06 (`786a2ce` "feat: replace LibDCSwift with the in-house DiveComputerKit package", `4c04b03` docs/licence), hardened on 2026-11-07 (`48e03d9`). The app links no LibDCSwift code or package.
-- **libdivecomputer** is upstream `285bc70` (2026-12-30), version 0.10.0, copied unchanged with no local C patches (synced 2026-12-30; `../Sources/CLibDiveComputer/UPSTREAM.md`).
+- **libdivecomputer** is upstream `285bc70` (2026-12-30), version 0.10.0, copied unchanged (synced 2026-12-30; `../Sources/CLibDiveComputer/UPSTREAM.md`) except one temporary local C patch since 2026-12-31: `src/halcyon_symbios.c` carries the maintainer's Halcyon Symbios test patches (`UPSTREAM.md` "Local patch", `DECISIONS.md` L17), which the next sync must re-apply or drop.
 - **Latest transport change:** `purge` discards unread input once the device is quiet (`d09f8a3`, 2026-11-14; `DECISIONS.md` L5). Revert rule in `TESTING.md`, "Reading a BLE diagnostic log".
 - **Parity:** all eight golden sets pass (re-run 2026-12-18, `GOLDEN_FORMAT.md`); the mapper tests pass at the `2f47aea` sync (their comparison with the former LibDCSwift version was removed on 2026-12-05; the mapper tests are `DiveImportMapperTests` and `DiveImportMapperFixtureTests`).
 - **Not built from the plan:** trace replay, `BluetoothSyncController`, the sync script, the parser log context (`ARCHITECTURE.md`, "As built").
