@@ -115,6 +115,8 @@ struct AboutView: View {
                             ContributorRow(name: "Lionel Prost", role: "Testing and ideas for new features")
                             Divider().opacity(0.3)
                             ContributorRow(name: "Eduard Lopez", role: "Spanish Translation")
+                            Divider().opacity(0.3)
+                            ContributorRow(name: "arterio66", role: "Italian Translation")
                         }
                         .padding()
                         .sectionCardBackground()

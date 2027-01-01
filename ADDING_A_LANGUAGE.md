@@ -1,6 +1,6 @@
 # Adding a New App Language
 
-A complete checklist for adding an in-app language to BlueDive, built from the Dutch (`b4e03c5`), Norwegian Bokmål (`71ff056`) and Spanish additions. Follow it in order; every step names the file and symbol to change. The general localization rules (`NSLocalizedString` with `Bundle.forAppLanguage()`, never editing `Localizable.xcstrings` by hand, `needs_review` for non-French languages) are in `CLAUDE.md` → "Language & Localisation" and apply throughout.
+A complete checklist for adding an in-app language to BlueDive, built from the Dutch (`b4e03c5`), Norwegian Bokmål (`71ff056`), Spanish and Italian additions. Follow it in order; every step names the file and symbol to change. The general localization rules (`NSLocalizedString` with `Bundle.forAppLanguage()`, never editing `Localizable.xcstrings` by hand, `needs_review` for non-French languages) are in `CLAUDE.md` → "Language & Localisation" and apply throughout.
 
 Throughout this guide, `xx` stands for the new language code (e.g. `it`, `pt`, `sv`) and "Endonym" for the language's own name (e.g. "Italiano").
 
@@ -12,10 +12,10 @@ Throughout this guide, `xx` stands for the new language code (e.g. `it`, `pt`, `
 
 | Question | Why it matters | What we chose before |
 |---|---|---|
-| Language code: plain (`es`) or regional (`pt-BR`)? | One localization serves every regional variant that falls back to it (es-MX and es-419 devices resolve to `es`); a regional one leaves the others in English. `AppLanguage.effective` matches languages by language code only, so a second variant of a language already shipped (e.g. `pt-PT` beside `pt-BR`) also needs `effective` changed to compare full identifiers (see its doc comment). | `nl`, `nb`, `es` (neutral Spanish for Spain and Latin America). Prefer one neutral code. |
-| Review state | `Scripts/xcstrings.py` writes `needs_review` for every language in `REVIEW`. | Every language except `fr-CA` is `needs_review` until a native speaker signs off. |
-| Hour / day abbreviations in compact durations ("1h 05m", "2d 3h") | Some languages do not use "h" for hours. | Dutch "u", Norwegian "t", French "j" for days; Spanish keeps "h". |
-| Register and quotes | Consistency across ~1 750 strings. | "du"/"tú" informal forms; `«»` for French, Norwegian, Spanish; `„“` for German. |
+| Language code: plain (`es`) or regional (`pt-BR`)? | One localization serves every regional variant that falls back to it (es-MX and es-419 devices resolve to `es`); a regional one leaves the others in English. `AppLanguage.effective` matches languages by language code only, so a second variant of a language already shipped (e.g. `pt-PT` beside `pt-BR`) also needs `effective` changed to compare full identifiers (see its doc comment). | `nl`, `nb`, `es` (neutral Spanish for Spain and Latin America), `it` (standard Italian). Prefer one neutral code. |
+| Review state | `Scripts/xcstrings.py` writes `needs_review` for every language in `REVIEW`. | Every language except `fr-CA` is `needs_review` until a native speaker signs off. Italian shipped `translated`: its contributor's native reviewer signed off, and the corrections made when it was merged were kept `translated` (maintainer decision, see `CLAUDE.md`); other new or changed `it` keys are `needs_review`. |
+| Hour / day abbreviations in compact durations ("1h 05m", "2d 3h") | Some languages do not use "h" for hours. | Hours: Dutch "u", Norwegian "t", others "h". Days: French "j", Italian "g", others "d". Minutes: Spanish and Italian "min", others "m". |
+| Register and quotes | Consistency across ~2 500 strings. | "du"/"tú"/"tu" informal forms; `«»` for French, Italian, Norwegian, Spanish; `„“` for German. |
 | Script and direction | This guide assumes a left-to-right language written with spaces between words. A right-to-left language (Arabic, Hebrew) needs a separate review of every layout, and a language without spaces (Japanese, Chinese) breaks the word-based name hint read in a photo's title or caption (`commonNameHint`; a keyword's common name is taken whole). | Only left-to-right, space-separated languages so far. |
 | Commits | One commit per language. | Commit the previous language before starting the next — shared files (catalogs, `SettingsView`, the caption, docs) cannot be split afterwards. |
 
@@ -26,7 +26,7 @@ Throughout this guide, `xx` stands for the new language code (e.g. `it`, `pt`, `
 1. **Known regions** — `BlueDive.xcodeproj/project.pbxproj`, `knownRegions` list: add `xx` (done in Xcode: Project → Info → Localizations → +). Until the catalogs have `xx` values no `xx.lproj` is built, so adding it early is harmless.
 2. **`Scripts/xcstrings.py`**:
    - `LANGS` — append `"xx"` (this makes `missing`/`check` require it and adds a `--xx` option to `set`).
-   - `REVIEW` — add `"xx"` (always `needs_review`).
+   - `REVIEW` — add `"xx"` (the script always writes `needs_review`; only a native reviewer's sign-off promotes entries to `translated`, as for Italian).
    - Update the docstring (usage lines and "Rules baked in").
 3. Run `python3 Scripts/xcstrings.py missing` — every key should now be listed as missing `xx` only.
 
@@ -37,7 +37,7 @@ Throughout this guide, `xx` stands for the new language code (e.g. `it`, `pt`, `
 | 1 | `BlueDive/SettingsView/SettingsView.swift` → `enum AppLanguage` | Add `case xxName = "xx"`; in `displayName` return the endonym (plain string, not localized — language names are shown in their own language); in `locale` return `Locale(identifier: "xx")`. `effective` and the picker need nothing (`allCases`). |
 | 2 | `BlueDive/SettingsView/AppearanceSettingsView.swift` → the two "Choose System to use your device's language … or override with English, Français, …" captions (macOS and iOS) | Append the endonym to the list in **both** strings. This creates two new keys: translate them into **every** language (derive from the old translations by inserting the endonym) and remove the two old keys, which Xcode marks stale, with `python3 Scripts/xcstrings.py remove "<old key>"`. |
 | 3 | `BlueDiveWidgetExtension/BlueDiveWidgetExtension.swift` → `AddDiveProvider.currentLocale()` | Add `case "xx": return Locale(identifier: "xx")`. Without it the widget follows the system language. |
-| 4 | Compact hour/day letters (only if the language does not use "h"/"d") | `Dive.displaySurfaceInterval` (`Models/Dive.swift`) and `DiveSummary.displaySurfaceInterval` (`Data & Sync/DiveSummary.swift`): add a `case "xx":` rewriting `(\d+)h\b` (and/or the day) for display only — stored values never change. `StatisticsView` → the `hourSuffix` switch (and `daySuffix`, today a French-only ternary on `isFrench` — turn it into a switch if the day letter changes). The `"%dh %02dm"` and `"%dh %02dm %02ds"` keys of the main catalog and the widget's `"%@ h"` and `"%@ h %@ min"` keys get the letter in the translation. Update the doc comment on `Dive.displaySurfaceInterval`. |
+| 4 | Compact hour/day/minute letters (only if the language does not use "h"/"d"/"m") | `Dive.displaySurfaceInterval` (`Models/Dive.swift`) and `DiveSummary.displaySurfaceInterval` (`Data & Sync/DiveSummary.swift`): add a `case "xx":` rewriting `(\d+)h\b` (and/or the day) for display only — stored values never change. `StatisticsView` → the `hourSuffix` switch (and the `daySuffix` switch if the day letter changes: French "j", Italian "g"; and `minuteSuffix` if minutes are not "m": Spanish and Italian "min"). The `"%dh %02dm"` and `"%dh %02dm %02ds"` keys of the main catalog and the widget's `"%@ h"` and `"%@ h %@ min"` keys get the letter in the translation. Update the doc comment on `Dive.displaySurfaceInterval`. |
 | 5 | `BlueDive/Marine Life/SpeciesPhotoMatching.swift` → `commonNameHint(before:)` | Add the language's indefinite/definite articles in its `switch language` (the app's language, resolved once per batch in `SpeciesPhotoMatcher.proposals`). They apply **only** when the app is in that language, and only to a photo's title or caption: a keyword such as "Common name (Scientific name)" is a label, and its whole common name is kept. Never add them to the shared `articles` set: an article of one language is often an ordinary word in another (Norwegian "en"/"et" are French "in"/"and", Dutch "de" is French and Spanish "of") and would let a photo join the wrong existing species. Skip articles already in the shared set. |
 | 6 | `BlueDive/Shared/CountryLookup.swift` → `nameToCode` | Append a `// <Language> (xx) country names` block (see §4) and update the doc comment listing supported languages. |
 | 7 | `BlueDive/Marine Life/INaturalistService.swift` → `nameLanguageCodes` | Check the code is listed (iNaturalist common-name languages); add it if iNaturalist supports it. |
@@ -45,7 +45,7 @@ Throughout this guide, `xx` stands for the new language code (e.g. `it`, `pt`, `
 No other code branches on the language: `Bundle.forAppLanguage()`, `LanguageOverrideModifier`, date formatting, the PDF logbook, notifications and the iPad tab pinning all work from `AppLanguage.locale` and the translated text. Verify that the only hits are the places above (the two `languageCode` reads in `Bundle.forAppLanguage()`, `INaturalistService.appLanguageCode` and the widget's bundle lookup need nothing):
 
 ```
-grep -rnE 'languageCode\?*\.identifier|case \.(german|dutch|norwegianBokmal|spanish)\b|case "(fr-CA|de|nl|nb|es)"' BlueDive BlueDiveWidgetExtension --include='*.swift'
+grep -rnE 'languageCode\?*\.identifier|case \.(german|dutch|norwegianBokmal|spanish|italian)\b|case "(fr-CA|de|nl|nb|es|it)"|languageCode == "' BlueDive BlueDiveWidgetExtension --include='*.swift'
 ```
 
 Do **not** add the language to `OrdinaryWords` (`SpeciesPhotoMatching.swift`): it is English-only on purpose, because the French, German and Dutch spelling dictionaries contain Latin words and would reject real scientific names. Rank detection (`isRankName`) uses Latin suffixes and needs nothing either.
@@ -142,11 +142,11 @@ for f in BlueDive/Localizable.xcstrings BlueDive/InfoPlist.xcstrings BlueDiveWid
   python3 Scripts/xcstrings.py check --file "$f"; done
 ```
 
-Finally compare each catalog with `HEAD` (`git show HEAD:<file>`): no key's existing translations, comments or states may change except the two caption keys swapped in §2 #2, and every `xx` entry must be `needs_review`.
+Finally compare each catalog with `HEAD` (`git show HEAD:<file>`): no key's existing translations, comments or states may change except the two caption keys swapped in §2 #2, and every `xx` entry must be `needs_review` unless a native reviewer has signed off (Italian shipped `translated`).
 
 ## 5. Country names (`CountryLookup.nameToCode`)
 
-`nameToCode` is a dictionary **literal**: a duplicated key traps at runtime, the first time a country flag is resolved (the static table is built lazily), so the build does not catch it. Lookups are accent- and case-insensitive (`normalizedKey`), and the first entry wins for keys that normalize alike.
+`nameToCode` is a dictionary **literal**: a duplicated key traps at runtime, the first time a country flag is resolved (the static table is built lazily), so the build does not catch it. Lookups are accent- and case-insensitive (`normalizedKey`), and keys that normalize alike must map to the same code: `normalizedNameToCode` is built from the dictionary's unordered iteration, so which of them is kept is arbitrary.
 
 1. Write the language's country names (≈ 200, lower case, including dive territories: Bonaire, Curaçao, Cayman Islands, Turks and Caicos, French Polynesia, Galápagos…) as a Python dict `{name: iso_code}`.
 2. Filter them against the existing table — skip any name already present (same normalized form), report any that would map to a **different** code, and drop duplicates within the new list:
@@ -172,7 +172,7 @@ for k, v in NEW_NAMES.items():
 
 The layouts adapt to text width at runtime, so no per-language code is needed, but check that the new language does not lose information:
 
-- **iPad tab bar** (`TabBarFit` / `MainTabTitle`, `App/MainTabView.swift`): run `TabBarFit.pinnedTabCount(geometry:hasTopTabBar:titleWidths:showsCalculatorsMenu:)` with the translated titles of `"Dives"`, `"Map"`, `"Equipment (tab)"`, `"Marine Life (tab)"`, `"Documents"` measured as in `namedTabWidths` (UIFont 17 pt medium, + 32.4 pt) for widths 834 (11-inch portrait), 744 (mini), 1032 (13-inch), 1194 (landscape), with and without the calculators menu and Bold Text. Reference: 11-inch portrait pins en 2, fr-CA 2, nl 2, de 3, nb 1, es 2. Dives always keeps its name.
+- **iPad tab bar** (`TabBarFit` / `MainTabTitle`, `App/MainTabView.swift`): run `TabBarFit.pinnedTabCount(geometry:hasTopTabBar:titleWidths:showsCalculatorsMenu:)` with the translated titles of `"Dives"`, `"Map"`, `"Equipment (tab)"`, `"Marine Life (tab)"`, `"Documents"` measured as in `namedTabWidths` (UIFont 17 pt medium, + 32.4 pt) for widths 834 (11-inch portrait), 744 (mini), 1032 (13-inch), 1194 (landscape), with and without the calculators menu and Bold Text. Reference: 11-inch portrait pins en 2, fr-CA 2, nl 2, de 3, nb 1, es 2, it 3 (Italian: 4 on 11-inch portrait with the calculators menu, 2 on 13-inch with the calculators menu). Dives always keeps its name.
 - **Dive chart chips** (`ToggleButton` in `DiveDetailView/UnifiedDiveChartFixed.swift`): compare the caption2 widths of Depth/Temperature/Pressure/NDL/PPO₂/Deco/Photos with English. Longer labels switch to the short label (`"Prof."` etc.) or, for Photos, to icon-only on narrow iPhones — expected, as in French; check the short labels are short.
 - **macOS dive list column headers** (`DiveListColumnHeader` / `DiveListColumns`, `Dive List/DiveListComponents.swift`): fixed widths with `lineLimit(1)` — Dive # 76, Duration 70, Surface Interval 120, Gas 120, Max Depth 100, Date 170 pt at caption semibold (10 pt on macOS). The translations of `"Dive #"`, `"Duration"`, `"Surface Interval"`, `"Max Depth"` must fit (Spanish "Intervalo en superficie" is 113 of 120 pt).
 - **Legend** (macOS one line → two lines → stacked; iOS stacked): nothing to measure, it always falls back.
@@ -208,4 +208,4 @@ Conventional Commits format (`CLAUDE.md` → Release Notes & Commit Messages): `
   - A capitalised word after a lower-case one cuts the name: "Mérou de Nassau (…)" gives "Nassau", as "Diver with Giant Moray (…)" gives "Giant Moray".
   - With no article, a capitalised first word followed by lower-case words keeps them all: "Photo de mérou brun (…)".
   - An article counts only in its own language, so a Dutch caption read with the app in another language keeps it: "De gewone zeester (…)".
-- **`"Diver for %lld year%@"`** appends an English "s": German shows "Jahrs". A proper plural key in `DiverProfileView` is a separate fix.
+- **`"Diver for %lld year%@"`** appends an English "s": German shows "Jahrs". Norwegian ("Dykker i %1$lld år") and Italian ("Anni da subacqueo: %1$lld") avoid it by dropping `%2$@`. A proper plural key in `DiverProfileView` is a separate fix.

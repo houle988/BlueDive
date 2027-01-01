@@ -371,6 +371,7 @@ enum AppLanguage: String, CaseIterable {
     case dutch = "nl"
     case norwegianBokmal = "nb"
     case spanish = "es"
+    case italian = "it"
 
     /// Picker label. Language names are shown as endonyms (each in its own
     /// language) and are intentionally NOT localized — only "System" follows
@@ -385,6 +386,7 @@ enum AppLanguage: String, CaseIterable {
         case .dutch:        return "Nederlands"
         case .norwegianBokmal: return "Norsk bokmål"
         case .spanish:      return "Español"
+        case .italian:      return "Italiano"
         }
     }
 
@@ -409,6 +411,7 @@ enum AppLanguage: String, CaseIterable {
         case .dutch: return Locale(identifier: "nl")
         case .norwegianBokmal: return Locale(identifier: "nb")
         case .spanish: return Locale(identifier: "es")
+        case .italian: return Locale(identifier: "it")
         }
     }
 }

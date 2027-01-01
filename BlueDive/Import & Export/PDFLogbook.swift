@@ -1129,7 +1129,7 @@ struct PDFDiveLogbook {
         let siStr: String = {
             let raw = dive.surfaceInterval.trimmingCharacters(in: .whitespacesAndNewlines)
             if raw.isEmpty || raw == "0h 00m" || raw == "0" { return "—" }
-            // Same letters as the app (French "j", Dutch "u", Norwegian "t", Spanish "min").
+            // Same letters as the app (French "j", Dutch "u", Norwegian "t", Spanish "min", Italian "g" and "min").
             return dive.displaySurfaceInterval.trimmingCharacters(in: .whitespacesAndNewlines)
         }()
 

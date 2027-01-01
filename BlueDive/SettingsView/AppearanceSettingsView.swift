@@ -78,9 +78,9 @@ struct AppearanceSettingsCards: View {
                 #if os(macOS)
                 Group {
                     if isInGettingStarted {
-                        Text("Choose System to use your device's language (System Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español.")
+                        Text("Choose System to use your device's language (System Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, Español, or Italiano.")
                     } else {
-                        Text("Choose System to use your device's language (System Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español. Switching from or to System will close Settings to apply the change.")
+                        Text("Choose System to use your device's language (System Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, Español, or Italiano. Switching from or to System will close Settings to apply the change.")
                     }
                 }
                 .font(.caption)
@@ -89,9 +89,9 @@ struct AppearanceSettingsCards: View {
                 #else
                 Group {
                     if isInGettingStarted {
-                        Text("Choose System to use your device's language (Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español.")
+                        Text("Choose System to use your device's language (Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, Español, or Italiano.")
                     } else {
-                        Text("Choose System to use your device's language (Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, or Español. Switching from or to System will close Settings to apply the change.")
+                        Text("Choose System to use your device's language (Settings → General → Language & Region), or override with English, Français, Deutsch, Nederlands, Norsk bokmål, Español, or Italiano. Switching from or to System will close Settings to apply the change.")
                     }
                 }
                 .font(.caption)

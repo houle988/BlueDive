@@ -76,6 +76,16 @@ struct ScientificNameDetectorTests {
                 == ["Asterias rubens | gewone zeester"])
     }
 
+    @Test func italianArticlesCountOnlyInItalian() {
+        #expect(names(caption: "Il pesce pappagallo (Sparisoma cretense)", language: .italian)
+                == ["Sparisoma cretense | pesce pappagallo"])
+        #expect(names(caption: "Gli squali martello (Sphyrna lewini) in branco", language: .italian)
+                == ["Sphyrna lewini | squali martello"])
+        // In another language "Il" is not an article: the name starts at the capitalised word.
+        #expect(names(caption: "Il pesce pappagallo (Sparisoma cretense)", language: .english)
+                == ["Sparisoma cretense | Il pesce pappagallo"])
+    }
+
     @Test func keywordNameReplacesTheTitleOneInPlace() {
         let text = "Langouste des Caraïbes (Panulirus argus)"
         #expect(names(keywords: ["Mérou (Epinephelus marginatus)", text], title: text)

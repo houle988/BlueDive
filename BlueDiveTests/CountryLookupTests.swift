@@ -19,6 +19,13 @@ struct CountryLookupTests {
     @Test func namesInTheAppLanguagesAreKnown() {
         #expect(CountryLookup.flag(for: "Égypte") == "🇪🇬")
         #expect(CountryLookup.flag(for: "Ägypten") == "🇪🇬")
+        #expect(CountryLookup.flag(for: "Egitto") == "🇪🇬")
+        #expect(CountryLookup.flag(for: "Stati Uniti d'America") == "🇺🇸")
+        #expect(CountryLookup.flag(for: "Costa d’Avorio") == "🇨🇮")
+        #expect(CountryLookup.flag(for: "Malesia") == "🇲🇾")
+        #expect(CountryLookup.flag(for: "Seicelle") == "🇸🇨")
+        #expect(CountryLookup.flag(for: "Repubblica del Sudafrica") == "🇿🇦")
+        #expect(CountryLookup.flag(for: "Islas Canarias") == "🇮🇨")
     }
 
     @Test func unknownMissingOrEmptyCountryGivesNoFlag() {

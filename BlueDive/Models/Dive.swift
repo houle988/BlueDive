@@ -1649,7 +1649,8 @@ final class Dive {
     /// Localized surface interval for display.
     /// The database stores English abbreviations (e.g. "1d 2h 30m").
     /// This property adapts the abbreviations for the current app language: the day in
-    /// French ("d" → "j"), the hour in Dutch ("h" → "u") and Norwegian ("h" → "t"). Minutes are unchanged.
+    /// French ("d" → "j") and Italian ("d" → "g"), the hour in Dutch ("h" → "u") and
+    /// Norwegian ("h" → "t"), and the minute in Spanish and Italian ("m" → "min").
     var displaySurfaceInterval: String {
         let locale = UserPreferences.shared.languageMode.locale ?? Locale.current
         // Display only: the stored string keeps the "2d 3h 05m" form it was imported with.
@@ -1677,6 +1678,18 @@ final class Dive {
         case "es":
             // Spanish "min" for minutes ("m" is metres), matching shortFormattedDuration.
             return surfaceInterval.replacingOccurrences(
+                of: #"(\d+)m\b"#,
+                with: "$1min",
+                options: .regularExpression
+            )
+        case "it":
+            // Italian "g" (giorni) for days and "min" for minutes ("m" is metres).
+            let withItalianDays = surfaceInterval.replacingOccurrences(
+                of: #"(\d+)d\b"#,
+                with: "$1g",
+                options: .regularExpression
+            )
+            return withItalianDays.replacingOccurrences(
                 of: #"(\d+)m\b"#,
                 with: "$1min",
                 options: .regularExpression

@@ -27,6 +27,12 @@
             "value" : "%@ h"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ h"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57,6 +63,12 @@
           }
         },
         "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ h %@ min"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ h %@ min"
@@ -97,6 +109,12 @@
             "value" : "%@ min"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ min"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -130,6 +148,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous les plongeurs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i subacquei"
           }
         },
         "nb" : {
@@ -175,6 +199,12 @@
             "value" : "Plongée Bluetooth"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immersione Bluetooth"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -210,6 +240,12 @@
             "value" : "Choisissez les statistiques du plongeur à afficher."
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli di quale subacqueo mostrare le statistiche."
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -243,6 +279,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Depuis (jours)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giorni trascorsi"
           }
         },
         "nb" : {
@@ -281,6 +323,12 @@
             "value" : "Jours depuis la dernière plongée"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giorni dall'ultima immersione"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -314,6 +362,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus profonde"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Più profonda"
           }
         },
         "nb" : {
@@ -352,6 +406,12 @@
             "value" : "Nombre de plongées"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numero di immersioni"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -387,6 +447,12 @@
             "value" : "Plongeur"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subacqueo"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -420,6 +486,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Statistiques du plongeur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statistiche subacqueo"
           }
         },
         "nb" : {
@@ -458,6 +530,12 @@
             "value" : "Filtrer par nom de plongeur."
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtra per nome del subacqueo."
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -491,6 +569,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Depuis l'ordinateur de plongée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dal computer subacqueo"
           }
         },
         "nb" : {
@@ -529,6 +613,12 @@
             "value" : "Importez une plongée depuis votre ordinateur de plongée via Bluetooth."
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa un'immersione dal computer subacqueo tramite Bluetooth."
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -562,6 +652,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saisir manuellement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registra a mano"
           }
         },
         "nb" : {
@@ -599,6 +695,12 @@
             "value" : "La plus longue"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Più lunga"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -632,6 +734,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manuel"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuale"
           }
         },
         "nb" : {
@@ -670,6 +778,12 @@
             "value" : "Plongée manuelle"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immersione manuale"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -704,6 +818,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notez rapidement une nouvelle plongée manuellement."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registra rapidamente una nuova immersione a mano."
           }
         },
         "nb" : {
@@ -742,6 +862,12 @@
             "value" : "Consultez le nombre de jours écoulés depuis votre dernière plongée."
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scopri quanti giorni sono passati dall'ultima immersione."
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -775,6 +901,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Consultez vos statistiques de plongeur en un coup d'œil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta a colpo d'occhio le statistiche principali del subacqueo."
           }
         },
         "nb" : {
@@ -813,6 +945,12 @@
             "value" : "Consultez votre nombre total de plongées enregistrées en un coup d'œil."
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta a colpo d'occhio il numero totale di immersioni registrate."
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -848,6 +986,12 @@
             "value" : "Plongées totales"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Totale immersioni"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -881,6 +1025,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temps total"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo totale"
           }
         },
         "nb" : {
@@ -925,6 +1075,12 @@
             "value" : "pi"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ft"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -962,6 +1118,12 @@
           }
         },
         "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "m"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "m"

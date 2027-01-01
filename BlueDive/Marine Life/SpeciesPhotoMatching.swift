@@ -312,10 +312,10 @@ enum ScientificNameDetector {
     /// sea turtle"), else from the first capitalised word, and after the last lower-case word
     /// followed by a capitalised one ("Diver with Giant Moray (…)" → "Giant Moray"); at most
     /// four words. One word after a comma is usually a place ("Seal, Wales (…)"): no hint. The
-    /// Dutch, Norwegian and Spanish articles count only when the app is in that language
-    /// (`language`), leaving other users' imports unchanged: they are also ordinary words
-    /// elsewhere (Dutch "de" is French and Spanish "of", "Étoile de mer"; Norwegian "en" = in,
-    /// "et" = and).
+    /// Dutch, Italian, Norwegian and Spanish articles count only when the app is in that
+    /// language (`language`), leaving other users' imports unchanged: they are also ordinary
+    /// words elsewhere (Dutch "de" is French and Spanish "of", "Étoile de mer"; Norwegian "en" =
+    /// in, "et" = and; Italian "i" is a Roman numeral).
     private static func commonNameHint(before: String, language: AppLanguage) -> String? {
         let segments = before.split(whereSeparator: { ",;:.".contains($0) })
         let segment = segments.last.map(String.init) ?? ""
@@ -325,6 +325,7 @@ enum ScientificNameDetector {
         case .dutch: articles.formUnion(["de", "het", "een"])  // "de" is also French/Spanish "of"
         case .norwegianBokmal: articles.formUnion(["en", "ei", "et"])
         case .spanish: articles.formUnion(["el", "los", "las", "una"])  // "la", "un" are above
+        case .italian: articles.formUnion(["il", "lo", "i", "gli", "uno", "una"])  // "la", "le", "un" are above
         default: break
         }
         if let last = words.lastIndex(where: { articles.contains($0.lowercased()) }) {
