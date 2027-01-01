@@ -333,17 +333,22 @@ struct StatisticsView: View {
             }
             return total
         }
-        let isFrench = locale.language.languageCode?.identifier == "fr"
-        let daySuffix = isFrench ? "j" : "d"
+        let languageCode = locale.language.languageCode?.identifier
+        let daySuffix: String
+        switch languageCode {
+        case "fr": daySuffix = "j"
+        case "it": daySuffix = "g"
+        default: daySuffix = "d"
+        }
         // Dutch "u" (uur) and Norwegian "t" (time), as in the dive list's surface interval and duration badges.
         let hourSuffix: String
-        switch locale.language.languageCode?.identifier {
+        switch languageCode {
         case "nl": hourSuffix = "u"
         case "nb": hourSuffix = "t"
         default: hourSuffix = "h"
         }
-        // Spanish "min" ("m" is metres), as in the dive list's surface interval and duration badges.
-        let minuteSuffix = locale.language.languageCode?.identifier == "es" ? "min" : "m"
+        // Spanish and Italian "min" ("m" is metres), as in the dive list's surface interval and duration badges.
+        let minuteSuffix = (languageCode == "es" || languageCode == "it") ? "min" : "m"
         func formatIntervalMinutes(_ minutes: Int) -> String {
             if minutes < 60 { return "\(minutes)\(minuteSuffix)" }
             if minutes < 1440 {

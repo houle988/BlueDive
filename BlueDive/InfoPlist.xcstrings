@@ -27,6 +27,12 @@
             "value" : "Journal de plongée BlueDive"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diario delle immersioni BlueDive"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -93,6 +99,12 @@
             "value" : "Activité Garmin FIT"
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attività Garmin FIT"
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
@@ -132,6 +144,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BlueDive utilise le Bluetooth pour se connecter à votre ordinateur de plongée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BlueDive usa il Bluetooth per collegarsi al tuo computer subacqueo."
           }
         },
         "nb" : {
@@ -175,6 +193,12 @@
             "value" : "BlueDive utilise votre position pour l'afficher sur la carte de plongée et pour remplir les coordonnées des sites de plongée."
           }
         },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BlueDive usa la tua posizione per mostrarla sulla mappa delle immersioni e compilare le coordinate dei siti d'immersione."
+          }
+        },
         "nb" : {
           "stringUnit" : {
             "state" : "needs_review",
@@ -207,6 +231,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Journal de plongée Subsurface"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diario delle immersioni Subsurface"
           }
         },
         "nb" : {

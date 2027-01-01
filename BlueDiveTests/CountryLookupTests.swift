@@ -19,6 +19,8 @@ struct CountryLookupTests {
     @Test func namesInTheAppLanguagesAreKnown() {
         #expect(CountryLookup.flag(for: "Égypte") == "🇪🇬")
         #expect(CountryLookup.flag(for: "Ägypten") == "🇪🇬")
+        #expect(CountryLookup.flag(for: "Egitto") == "🇪🇬")
+        #expect(CountryLookup.flag(for: "Stati Uniti d'America") == "🇺🇸")
     }
 
     @Test func unknownMissingOrEmptyCountryGivesNoFlag() {

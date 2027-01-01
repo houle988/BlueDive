@@ -1,6 +1,6 @@
 # Adding a New App Language
 
-A complete checklist for adding an in-app language to BlueDive, built from the Dutch (`b4e03c5`), Norwegian Bokmål (`71ff056`) and Spanish additions. Follow it in order; every step names the file and symbol to change. The general localization rules (`NSLocalizedString` with `Bundle.forAppLanguage()`, never editing `Localizable.xcstrings` by hand, `needs_review` for non-French languages) are in `CLAUDE.md` → "Language & Localisation" and apply throughout.
+A complete checklist for adding an in-app language to BlueDive, built from the Dutch (`b4e03c5`), Norwegian Bokmål (`71ff056`), Spanish and Italian additions. Follow it in order; every step names the file and symbol to change. The general localization rules (`NSLocalizedString` with `Bundle.forAppLanguage()`, never editing `Localizable.xcstrings` by hand, `needs_review` for non-French languages) are in `CLAUDE.md` → "Language & Localisation" and apply throughout.
 
 Throughout this guide, `xx` stands for the new language code (e.g. `it`, `pt`, `sv`) and "Endonym" for the language's own name (e.g. "Italiano").
 
@@ -12,10 +12,10 @@ Throughout this guide, `xx` stands for the new language code (e.g. `it`, `pt`, `
 
 | Question | Why it matters | What we chose before |
 |---|---|---|
-| Language code: plain (`es`) or regional (`pt-BR`)? | One localization serves every regional variant that falls back to it (es-MX and es-419 devices resolve to `es`); a regional one leaves the others in English. `AppLanguage.effective` matches languages by language code only, so a second variant of a language already shipped (e.g. `pt-PT` beside `pt-BR`) also needs `effective` changed to compare full identifiers (see its doc comment). | `nl`, `nb`, `es` (neutral Spanish for Spain and Latin America). Prefer one neutral code. |
+| Language code: plain (`es`) or regional (`pt-BR`)? | One localization serves every regional variant that falls back to it (es-MX and es-419 devices resolve to `es`); a regional one leaves the others in English. `AppLanguage.effective` matches languages by language code only, so a second variant of a language already shipped (e.g. `pt-PT` beside `pt-BR`) also needs `effective` changed to compare full identifiers (see its doc comment). | `nl`, `nb`, `es` (neutral Spanish for Spain and Latin America), `it` (standard Italian). Prefer one neutral code. |
 | Review state | `Scripts/xcstrings.py` writes `needs_review` for every language in `REVIEW`. | Every language except `fr-CA` is `needs_review` until a native speaker signs off. |
-| Hour / day abbreviations in compact durations ("1h 05m", "2d 3h") | Some languages do not use "h" for hours. | Dutch "u", Norwegian "t", French "j" for days; Spanish keeps "h". |
-| Register and quotes | Consistency across ~1 750 strings. | "du"/"tú" informal forms; `«»` for French, Norwegian, Spanish; `„“` for German. |
+| Hour / day abbreviations in compact durations ("1h 05m", "2d 3h") | Some languages do not use "h" for hours. | Dutch "u", Norwegian "t", French "j" and Italian "g" for days; Spanish and Italian use "min" for minutes. |
+| Register and quotes | Consistency across ~2 500 strings. | "du"/"tú"/"tu" informal forms; `«»` for French, Italian, Norwegian, Spanish; `„“` for German. |
 | Script and direction | This guide assumes a left-to-right language written with spaces between words. A right-to-left language (Arabic, Hebrew) needs a separate review of every layout, and a language without spaces (Japanese, Chinese) breaks the word-based photo-caption name hint (`commonNameHint`). | Only left-to-right, space-separated languages so far. |
 | Commits | One commit per language. | Commit the previous language before starting the next — shared files (catalogs, `SettingsView`, the caption, docs) cannot be split afterwards. |
 

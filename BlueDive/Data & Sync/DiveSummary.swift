@@ -110,6 +110,18 @@ struct DiveSummary: Identifiable, Hashable, Sendable {
                 with: "$1min",
                 options: .regularExpression
             )
+        case "it":
+            // Italian "g" for days and "min" for minutes, matching shortFormattedDuration.
+            let withItalianDays = surfaceInterval.replacingOccurrences(
+                of: #"(\d+)d\b"#,
+                with: "$1g",
+                options: .regularExpression
+            )
+            return withItalianDays.replacingOccurrences(
+                of: #"(\d+)m\b"#,
+                with: "$1min",
+                options: .regularExpression
+            )
         default:
             return surfaceInterval
         }
