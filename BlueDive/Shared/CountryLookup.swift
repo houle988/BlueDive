@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Centralised country-name-to-flag and accent-colour lookup.
-/// Supports English, French Canadian, German, Dutch, Norwegian Bokmål, and Spanish country names with accent-insensitive matching.
+/// Supports English, French Canadian, German, Dutch, Norwegian Bokmål, Spanish, and Italian country names with accent-insensitive matching.
 enum CountryLookup {
 
     // MARK: - Public API
@@ -486,6 +486,78 @@ enum CountryLookup {
         "yibuti": "dj",
         // Z
         "zimbabue": "zw",
+        // Italian (it) country names
+        // A
+        "anguilla": "ai", "antartide": "aq", "antigua e barbuda": "ag",
+        "antille olandesi": "bq", "azerbaigian": "az",
+        // B
+        "belgio": "be", "bielorussia": "by", "bosnia ed erzegovina": "ba",
+        "bosnia-erzegovina": "ba", "brasile": "br",
+        // C
+        "cambogia": "kh", "capo verde": "cv", "cechia": "cz",
+        "ciad": "td", "cile": "cl", "cina": "cn",
+        "cipro": "cy", "città del vaticano": "va", "comore": "km",
+        "corea del nord": "kp", "corea del sud": "kr", "costa d'avorio": "ci",
+        "croazia": "hr",
+        // D
+        "danimarca": "dk",
+        // E
+        "egitto": "eg", "emirati arabi uniti": "ae",
+        // F
+        "figi": "fj", "filippine": "ph",
+        // G
+        "galles": "gb", "germania": "de", "giamaica": "jm",
+        "giappone": "jp", "gibilterra": "gi", "gibuti": "dj",
+        "giordania": "jo", "gran bretagna": "gb", "guadalupa": "gp",
+        "guernsey": "gg", "guinea equatoriale": "gq", "guyana francese": "gf",
+        // I
+        "inghilterra": "gb", "islanda": "is", "isola di man": "im",
+        "isola norfolk": "nf", "isole åland": "ax", "isole canarie": "ic",
+        "isole cayman": "ky", "isole cocos (keeling)": "cc", "isole cook": "ck",
+        "isole falkland": "fk", "isole feroe": "fo", "isole fær øer": "fo",
+        "isole marianne settentrionali": "mp", "isole marshall": "mh", "isole pitcairn": "pn",
+        "isole salomone": "sb", "isole turche e caiche": "tc", "isole turks e caicos": "tc",
+        "isole vergini americane": "vi", "isole vergini britanniche": "vg", "isole vergini statunitensi": "vi",
+        "isole vergini usa": "vi", "israele": "il",
+        // J
+        "jersey": "je",
+        // K
+        "kazakistan": "kz", "kosovo": "xk",
+        // L
+        "la riunione": "re", "lettonia": "lv", "lussemburgo": "lu",
+        // M
+        "macedonia": "mk", "macedonia del nord": "mk", "maldive": "mv",
+        "marocco": "ma", "messico": "mx", "mozambico": "mz",
+        // N
+        "norvegia": "no", "nuova caledonia": "nc", "nuova zelanda": "nz",
+        // O
+        "olanda": "nl",
+        // P
+        "paesi bassi": "nl", "papua nuova guinea": "pg", "polinesia francese": "pf",
+        "portogallo": "pt", "portorico": "pr",
+        // R
+        "regno unito": "gb", "repubblica ceca": "cz", "repubblica centrafricana": "cf",
+        "repubblica del congo": "cg", "repubblica democratica del congo": "cd", "repubblica dominicana": "do",
+        "riunione": "re",
+        // S
+        "sahara occidentale": "eh", "saint kitts e nevis": "kn", "saint martin": "mf",
+        "saint vincent e grenadine": "vc", "saint-barthélemy": "bl", "saint-pierre e miquelon": "pm",
+        "samoa americane": "as", "san kitts e nevis": "kn", "san vincenzo e grenadine": "vc",
+        "sant'elena": "sh", "são tomé e príncipe": "st", "sark": "cq",
+        "scozia": "gb", "slovacchia": "sk", "spagna": "es",
+        "stati uniti": "us", "stati uniti d'america": "us", "sud sudan": "ss",
+        "sudan del sud": "ss", "svalbard e jan mayen": "sj", "svezia": "se",
+        "svizzera": "ch", "swaziland": "sz",
+        // T
+        "tagikistan": "tj", "territori palestinesi": "ps", "thailandia": "th",
+        "timor est": "tl", "timor leste": "tl", "trinidad e tobago": "tt",
+        "tristan da cunha": "ta", "turchia": "tr",
+        // U
+        "ucraina": "ua", "ungheria": "hu",
+        // V
+        "vaticano": "va",
+        // W
+        "wallis e futuna": "wf",
     ]
 
     // MARK: - ISO code → accent colour

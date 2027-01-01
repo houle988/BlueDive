@@ -33,7 +33,7 @@ BlueDive is a modern, actively maintained dive log app designed as a full-featur
 - **Database backup & restore** — Back up your full logbook as a zip archive and restore it on iPhone, iPad, or Mac
 - **Getting Started** — A step-by-step guide through the settings, showing each option's default
 - **Units, appearance & language** — Each dive keeps the units it was imported in and is shown in your preferred units; light/dark mode override; in-app language independent of the system
-- **Localized** — Available in English (Canada), French (Canada), German, Dutch, Norwegian Bokmål, and Spanish (neutral, for Spain and Latin America)
+- **Localized** — Available in English (Canada), French (Canada), German, Dutch, Norwegian Bokmål, Spanish (neutral, for Spain and Latin America), and Italian
 - **Widget** — Small and medium widgets showing recent dive stats, on the Home Screen and on the Mac desktop
 
 ## Requirements

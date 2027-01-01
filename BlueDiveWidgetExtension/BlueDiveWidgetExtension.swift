@@ -42,6 +42,7 @@ struct AddDiveProvider: TimelineProvider {
         case "nl":    return Locale(identifier: "nl")
         case "nb":    return Locale(identifier: "nb")
         case "es":    return Locale(identifier: "es")
+        case "it":    return Locale(identifier: "it")
         default:      return .autoupdatingCurrent
         }
     }
